@@ -1,4 +1,4 @@
-import { pgEnum, pgTable, text, timestamp, varchar, uuid, boolean, uniqueIndex, index } from 'drizzle-orm/pg-core';
+import { pgEnum, pgTable, text, timestamp, varchar, uuid, boolean, uniqueIndex, index, integer, primaryKey } from 'drizzle-orm/pg-core';
 
 export const userRole = pgEnum('user_role', ['member', 'creator', 'seller', 'admin']);
 
@@ -16,6 +16,13 @@ export const userProfiles = pgTable('user_profiles', {
 
 export const socialPostType = pgEnum('social_post_type', ['text', 'image', 'video']);
 export const socialNotificationType = pgEnum('social_notification_type', ['like', 'comment', 'follow', 'message']);
+export const aiMissionStatus = pgEnum('ai_mission_status', ['queued', 'running', 'review', 'done', 'blocked']);
+export const aiMissionPriority = pgEnum('ai_mission_priority', ['low', 'medium', 'high']);
+export const aiMissionLogKind = pgEnum('ai_mission_log_kind', ['info', 'success', 'warning', 'error']);
+export const aiApprovalRisk = pgEnum('ai_approval_risk', ['low', 'medium', 'high']);
+export const aiApprovalStatus = pgEnum('ai_approval_status', ['pending', 'approved', 'rejected']);
+export const aiAgentStatus = pgEnum('ai_agent_status', ['active', 'paused']);
+export const aiUsageFeature = pgEnum('ai_usage_feature', ['chat', 'mission']);
 
 export const socialPosts = pgTable('social_posts', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -90,5 +97,71 @@ export const socialNotifications = pgTable('social_notifications', {
   read: boolean('read').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('social_notifications_recipient_idx').on(table.recipientId, table.createdAt)]);
+
+export const aiMissions = pgTable('ai_missions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  agentId: varchar('agent_id', { length: 40 }).notNull(),
+  title: varchar('title', { length: 160 }).notNull(),
+  description: text('description').notNull(),
+  priority: aiMissionPriority('priority').notNull().default('medium'),
+  status: aiMissionStatus('status').notNull().default('queued'),
+  result: text('result'),
+  errorMessage: varchar('error_message', { length: 1000 }),
+  toolsUsed: text('tools_used').array().notNull().default([]),
+  promptTokens: integer('prompt_tokens').notNull().default(0),
+  completionTokens: integer('completion_tokens').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('ai_missions_owner_created_idx').on(table.ownerId, table.createdAt),
+  index('ai_missions_status_created_idx').on(table.status, table.createdAt),
+]);
+
+export const aiMissionLogs = pgTable('ai_mission_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  missionId: uuid('mission_id').references(() => aiMissions.id, { onDelete: 'cascade' }),
+  agentId: varchar('agent_id', { length: 40 }).notNull(),
+  kind: aiMissionLogKind('kind').notNull().default('info'),
+  action: varchar('action', { length: 1000 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('ai_mission_logs_owner_created_idx').on(table.ownerId, table.createdAt)]);
+
+export const aiApprovals = pgTable('ai_approvals', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  missionId: uuid('mission_id').notNull().references(() => aiMissions.id, { onDelete: 'cascade' }),
+  action: varchar('action', { length: 200 }).notNull(),
+  detail: text('detail').notNull(),
+  risk: aiApprovalRisk('risk').notNull().default('high'),
+  status: aiApprovalStatus('status').notNull().default('pending'),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+  reviewedBy: text('reviewed_by').references(() => userProfiles.clerkUserId, { onDelete: 'set null' }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+}, (table) => [
+  uniqueIndex('ai_approvals_mission_unique').on(table.missionId),
+  index('ai_approvals_owner_status_idx').on(table.ownerId, table.status, table.requestedAt),
+]);
+
+export const aiAgentSettings = pgTable('ai_agent_settings', {
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  agentId: varchar('agent_id', { length: 40 }).notNull(),
+  status: aiAgentStatus('status').notNull().default('active'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [primaryKey({ columns: [table.ownerId, table.agentId] })]);
+
+export const aiUsage = pgTable('ai_usage', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  feature: aiUsageFeature('feature').notNull(),
+  modelId: varchar('model_id', { length: 120 }).notNull(),
+  promptTokens: integer('prompt_tokens').notNull().default(0),
+  completionTokens: integer('completion_tokens').notNull().default(0),
+  totalTokens: integer('total_tokens').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('ai_usage_owner_created_idx').on(table.ownerId, table.createdAt)]);
 
 export type UserProfile = typeof userProfiles.$inferSelect;

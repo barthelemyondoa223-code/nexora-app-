@@ -44,7 +44,7 @@ export default function AccountPortal() {
         </section>
         {editing && <ProfileEditor onClose={() => setEditing(false)} />}
         <p className="rounded-xl border border-nexora-500/20 p-4 text-sm text-ink-200">
-          Votre compte est actif. Les fonctions sociales, la boutique et les agents IA seront ouverts à mesure que leurs services réels seront raccordés. Aucun contenu de démonstration n’est affiché ici.
+          Votre compte est actif. NEXORA AI utilise le connecteur xAI lorsque son API est disponible. Toute action externe ou irréversible reste soumise à une validation humaine et à un outil autorisé.
         </p>
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         <button onClick={() => void handleSignOut()} disabled={signingOut} className="rounded-xl border border-red-400/30 px-4 py-2 text-sm text-red-300 disabled:opacity-50">{signingOut ? 'Déconnexion…' : 'Se déconnecter'}</button>
