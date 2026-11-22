@@ -3,6 +3,7 @@ import { useClerk } from '@clerk/react';
 import ProfileEditor from '@/components/ProfileEditor';
 import { useApp } from '@/context/AppContext';
 import { countries } from '@/data';
+import { statusLabels } from '../../shared/subscriptions';
 import {
   Bell, ChevronRight, Crown, Globe, Lock, LogOut, MessageCircle,
   Moon, Shield, User,
@@ -22,7 +23,7 @@ const notificationOptions: Array<{ key: PreferenceKey; label: string; icon: type
 ];
 
 export default function Settings() {
-  const { navigate, country, setCountry, showToast, logout, currentUser } = useApp();
+  const { navigate, country, setCountry, showToast, logout, currentUser, subscription } = useApp();
   const { openUserProfile } = useClerk();
   const [editingProfile, setEditingProfile] = useState(false);
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
@@ -92,7 +93,7 @@ export default function Settings() {
             <SettingIcon icon={Lock} /><span className="flex-1 text-sm text-white">Sécurité et mot de passe</span><ChevronRight size={17} className="text-ink-400" />
           </button>
           <button onClick={() => navigate('subscriptions')} className="flex w-full items-center gap-3 border-t border-nexora-500/10 p-4 text-left transition-colors hover:bg-ink-700/30">
-            <SettingIcon icon={Crown} /><span className="flex-1 text-sm text-white">Abonnement</span><span className="text-xs text-ink-300">Aucun plan payant</span><ChevronRight size={17} className="text-ink-400" />
+            <SettingIcon icon={Crown} /><span className="flex-1 text-sm text-white">Abonnement</span><span className="text-xs text-ink-300">{subscription ? `Basic · ${statusLabels[subscription.status]}` : 'État indisponible'}</span><ChevronRight size={17} className="text-ink-400" />
           </button>
         </div>
       </section>

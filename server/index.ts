@@ -13,6 +13,7 @@ import aiRouter from './ai.js';
 import shopifyRouter from './shopify.js';
 import preferencesRouter from './preferences.js';
 import adminRouter from './admin.js';
+import subscriptionsRouter from './subscriptions.js';
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 
 const app = express();
@@ -134,6 +135,7 @@ app.use('/api/social', requireAuthenticatedUser, socialRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/shopify', shopifyRouter);
 app.use('/api/preferences', requireAuthenticatedUser, preferencesRouter);
+app.use('/api/subscriptions', requireAuthenticatedUser, subscriptionsRouter);
 app.use('/api/admin', requireAuthenticatedUser, adminRouter);
 
 if (isProduction) {

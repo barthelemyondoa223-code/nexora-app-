@@ -1,1 +1,2 @@
 - [Clerk setup after ZIP import](clerk-zip-name.md) — Rename ZIP-imported Repls to a valid product name before provisioning managed Clerk.
+- [Préparation des abonnements](subscription-preparation.md) — Sans Stripe/Whop ni blocage par paiement; tests interactifs vendeur/admin laissés à l’utilisateur.

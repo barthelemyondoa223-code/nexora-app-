@@ -12,4 +12,6 @@ L’authentification utilise Clerk géré par Replit. L’accueil public présen
 
 Pour affecter le rôle administrateur initial, configurez `NEXORA_ADMIN_EMAILS` comme secret Replit avec une ou plusieurs adresses vérifiées, séparées par des virgules, avant leur première connexion. Ce rôle est attribué uniquement à la création du profil, pour ne pas rétablir automatiquement des droits révoqués. Sans cette configuration, les comptes commencent avec le rôle membre.
 
-Les données de démonstration sont limitées à l’aperçu de développement et signalées comme telles. En production, un espace compte permet de modifier le profil, gérer sa sécurité via Clerk et se déconnecter. Les autres espaces restent fermés tant que leurs services réels ne sont pas branchés.
+Les écrans utilisent les données réelles de PostgreSQL et Shopify. Les services indisponibles sont indiqués explicitement sans fausse confirmation. Les rôles vendeur/admin sont contrôlés côté serveur.
+
+Les abonnements sont en préparation sans prestataire de paiement. Basic reste gratuit; Premium, Pro et VIP sont des propositions sans tarifs ni droits activés. L’intérêt enregistré pour une offre ne constitue pas un abonnement. Ne pas connecter Stripe ou Whop pendant cette préparation, ni bloquer l’application sur le paiement. Voir `docs/subscriptions.md` pour les règles et les états.

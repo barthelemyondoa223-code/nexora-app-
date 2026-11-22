@@ -1,5 +1,6 @@
 import { useApp } from '@/context/AppContext';
 import type { Page } from '@/types';
+import { statusLabels } from '../../shared/subscriptions';
 import { Home, Compass, PlusSquare, ShoppingBag, MessageCircle, User, Wallet, Store, Bot, Shield, Crown, Settings, Network } from 'lucide-react';
 
 interface NavItem {
@@ -29,7 +30,7 @@ const secondaryItems: NavItem[] = [
 ];
 
 export default function Sidebar() {
-  const { page, navigate, cartCount, currentUser } = useApp();
+  const { page, navigate, cartCount, currentUser, subscription, subscriptionLoading } = useApp();
   const isActive = (p: Page) => page === p;
   const visibleSecondaryItems = secondaryItems.filter((item) => {
     if (item.page === 'admin' || item.page === 'command-center') return currentUser?.isAdmin;
@@ -110,11 +111,11 @@ export default function Sidebar() {
               <Crown size={16} className="text-white" />
             </div>
             <div>
-              <p className="text-xs font-semibold text-white">Compte gratuit</p>
+              <p className="text-xs font-semibold text-white">{subscription ? 'Basic · accès gratuit' : subscriptionLoading ? 'Chargement de l’offre…' : 'État non disponible'}</p>
               <p className="text-[10px] text-ink-300">{currentUser?.displayName}</p>
             </div>
           </div>
-          <p className="text-[10px] text-ink-300">Aucun abonnement payant actif</p>
+          <p className="text-[10px] text-ink-300">{subscription ? statusLabels[subscription.status] : 'Votre accès reste inchangé'}</p>
         </div>
       </div>
     </aside>

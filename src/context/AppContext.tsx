@@ -2,6 +2,8 @@ import { createContext, useContext, useState, useCallback, useEffect, type React
 import { useClerk, useUser } from '@clerk/react';
 import type { Page, CartItem, Product, User } from '@/types';
 import { countries } from '@/data';
+import { fetchSubscription } from '@/lib/subscriptionsApi';
+import type { PlanId, SubscriptionView } from '../../shared/subscriptions';
 
 interface PageData {
   productId?: string;
@@ -34,6 +36,11 @@ interface AppState {
   retryProfile: () => void;
   updateProfile: (updates: { username: string; displayName: string; bio: string; countryCode: string | null }) => Promise<void>;
   logout: () => Promise<void>;
+  subscription: SubscriptionView | null;
+  subscriptionError: string | null;
+  subscriptionLoading: boolean;
+  refreshSubscription: () => Promise<void>;
+  savePlanInterest: (planId: Exclude<PlanId, 'basic'> | null) => Promise<void>;
 
   cart: CartItem[];
   addToCart: (product: Product, quantity?: number, variantId?: string) => void;
@@ -69,6 +76,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileAttempt, setProfileAttempt] = useState(0);
+  const [subscription, setSubscription] = useState<SubscriptionView | null>(null);
+  const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
+  const [subscriptionLoading, setSubscriptionLoading] = useState(false);
+  const refreshSubscription = useCallback(async (signal?: AbortSignal) => {
+    setSubscriptionLoading(true);
+    setSubscriptionError(null);
+    try {
+      const result = await fetchSubscription(undefined, signal);
+      if (!signal?.aborted) setSubscription(result);
+    }
+    catch (error) {
+      if (signal?.aborted) return;
+      setSubscription(null);
+      setSubscriptionError(error instanceof Error ? error.message : 'État indisponible.');
+    } finally { if (!signal?.aborted) setSubscriptionLoading(false); }
+  }, []);
+  const savePlanInterest = useCallback(async (planId: Exclude<PlanId, 'basic'> | null) => {
+    setSubscription(await fetchSubscription(planId));
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setSubscription(null);
+    setSubscriptionError(null);
+    if (isSignedIn && clerkUserId) void refreshSubscription(controller.signal);
+    else setSubscriptionLoading(false);
+    return () => controller.abort();
+  }, [isSignedIn, clerkUserId, refreshSubscription]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [countryCode, setCountryCode] = useState('CI');
   const [likedProducts, setLikedProducts] = useState<Set<string>>(new Set());
@@ -134,7 +168,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     isCreator: profile.role === 'creator',
     isSeller: profile.role === 'seller',
     isAdmin: profile.role === 'admin',
-    subscriptionTier: 'none',
+    subscriptionTier: subscription?.effectivePlanId ?? 'none',
   } : null;
 
   const navigate = useCallback((nextPage: Page, data?: PageData) => {
@@ -263,6 +297,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppContext.Provider value={{
+      subscription, subscriptionError, subscriptionLoading, refreshSubscription, savePlanInterest,
       page, pageData, navigate, goBack, canGoBack: history.length > 0,
       isAuthenticated: Boolean(isLoaded && isSignedIn),
       currentUser, profileLoading, profileError, retryProfile, updateProfile, logout,

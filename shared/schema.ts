@@ -23,6 +23,19 @@ export const userPreferences = pgTable('user_preferences', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const subscriptionPlan = pgEnum('subscription_plan', ['basic', 'premium', 'pro', 'vip']);
+export const subscriptionStatus = pgEnum('subscription_status', ['none', 'trialing', 'active', 'past_due', 'canceled', 'expired']);
+export const userSubscriptions = pgTable('user_subscriptions', {
+  userId: text('user_id').primaryKey().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  planId: subscriptionPlan('plan_id').notNull().default('basic'),
+  status: subscriptionStatus('status').notNull().default('none'),
+  interestedPlanId: subscriptionPlan('interested_plan_id'),
+  currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+  cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const socialPostType = pgEnum('social_post_type', ['text', 'image', 'video']);
 export const socialNotificationType = pgEnum('social_notification_type', ['like', 'comment', 'follow', 'message']);
 export const aiMissionStatus = pgEnum('ai_mission_status', ['queued', 'running', 'review', 'done', 'blocked']);
