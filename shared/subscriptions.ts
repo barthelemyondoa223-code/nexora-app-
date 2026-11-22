@@ -6,27 +6,26 @@ export type SubscriptionStatus = typeof subscriptionStatuses[number];
 
 export const plans: Array<{
   id: PlanId; name: string; audience: string; available: boolean;
+  currency: 'USD'; monthlyPriceCents: number; annualPriceCents: number | null;
   included: string[]; planned: string[];
 }> = [
   {
-    id: 'basic', name: 'Basic', audience: 'Participer à la communauté', available: true,
-    included: ['Flux et découverte', 'Publications, commentaires et abonnements sociaux', 'Messagerie et profil', 'Navigation boutique et panier'],
+    id: 'basic', name: 'Basic / Découverte', audience: 'Découvrir la communauté et la boutique', available: true,
+    currency: 'USD', monthlyPriceCents: 0, annualPriceCents: null,
+    included: ['Visionnage illimité', 'Achats en boutique', 'Profil standard'],
     planned: [],
   },
   {
-    id: 'premium', name: 'Premium', audience: 'Développer sa création de contenu', available: false,
-    included: ['Toutes les fonctions sociales de Basic'],
-    planned: ['Statistiques détaillées de contenu', 'Organisation et programmation des publications', 'Outils de création assistée par IA et quotas dédiés'],
+    id: 'premium', name: 'Créateur Pro', audience: 'Créer et développer sa boutique', available: false,
+    currency: 'USD', monthlyPriceCents: 999, annualPriceCents: 9500,
+    included: ['Tous les avantages de Basic / Découverte'],
+    planned: ['Ouverture de boutique vendeur', 'Publication illimitée', 'Agents IA de base', 'Badge vérifié'],
   },
   {
-    id: 'pro', name: 'Pro', audience: 'Accompagner une activité commerciale', available: false,
-    included: ['Toutes les fonctions sociales de Basic'],
-    planned: ['Avantages Premium', 'Analyses commerciales avancées', 'Automatisations commerce avec validation humaine'],
-  },
-  {
-    id: 'vip', name: 'VIP', audience: 'Coordonner une équipe et ses activités', available: false,
-    included: ['Toutes les fonctions sociales de Basic'],
-    planned: ['Avantages Pro', 'Espaces collaboratifs et délégation', 'Accompagnement et limites adaptées à l’équipe'],
+    id: 'pro', name: 'Business Studio', audience: 'Piloter et mettre en avant son activité', available: false,
+    currency: 'USD', monthlyPriceCents: 2499, annualPriceCents: 23900,
+    included: ['Tous les avantages de Basic / Découverte'],
+    planned: ['Tous les avantages de Créateur Pro', 'Accès complet au Command Center', 'Agents IA avancés', 'Commissions réduites', 'Mise en avant prioritaire'],
   },
 ];
 
@@ -52,6 +51,14 @@ export interface SubscriptionView {
 
 export function isPlanId(value: unknown): value is PlanId {
   return typeof value === 'string' && planIds.includes(value as PlanId);
+}
+
+export function isInterestPlan(value: unknown): value is Exclude<PlanId, 'basic'> {
+  return plans.some(plan => plan.id === value && !plan.available);
+}
+
+export function formatPlanPrice(cents: number): string {
+  return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(cents / 100)} $ USD`;
 }
 
 // Intentionally independent of stored status: no paid right is enabled during preparation.

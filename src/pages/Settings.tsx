@@ -93,7 +93,7 @@ export default function Settings() {
             <SettingIcon icon={Lock} /><span className="flex-1 text-sm text-white">Sécurité et mot de passe</span><ChevronRight size={17} className="text-ink-400" />
           </button>
           <button onClick={() => navigate('subscriptions')} className="flex w-full items-center gap-3 border-t border-nexora-500/10 p-4 text-left transition-colors hover:bg-ink-700/30">
-            <SettingIcon icon={Crown} /><span className="flex-1 text-sm text-white">Abonnement</span><span className="text-xs text-ink-300">{subscription ? `Basic · ${statusLabels[subscription.status]}` : 'État indisponible'}</span><ChevronRight size={17} className="text-ink-400" />
+            <SettingIcon icon={Crown} /><span className="flex-1 text-sm text-white">Abonnement</span><span className="text-xs text-ink-300">{subscription ? `Basic / Découverte · ${statusLabels[subscription.status]}` : 'État indisponible'}</span><ChevronRight size={17} className="text-ink-400" />
           </button>
         </div>
       </section>

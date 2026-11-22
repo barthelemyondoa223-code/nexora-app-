@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { pool } from './db.js';
 import { syncUserProfile } from './profiles.js';
-import { effectivePlan, isPlanId, plans, type SubscriptionView } from '../shared/subscriptions.js';
+import { effectivePlan, isInterestPlan, plans, type SubscriptionView } from '../shared/subscriptions.js';
 
 const router = Router();
 
@@ -40,7 +40,7 @@ router.patch('/interest', async (req, res, next) => {
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
       Object.keys(body).length !== 1 || !('planId' in body) ||
-      (body.planId !== null && (!isPlanId(body.planId) || body.planId === 'basic'))) {
+      (body.planId !== null && !isInterestPlan(body.planId))) {
       res.status(400).json({ error: 'Choisissez une offre préparatoire valide ou retirez votre intérêt.' });
       return;
     }

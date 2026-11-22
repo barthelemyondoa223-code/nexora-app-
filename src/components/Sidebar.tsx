@@ -111,7 +111,7 @@ export default function Sidebar() {
               <Crown size={16} className="text-white" />
             </div>
             <div>
-              <p className="text-xs font-semibold text-white">{subscription ? 'Basic · accès gratuit' : subscriptionLoading ? 'Chargement de l’offre…' : 'État non disponible'}</p>
+              <p className="text-xs font-semibold text-white">{subscription ? 'Basic / Découverte · gratuit' : subscriptionLoading ? 'Chargement de l’offre…' : 'État non disponible'}</p>
               <p className="text-[10px] text-ink-300">{currentUser?.displayName}</p>
             </div>
           </div>
