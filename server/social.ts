@@ -1,6 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { pool } from './db.js';
 import { syncUserProfile } from './profiles.js';
+import { internalTestEnabled } from './entitlements.js';
 
 const router = Router();
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -86,6 +87,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
   const posts = await pool.query(
     `SELECT p.id, p.author_id, p.caption, p.type, p.media_url, p.hashtags, p.category,
             p.location, p.music, p.created_at, u.username, u.display_name, u.avatar_url, u.country_code,
+            (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_post_likes l WHERE l.post_id = p.id) AS likes,
             (SELECT count(*)::int FROM social_post_saves s WHERE s.post_id = p.id) AS saves,
             (SELECT count(*)::int FROM social_comments c WHERE c.post_id = p.id) AS comments_count,
@@ -135,7 +137,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
       username: post.username ?? 'membre',
       displayName: post.display_name,
       avatar: post.avatar_url ?? '/nexora.svg',
-      isVerified: false,
+      isVerified: post.is_verified,
       videoUrl: post.type === 'video' ? post.media_url ?? '' : '',
       mediaType: post.type,
       mediaUrl: post.media_url,
@@ -305,6 +307,7 @@ router.get('/users', asyncHandler(async (req, res) => {
   const search = query ? `%${query.replace(/[%_]/g, '\\$&')}%` : '%';
   const result = await pool.query(
     `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.bio, u.country_code, u.role,
+            (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
             (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id) AS posts_count,
@@ -329,7 +332,7 @@ router.get('/users', asyncHandler(async (req, res) => {
     isCreator: user.role === 'creator',
     isSeller: user.role === 'seller',
     isAdmin: user.role === 'admin',
-    isVerified: false,
+    isVerified: user.is_verified,
     country: user.country_code ?? '',
     subscriptionTier: 'none',
   })) });
@@ -339,6 +342,7 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
   const userId = routeParam(req, 'userId');
   const result = await pool.query(
     `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.bio, u.country_code, u.role,
+            (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
             (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id) AS posts_count,
@@ -366,7 +370,7 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
     isCreator: user.role === 'creator',
     isSeller: user.role === 'seller',
     isAdmin: user.role === 'admin',
-    isVerified: false,
+    isVerified: user.is_verified,
     subscriptionTier: 'none',
   } });
 }));

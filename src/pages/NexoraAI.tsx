@@ -4,6 +4,8 @@ import {
   Send, ShoppingBag, Sparkles, Tag, Video,
 } from 'lucide-react';
 import { getAiStatus, sendAiMessage, type AiMessage, type AiStatus } from '@/lib/aiApi';
+import { useApp } from '@/context/AppContext';
+import { aiAgentDefinitions } from '../../shared/aiAgents';
 
 interface ChatMsg {
   id: string;
@@ -27,6 +29,9 @@ const welcome: ChatMsg = {
 };
 
 export default function NexoraAI() {
+  const { subscription, navigate } = useApp();
+  const [agentId, setAgentId] = useState('creator');
+  const availableAgents = aiAgentDefinitions.filter(agent => subscription?.access.advancedAgents || ['creator', 'support'].includes(agent.id));
   const [messages, setMessages] = useState<ChatMsg[]>([welcome]);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
@@ -52,7 +57,7 @@ export default function NexoraAI() {
 
   const handleSend = async (text?: string) => {
     const content = (text ?? input).trim();
-    if (!content || thinking || status?.status !== 'available') return;
+    if (!content || thinking || status?.status !== 'available' || !subscription?.access.basicAgents) return;
     if (content.length > 4_000) {
       setError('Votre message dépasse la limite de 4 000 caractères.');
       return;
@@ -68,7 +73,7 @@ export default function NexoraAI() {
     setError('');
     setThinking(true);
     try {
-      const response = await sendAiMessage(conversation, 'creator');
+      const response = await sendAiMessage(conversation, agentId);
       setMessages(previous => [...previous, { id: `a_${crypto.randomUUID()}`, role: 'assistant', text: response.reply }]);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'La réponse xAI n’a pas pu être générée.');
@@ -90,8 +95,21 @@ export default function NexoraAI() {
 
   const canSend = status?.status === 'available' && !thinking && Boolean(input.trim());
 
+  if (!subscription?.access.basicAgents) return <div className="mx-auto max-w-3xl px-4 py-10">
+    <h1 className="text-2xl font-bold text-white">Agents NEXORA AI</h1>
+    <p className="my-4 text-sm text-ink-300">Créateur Pro donne accès aux agents Creator et Support. Business Studio ouvre tous les agents avancés. Vous pouvez changer votre palier dans le sélecteur de test interne.</p>
+    <button onClick={() => navigate('subscriptions')} className="rounded-xl bg-gradient-accent px-4 py-3 text-white">Choisir mon palier de test</button>
+  </div>;
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
+      <label className="mb-5 block text-sm text-ink-200">Mon agent
+        <select aria-label="Choisir mon agent IA" value={agentId} disabled={thinking} onChange={event => {
+          setAgentId(event.target.value); setMessages([welcome]); setError('');
+        }} className="mt-2 w-full rounded-xl border border-nexora-500/20 bg-ink-800 p-3 text-white">
+          {availableAgents.map(agent => <option key={agent.id} value={agent.id}>{agent.name} · {agent.role}</option>)}
+        </select>
+      </label>
       <div className="mb-5 flex items-center gap-3">
         <div className="glow-purple flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-purple"><Bot size={25} className="text-white" /></div>
         <div>

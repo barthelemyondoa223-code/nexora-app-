@@ -1,4 +1,4 @@
-/** Product preparation only: no checkout, provider, or paid entitlement activation. */
+/** Subscription catalog and internal test entitlements. Billing remains disabled. */
 export const planIds = ['basic', 'premium', 'pro', 'vip'] as const;
 export type PlanId = typeof planIds[number];
 export const subscriptionStatuses = ['none', 'trialing', 'active', 'past_due', 'canceled', 'expired'] as const;
@@ -47,6 +47,34 @@ export interface SubscriptionView {
   effectivePlanId: PlanId;
   billingEnabled: false;
   paidAccessEnabled: false;
+  internalTestEnabled: boolean;
+  testPlanId: PlanId | null;
+  access: AccountAccess;
+}
+
+export interface AccountAccess {
+  sellerStudio: boolean;
+  unlimitedPublishing: boolean;
+  basicAgents: boolean;
+  advancedAgents: boolean;
+  commandCenter: boolean;
+  administration: boolean;
+  verifiedBadge: boolean;
+}
+
+export function resolveAccess(plan: PlanId, role: string): AccountAccess {
+  const creator = plan === 'premium' || plan === 'pro';
+  const admin = role === 'admin';
+  return {
+    sellerStudio: creator || role === 'seller' || admin,
+    // Existing publishing access is preserved for Basic, too: no new payment wall.
+    unlimitedPublishing: true,
+    basicAgents: creator || admin,
+    advancedAgents: plan === 'pro' || admin,
+    commandCenter: plan === 'pro' || admin,
+    administration: admin,
+    verifiedBadge: creator,
+  };
 }
 
 export function isPlanId(value: unknown): value is PlanId {
@@ -62,8 +90,8 @@ export function formatPlanPrice(cents: number): string {
 }
 
 // Intentionally independent of stored status: no paid right is enabled during preparation.
-export function effectivePlan(planId: PlanId, status: SubscriptionStatus): PlanId {
-  // Evaluate only known records; invalid records cannot grant paid access either.
+export function effectivePlan(planId: PlanId, status: SubscriptionStatus, testPlanId?: PlanId | null, internalTestEnabled = false): PlanId {
+  if (internalTestEnabled && testPlanId && ['basic', 'premium', 'pro'].includes(testPlanId)) return testPlanId;
   if (!isPlanId(planId) || !subscriptionStatuses.includes(status)) return 'basic';
   return 'basic';
 }

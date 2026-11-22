@@ -20,9 +20,10 @@ import Admin from '@/pages/Admin';
 import CommandCenter from '@/pages/CommandCenter';
 import Settings from '@/pages/Settings';
 import Shop from '@/pages/Shop';
+import LocalSellerStudio from '@/components/LocalSellerStudio';
 
 function AppContent() {
-  const { currentUser, page, profileLoading, profileError, retryProfile, navigate } = useApp();
+  const { currentUser, page, profileLoading, profileError, retryProfile, navigate, subscription } = useApp();
 
   if (profileLoading) {
     return (
@@ -50,8 +51,9 @@ function AppContent() {
   }
 
   const restrictedPage =
-    ((page === 'admin' || page === 'command-center') && !currentUser.isAdmin) ||
-    (page === 'seller-studio' && !currentUser.isSeller && !currentUser.isAdmin);
+    (page === 'admin' && !currentUser.isAdmin) ||
+    (page === 'command-center' && !currentUser.isAdmin && !subscription?.access.commandCenter) ||
+    (page === 'seller-studio' && !currentUser.isSeller && !currentUser.isAdmin && !subscription?.access.sellerStudio);
 
   if (restrictedPage) {
     return (
@@ -86,7 +88,7 @@ function AppContent() {
       case 'notifications': return <Notifications />;
       case 'subscriptions': return <Subscriptions />;
       case 'wallet': return <NexWallet />;
-      case 'seller-studio': return <SellerStudio />;
+      case 'seller-studio': return <><LocalSellerStudio />{(currentUser.isSeller || currentUser.isAdmin) && <SellerStudio />}</>;
       case 'nexora-ai': return <NexoraAI />;
       case 'admin': return <Admin />;
       case 'command-center': return <CommandCenter />;

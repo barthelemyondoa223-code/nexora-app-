@@ -18,6 +18,7 @@ const iconMap: Record<string, typeof Bot> = {
 const toolLabels: Record<string, string> = {
   read_shopify_catalog: 'Catalogue Shopify · lecture seule',
   read_shopify_orders: 'Commandes Shopify · lecture seule',
+  read_own_seller_catalog: 'Mon catalogue Nexora · lecture seule',
 };
 
 const missionLabels: Record<AiMission['status'], string> = {
@@ -40,7 +41,7 @@ function statusClass(status: string) {
 }
 
 export default function CommandCenter() {
-  const { navigate, showToast } = useApp();
+  const { navigate, showToast, currentUser } = useApp();
   const [dashboard, setDashboard] = useState<AiCommandCenter | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const [loading, setLoading] = useState(true);
@@ -288,7 +289,8 @@ export default function CommandCenter() {
             <label className="block text-xs text-ink-200">Titre<input required maxLength={160} value={missionTitle} onChange={event => setMissionTitle(event.target.value)} placeholder="Ex. Préparer une fiche produit" className="mt-1.5 w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white placeholder:text-ink-400" /></label>
             <label className="block text-xs text-ink-200">Consigne<textarea required maxLength={4000} rows={4} value={missionDescription} onChange={event => setMissionDescription(event.target.value)} placeholder="Décrivez le résultat attendu et les informations disponibles…" className="mt-1.5 w-full resize-none rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white placeholder:text-ink-400" /></label>
             <label className="block text-xs text-ink-200">Priorité<select value={missionPriority} onChange={event => setMissionPriority(event.target.value as MissionPriority)} className="mt-1.5 w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white"><option value="low">Basse</option><option value="medium">Moyenne</option><option value="high">Haute</option></select></label>
-            {missionAgentId === 'commerce' && <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-accent-blue/15 p-3 text-xs text-ink-200"><input type="checkbox" checked={useShopifyData} onChange={event => setUseShopifyData(event.target.checked)} className="mt-0.5 accent-blue-500" /><span>J’autorise cette mission à lire jusqu’à 20 produits et 20 commandes Shopify (sans nom, e-mail ni coordonnées client) et à transmettre ces données à xAI pour analyse.</span></label>}
+            {missionAgentId === 'commerce' && (currentUser?.isAdmin || currentUser?.isSeller) && <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-accent-blue/15 p-3 text-xs text-ink-200"><input type="checkbox" checked={useShopifyData} onChange={event => setUseShopifyData(event.target.checked)} className="mt-0.5 accent-blue-500" /><span>J’autorise cette mission à lire jusqu’à 20 produits et 20 commandes Shopify (sans nom, e-mail ni coordonnées client) et à transmettre ces données à xAI pour analyse.</span></label>}
+            {missionAgentId === 'commerce' && <p className="text-xs text-ink-300">Sans lecture Shopify, l’agent Commerce analyse uniquement votre catalogue vendeur Nexora. Ces données seront transmises à xAI pour cette mission.</p>}
             <div className="flex items-start gap-2 rounded-xl border border-accent-orange/15 p-3 text-xs text-ink-200"><AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent-orange" />Les demandes de publication, paiement, suppression, envoi ou modification sont mises en attente d’approbation; l’approbation n’exécute pas d’action externe.</div>
             <button type="submit" disabled={submittingMission || !missionTitle.trim() || !missionDescription.trim()} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-accent py-3.5 font-semibold text-white disabled:opacity-50">{submittingMission ? <><RefreshCw size={15} className="animate-spin" /> Exécution en cours…</> : <><Sparkles size={16} /> Exécuter la mission</>}</button>
           </form>

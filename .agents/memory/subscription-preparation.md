@@ -1,19 +1,19 @@
 ---
-name: Préparation des abonnements
-description: Périmètre demandé par l’utilisateur pour les abonnements sans paiement et validation des contrôles d’accès
+name: Abonnements en test interne
+description: Activation réelle des droits de test sans paiement ni rôle administrateur automatique
 ---
 
-La préparation des abonnements doit clarifier les paliers, avantages, accès et états en base/UI sans connecter ni configurer Stripe ou Whop et sans bloquer l’application sur le paiement.
+L’utilisateur demande désormais l’activation réelle des avantages des paliers en mode test interne, avec un sélecteur permettant de basculer entre Basic, Créateur Pro et Business Studio, toujours sans Stripe ni Whop.
 
-**Why:** l’utilisateur l’a demandé explicitement. Une proposition antérieure de paiements et portefeuille ne constitue pas une autorisation de connecter un prestataire pendant cette préparation.
+**Why:** il a explicitement remplacé la préparation sans droits activés par des fonctionnalités réellement accessibles en test.
 
-**How to apply:** conserver ce périmètre jusqu’à une demande explicite d’activation des paiements. Les offres préparatoires ne doivent pas octroyer de rôle vendeur/admin.
+**How to apply:** ne pas remettre les avantages en simple liste préparatoire ni conditionner ces essais à un paiement. Les droits de test doivent rester distincts d’un abonnement payé et du rôle administrateur.
 
 L’utilisateur a défini l’accès complet au Command Center comme un avantage Business Studio, tout en maintenant qu’aucun palier ne donne automatiquement un rôle administrateur sans validation.
 
 **Why:** le bénéfice commercial et le rôle administrateur ne doivent pas être confondus.
 
-**How to apply:** lors d’une activation ultérieure des avantages, prévoir un droit spécifique au Command Center plutôt que promouvoir automatiquement un abonné en administrateur. Les contrôles actuels restent inchangés pendant la préparation.
+**How to apply:** donner un droit spécifique au Command Center plutôt que promouvoir automatiquement un abonné en administrateur. Isoler ses données de celles des autres comptes et du Shopify du projet.
 
 L’utilisateur considère les contrôles vendeur/admin côté code comme validés pour l’instant et effectuera lui-même les tests interactifs avec ses comptes.
 

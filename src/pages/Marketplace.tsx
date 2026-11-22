@@ -3,6 +3,7 @@ import { useApp } from '@/context/AppContext';
 import { useShopifyCatalog } from '@/hooks/useShopifyCatalog';
 import { ProductCard } from '@/pages/Discover';
 import { ExternalLink, Store } from 'lucide-react';
+import SellerCatalog from '@/components/SellerCatalog';
 
 type SortOption = 'title' | 'price-low' | 'price-high';
 
@@ -23,6 +24,7 @@ export default function Marketplace() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
+      <SellerCatalog />
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-gradient">Marketplace</h1>

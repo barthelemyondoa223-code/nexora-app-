@@ -1,6 +1,6 @@
 import { useApp } from '@/context/AppContext';
 import type { Page } from '@/types';
-import { statusLabels } from '../../shared/subscriptions';
+import { plans, statusLabels } from '../../shared/subscriptions';
 import { Home, Compass, PlusSquare, ShoppingBag, MessageCircle, User, Wallet, Store, Bot, Shield, Crown, Settings, Network } from 'lucide-react';
 
 interface NavItem {
@@ -33,8 +33,9 @@ export default function Sidebar() {
   const { page, navigate, cartCount, currentUser, subscription, subscriptionLoading } = useApp();
   const isActive = (p: Page) => page === p;
   const visibleSecondaryItems = secondaryItems.filter((item) => {
-    if (item.page === 'admin' || item.page === 'command-center') return currentUser?.isAdmin;
-    if (item.page === 'seller-studio') return currentUser?.isSeller || currentUser?.isAdmin;
+    if (item.page === 'admin') return currentUser?.isAdmin;
+    if (item.page === 'command-center') return currentUser?.isAdmin || subscription?.access.commandCenter;
+    if (item.page === 'seller-studio') return currentUser?.isSeller || currentUser?.isAdmin || subscription?.access.sellerStudio;
     return true;
   });
 
@@ -111,11 +112,11 @@ export default function Sidebar() {
               <Crown size={16} className="text-white" />
             </div>
             <div>
-              <p className="text-xs font-semibold text-white">{subscription ? 'Basic / Découverte · gratuit' : subscriptionLoading ? 'Chargement de l’offre…' : 'État non disponible'}</p>
+              <p className="text-xs font-semibold text-white">{subscription ? plans.find(plan => plan.id === subscription.effectivePlanId)?.name : subscriptionLoading ? 'Chargement de l’offre…' : 'État non disponible'}</p>
               <p className="text-[10px] text-ink-300">{currentUser?.displayName}</p>
             </div>
           </div>
-          <p className="text-[10px] text-ink-300">{subscription ? statusLabels[subscription.status] : 'Votre accès reste inchangé'}</p>
+          <p className="text-[10px] text-ink-300">{subscription?.testPlanId ? 'Palier de test interne · sans paiement' : subscription ? statusLabels[subscription.status] : 'Votre accès reste inchangé'}</p>
         </div>
       </div>
     </aside>

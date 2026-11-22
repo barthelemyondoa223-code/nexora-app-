@@ -15,3 +15,14 @@ export async function fetchSubscription(planId?: Exclude<PlanId, 'basic'> | null
   }
   return payload.subscription;
 }
+
+export async function setTestPlan(planId: Exclude<PlanId, 'vip'>): Promise<SubscriptionView> {
+  const response = await fetch('/api/subscriptions/test-plan', {
+    method: 'PATCH', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ planId }),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload?.subscription) throw new Error(payload?.error || 'Le palier de test n’a pas été enregistré.');
+  return payload.subscription;
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { effectivePlan, isPlanId, isInterestPlan, formatPlanPrice, plans, planIds, subscriptionStatuses, statusLabels } from '../shared/subscriptions.js';
+import { effectivePlan, isPlanId, isInterestPlan, formatPlanPrice, plans, planIds, subscriptionStatuses, statusLabels, resolveAccess } from '../shared/subscriptions.js';
 
 test('all plans and lifecycle states keep free access during preparation', () => {
   for (const plan of planIds) {
@@ -52,4 +52,35 @@ test('invalid plan values and privilege names are rejected', () => {
     assert.equal(isPlanId(value), false);
   }
   for (const value of planIds) assert.equal(isPlanId(value), true);
+});
+
+test('internal test selection applies only in development and never grants administration', () => {
+  for (const plan of ['basic', 'premium', 'pro'] as const) {
+    assert.equal(effectivePlan('basic', 'none', plan, true), plan);
+    assert.equal(effectivePlan('basic', 'none', plan, false), 'basic');
+    assert.equal(resolveAccess(plan, 'member').administration, false);
+    assert.equal(resolveAccess(plan, 'member').unlimitedPublishing, true);
+  }
+  const basic = resolveAccess('basic', 'member');
+  assert.equal(basic.sellerStudio, false);
+  assert.equal(basic.basicAgents, false);
+  assert.equal(basic.commandCenter, false);
+  const creator = resolveAccess('premium', 'member');
+  assert.equal(creator.sellerStudio, true);
+  assert.equal(creator.basicAgents, true);
+  assert.equal(creator.advancedAgents, false);
+  assert.equal(creator.commandCenter, false);
+  const business = resolveAccess('pro', 'member');
+  assert.equal(business.commandCenter, true);
+  assert.equal(business.advancedAgents, true);
+  assert.equal(business.verifiedBadge, true);
+  assert.equal(effectivePlan('basic', 'none', 'vip', true), 'basic');
+});
+
+test('downgrade revokes test rights without revoking independently assigned roles', () => {
+  assert.equal(resolveAccess('basic', 'member').commandCenter, false);
+  assert.equal(resolveAccess('basic', 'seller').sellerStudio, true);
+  assert.equal(resolveAccess('basic', 'seller').administration, false);
+  assert.equal(resolveAccess('basic', 'admin').administration, true);
+  assert.equal(resolveAccess('basic', 'admin').commandCenter, true);
 });

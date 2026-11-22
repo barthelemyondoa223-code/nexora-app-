@@ -1,48 +1,63 @@
-# Abonnements NEXORA SOCIAL — préparation sans paiement
+# Abonnements NEXORA SOCIAL — droits de test internes
 
-## Politique actuelle
+## Catalogue USD
 
-- **Basic / Découverte : 0 $ USD / mois.** Visionnage illimité, achats en boutique, profil standard.
-- **Créateur Pro : 9,99 $ USD / mois ou 95 $ USD / an.** Ouverture de boutique vendeur, publication illimitée, agents IA de base et badge vérifié, en plus de Basic.
-- **Business Studio : 24,99 $ USD / mois ou 239 $ USD / an.** Tout Créateur Pro, accès complet au Command Center, agents IA avancés, commissions réduites et mise en avant prioritaire.
-- Les montants annuels sont des totaux pour une année, pas des prix mensuels. Les prix sont centralisés en centimes USD dans le catalogue partagé avec l’API et l’interface.
-- Les avantages payants sont définis mais **non activés** dans ce mode préparatoire. Aucun taux de commission réduit ni quota IA n’est inventé.
-- Aucun palier ne donne automatiquement un rôle administrateur sans validation.
-- Aucun Stripe, Whop, essai automatique, carte bancaire, débit ni webhook n’est configuré.
-- Aucun accès existant n’est retiré. Les contrôles de rôle vendeur/admin restent inchangés.
+| Offre | Prix mensuel | Prix annuel | Avantages |
+| --- | --- | --- | --- |
+| Basic / Découverte | 0 $ | — | Visionnage illimité, achats boutique, profil standard |
+| Créateur Pro | 9,99 $ | 95 $ | Boutique vendeur, publication illimitée, agents Creator et Support, badge de palier |
+| Business Studio | 24,99 $ | 239 $ | Tout Créateur Pro, Command Center personnel, tous les agents, priorité dans le catalogue Nexora |
 
-## État enregistré
+Les commissions réduites restent annoncées mais non appliquées : aucun prélèvement de commission n’existe pour le catalogue vendeur Nexora, et aucun taux de réduction n’a été défini. Les paiements Shopify existants restent indépendants.
 
-Une ligne par profil conserve le palier, l’état, l’intérêt pour une offre, une éventuelle fin de période et l’intention de résilier en fin de période.
+## Sélecteur interne
 
-- Par défaut : `basic`, `none`, aucun intérêt et aucune échéance.
-- États préparés : `none`, `trialing`, `active`, `past_due`, `canceled`, `expired`.
-- L’API initialise la ligne au premier chargement sans remplacer une ligne existante.
-- Le membre peut uniquement modifier son **intérêt** pour une offre préparatoire ou le retirer. Cela ne modifie jamais le palier, l’état ou le rôle.
-- Aucun endpoint n’active, ne résilie ni ne renouvelle un abonnement pendant cette phase.
-- L’accès effectif reste **Basic pour tous les états**, même si une ligne indique un palier supérieur.
-- L’interface ne déduit pas de paiement ni de prochaine facture depuis une date en base.
-- Une erreur de chargement affiche un état indisponible sans bloquer le reste de l’application.
+Dans **Paramètres → Abonnement / test interne**, chaque utilisateur authentifié de l’aperçu peut modifier **uniquement son propre palier de test**. Aucun identifiant de compte cible ni rôle n’est accepté.
 
-## Séparation des accès
+- Le palier de test est enregistré séparément du palier facturé. Il ne modifie ni l’état de paiement, ni les dates, ni le rôle.
+- Les changements sont transactionnels et journalisés avec leur compte, ancien palier, nouveau palier et date.
+- Les droits sont recalculés côté serveur à chaque requête protégée. Le navigateur reçoit les mêmes droits pour afficher les liens.
+- Le sélecteur et les droits de test sont actifs uniquement hors `NODE_ENV=production`. En production, le sélecteur renvoie 404 et les paliers de test stockés sont ignorés.
+- Le déploiement normal utilise `npm start`, qui fixe `NODE_ENV=production`. Ne pas utiliser la commande de développement pour publier.
+- Aucun Stripe, Whop, essai automatique, débit, carte bancaire ni faux paiement n’est configuré.
+- Aucun abonnement ne donne automatiquement un rôle administrateur. Les administrateurs validés conservent leurs droits indépendants.
 
-| Espace | Règle actuelle |
-| --- | --- |
-| Fonctions sociales et boutique | Authentification habituelle, aucun abonnement requis |
-| Nexora AI | Authentification, limites existantes, disponibilité/crédits du fournisseur |
-| Studio Vendeur | Rôle vendeur ou administrateur, jamais accordé par un palier |
-| Administration / Command Center | Rôle administrateur actuellement requis, sans attribution automatique par abonnement |
-| Wallet | Non activé |
-| Achats Shopify | Parcours distinct des abonnements Nexora |
+## Accès effectifs
 
-Les identifiants internes existants restent stables : `basic` désigne Basic / Découverte, `premium` Créateur Pro, et `pro` Business Studio. `vip` est retiré du catalogue et ne peut plus être sélectionné; les anciennes lignes sont préservées et leur intérêt peut être retiré. Aucune modification destructive de la base n’est nécessaire.
+| Fonction | Basic | Créateur Pro | Business Studio |
+| --- | --- | --- | --- |
+| Social / boutique / profil | Oui | Oui | Oui |
+| Publications sans quota de palier | Oui, accès existant préservé | Oui | Oui |
+| Boutique Nexora personnelle et produits | Non | Oui | Oui |
+| Agents Creator et Support | Non | Oui | Oui |
+| Tous les agents avancés | Non | Non | Oui |
+| Command Center personnel | Non | Non | Oui |
+| Administration globale | Uniquement rôle admin validé | Uniquement rôle admin validé | Uniquement rôle admin validé |
 
-Le futur accès Business Studio au Command Center devra être distinct du rôle administrateur global. Pendant cette préparation, les contrôles existants du serveur restent en place et aucun accès n’est attribué par un choix d’offre. Le badge vérifié n’est pas attribué sur une simple déclaration d’intérêt.
+Les rôles vendeur/admin accordés indépendamment de l’abonnement sont conservés au retour à Basic. Le contenu n’est pas supprimé par une baisse de palier : les boutiques et produits restent en base, mais ceux d’un membre Basic ne sont plus visibles dans le catalogue ni modifiables sans les droits vendeur. Les missions, décisions et journaux restent également conservés.
 
-## Avant une activation payante ultérieure
+## Boutique réelle et séparation Shopify
 
-Les tarifs et la devise USD sont définis ci-dessus. Avant activation, préciser les quotas IA et les taux de commission, puis vérifier la livraison des avantages. Choisir ensuite explicitement un prestataire et définir les transitions vérifiées, renouvellements, annulations, remboursements et règles de grâce. Ajouter les références de facturation, événements idempotents et un historique avant tout octroi de droits. Ne jamais activer un abonnement à partir d’un clic, d’un intérêt enregistré ou d’un retour navigateur de paiement.
+Le Studio Vendeur permet d’ouvrir une boutique Nexora, puis de créer, modifier, publier/dépublier et supprimer ses produits en USD. Les données sont persistées dans PostgreSQL et chaque écriture est limitée au propriétaire de la boutique. La suppression d’un produit demande une confirmation.
 
-## Vérification
+Les produits publiés apparaissent dans la boutique avec description, prix, stock et bouton de contact ouvrant une conversation réelle. Les vendeurs Business Studio sont classés avant les autres. **Ce catalogue ne traite pas de paiement en ligne.**
 
-`npx tsx --test server/subscriptions.test.ts` vérifie la politique de préparation. Le schéma se déploie en développement avec `npm run db:push`.
+Les tableaux de bord et données Shopify du projet restent réservés aux rôles vendeur/admin déjà autorisés; un abonnement seul ne les expose pas. L’agent Commerce Business peut lire son propre catalogue Nexora, sans les produits privés ou commandes d’un autre compte.
+
+## IA et Command Center
+
+Les appels vont réellement à xAI via le connecteur sécurisé. Les crédits et la disponibilité du fournisseur restent indispensables. Un refus du fournisseur remonte comme une erreur; aucune réponse simulée n’est générée.
+
+- Le chat propose Creator/Support pour Créateur Pro et tous les agents pour Business.
+- Le serveur refuse un agent avancé sans les droits Business.
+- Le Command Center permet de créer des missions, consulter les résultats et journaux, mettre ses agents en pause et décider de ses validations.
+- Les missions, validations et consommations sont filtrées par propriétaire.
+- Les outils Commerce ne lisent que le catalogue du compte, ou le Shopify du projet sur autorisation explicite d’un rôle déjà habilité.
+- Les actions sensibles/externalisées restent soumises aux protections existantes. Une validation n’invente pas un outil d’écriture absent.
+- Les limites anti-abus de l’IA et validations des publications restent actives; « illimité » concerne le nombre de publications, pas la consommation IA.
+
+## Vérifications côté code
+
+`npx tsx --test server/subscriptions*.test.ts` vérifie les tarifs, droits, absence d’escalade administrateur, désactivation en production, changements de palier et isolation des boutiques. Le test d’intégration utilise un serveur isolé, deux profils synthétiques en base de développement puis les supprime; il ne modifie pas l’authentification de l’application et ne contacte pas xAI.
+
+Les tests interactifs avec les comptes réels restent confiés à l’utilisateur.

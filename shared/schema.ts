@@ -30,10 +30,39 @@ export const userSubscriptions = pgTable('user_subscriptions', {
   planId: subscriptionPlan('plan_id').notNull().default('basic'),
   status: subscriptionStatus('status').notNull().default('none'),
   interestedPlanId: subscriptionPlan('interested_plan_id'),
+  testPlanId: subscriptionPlan('test_plan_id'),
   currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
   cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const subscriptionTestAudit = pgTable('subscription_test_audit', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  previousPlan: subscriptionPlan('previous_plan'),
+  nextPlan: subscriptionPlan('next_plan').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const sellerStores = pgTable('seller_stores', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().unique().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 80 }).notNull(),
+  description: varchar('description', { length: 1000 }).notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const sellerProducts = pgTable('seller_products', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  storeId: uuid('store_id').notNull().references(() => sellerStores.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 120 }).notNull(),
+  description: varchar('description', { length: 2000 }).notNull().default(''),
+  priceCents: integer('price_cents').notNull(),
+  stock: integer('stock').notNull().default(0),
+  imageUrl: text('image_url'),
+  published: boolean('published').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const socialPostType = pgEnum('social_post_type', ['text', 'image', 'video']);

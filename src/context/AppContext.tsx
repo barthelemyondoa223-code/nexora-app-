@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, type React
 import { useClerk, useUser } from '@clerk/react';
 import type { Page, CartItem, Product, User } from '@/types';
 import { countries } from '@/data';
-import { fetchSubscription } from '@/lib/subscriptionsApi';
+import { fetchSubscription, setTestPlan } from '@/lib/subscriptionsApi';
 import type { PlanId, SubscriptionView } from '../../shared/subscriptions';
 
 interface PageData {
@@ -41,6 +41,7 @@ interface AppState {
   subscriptionLoading: boolean;
   refreshSubscription: () => Promise<void>;
   savePlanInterest: (planId: Exclude<PlanId, 'basic'> | null) => Promise<void>;
+  switchTestPlan: (planId: Exclude<PlanId, 'vip'>) => Promise<void>;
 
   cart: CartItem[];
   addToCart: (product: Product, quantity?: number, variantId?: string) => void;
@@ -94,6 +95,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const savePlanInterest = useCallback(async (planId: Exclude<PlanId, 'basic'> | null) => {
     setSubscription(await fetchSubscription(planId));
+  }, []);
+  const switchTestPlan = useCallback(async (planId: Exclude<PlanId, 'vip'>) => {
+    const next = await setTestPlan(planId);
+    setSubscription(next);
+    setSubscriptionError(null);
   }, []);
   useEffect(() => {
     const controller = new AbortController();
@@ -163,7 +169,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     countryCode: profile.countryCode || '',
     followers: 0,
     following: 0,
-    isVerified: false,
+    isVerified: subscription?.access.verifiedBadge ?? false,
     isFollowing: false,
     isCreator: profile.role === 'creator',
     isSeller: profile.role === 'seller',
@@ -297,7 +303,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      subscription, subscriptionError, subscriptionLoading, refreshSubscription, savePlanInterest,
+      subscription, subscriptionError, subscriptionLoading, refreshSubscription, savePlanInterest, switchTestPlan,
       page, pageData, navigate, goBack, canGoBack: history.length > 0,
       isAuthenticated: Boolean(isLoaded && isSignedIn),
       currentUser, profileLoading, profileError, retryProfile, updateProfile, logout,
