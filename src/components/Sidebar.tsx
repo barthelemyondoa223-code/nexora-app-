@@ -1,0 +1,117 @@
+import { useApp } from '@/context/AppContext';
+import type { Page } from '@/types';
+import { Home, Compass, PlusSquare, ShoppingBag, MessageCircle, User, Wallet, Store, Bot, Shield, Crown, Settings, Network } from 'lucide-react';
+
+interface NavItem {
+  page: Page;
+  label: string;
+  icon: typeof Home;
+  badge?: number;
+}
+
+const navItems: NavItem[] = [
+  { page: 'home', label: 'Accueil', icon: Home },
+  { page: 'discover', label: 'Découvrir', icon: Compass },
+  { page: 'publish', label: 'Publier', icon: PlusSquare },
+  { page: 'marketplace', label: 'Boutique', icon: ShoppingBag },
+  { page: 'messages', label: 'Messages', icon: MessageCircle },
+  { page: 'profile', label: 'Profil', icon: User },
+];
+
+const secondaryItems: NavItem[] = [
+  { page: 'subscriptions', label: 'Abonnements', icon: Crown },
+  { page: 'wallet', label: 'NexWallet', icon: Wallet },
+  { page: 'seller-studio', label: 'Studio Vendeur', icon: Store },
+  { page: 'nexora-ai', label: 'NEXORA AI', icon: Bot },
+  { page: 'command-center', label: 'Command Center', icon: Network },
+  { page: 'admin', label: 'Administration', icon: Shield },
+  { page: 'settings', label: 'Paramètres', icon: Settings },
+];
+
+export default function Sidebar() {
+  const { page, navigate, cartCount } = useApp();
+  const isActive = (p: Page) => page === p;
+
+  return (
+    <aside className="hidden lg:flex flex-col w-64 shrink-0 h-screen sticky top-0 glass-strong border-r border-nexora-500/15 p-4 z-40">
+      <div className="flex items-center gap-2.5 px-2 py-4 mb-2">
+        <div className="w-10 h-10 rounded-xl bg-gradient-accent flex items-center justify-center shadow-lg glow-blue">
+          <span className="font-display font-bold text-white text-lg">N</span>
+        </div>
+        <div>
+          <h1 className="font-display font-bold text-lg leading-none text-gradient">NEXORA</h1>
+          <p className="text-[10px] text-ink-300 tracking-widest font-medium">SOCIAL</p>
+        </div>
+      </div>
+
+      <nav className="flex flex-col gap-1 mt-2">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = isActive(item.page);
+          return (
+            <button
+              key={item.page}
+              onClick={() => navigate(item.page)}
+              className={`group flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${
+                active
+                  ? 'bg-gradient-to-r from-nexora-500/20 to-transparent text-white'
+                  : 'text-ink-200 hover:bg-ink-700/40 hover:text-white'
+              }`}
+            >
+              <div className={`relative ${active ? 'text-accent-blue' : ''}`}>
+                <Icon size={20} strokeWidth={active ? 2.5 : 2} />
+                {item.page === 'marketplace' && cartCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 bg-accent-pink text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">
+                    {cartCount}
+                  </span>
+                )}
+              </div>
+              <span className="text-sm font-medium">{item.label}</span>
+              {active && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-accent-blue glow-blue" />}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="h-px bg-nexora-500/15 my-3" />
+
+      <nav className="flex flex-col gap-1">
+        {secondaryItems.map((item) => {
+          const Icon = item.icon;
+          const active = isActive(item.page);
+          return (
+            <button
+              key={item.page}
+              onClick={() => navigate(item.page)}
+              className={`group flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${
+                active
+                  ? 'bg-gradient-to-r from-nexora-500/20 to-transparent text-white'
+                  : 'text-ink-200 hover:bg-ink-700/40 hover:text-white'
+              }`}
+            >
+              <div className={active ? 'text-accent-purple' : ''}>
+                <Icon size={20} strokeWidth={active ? 2.5 : 2} />
+              </div>
+              <span className="text-sm font-medium">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="mt-auto">
+        <div className="card p-3 rounded-xl">
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-8 h-8 rounded-lg bg-gradient-purple flex items-center justify-center">
+              <Crown size={16} className="text-white" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-white">BUSINESS VIP</p>
+              <p className="text-[10px] text-ink-300">Actif</p>
+            </div>
+          </div>
+          <p className="text-[10px] text-ink-300">Renouvellement le 10 déc. 2026</p>
+        </div>
+      </div>
+    </aside>
+  );
+}
