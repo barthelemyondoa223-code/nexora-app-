@@ -3,7 +3,6 @@ import Sidebar from '@/components/Sidebar';
 import BottomNav from '@/components/BottomNav';
 import TopBar from '@/components/TopBar';
 import Toast from '@/components/Toast';
-import Auth from '@/pages/Auth';
 import Home from '@/pages/Home';
 import Discover from '@/pages/Discover';
 import Marketplace from '@/pages/Marketplace';
@@ -23,10 +22,65 @@ import Settings from '@/pages/Settings';
 import Shop from '@/pages/Shop';
 
 function AppContent() {
-  const { isAuthenticated, page } = useApp();
+  const { currentUser, page, profileLoading, profileError, retryProfile, navigate } = useApp();
 
-  if (!isAuthenticated) {
-    return <Auth />;
+  if (profileLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ink-900 text-sm text-ink-200" role="status">
+        Chargement sécurisé du compte…
+      </div>
+    );
+  }
+
+  if (profileError || !currentUser) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ink-900 px-4 text-center">
+        <div className="max-w-md rounded-3xl border border-nexora-500/20 bg-ink-950/70 p-8">
+          <h1 className="text-xl font-bold text-white">Votre profil n’est pas disponible</h1>
+          <p className="mt-2 text-sm text-ink-200">{profileError || 'Réessayez dans un instant.'}</p>
+          <button
+            onClick={retryProfile}
+            className="mt-5 rounded-xl bg-gradient-accent px-5 py-2.5 text-sm font-semibold text-white"
+          >
+            Réessayer
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (import.meta.env.PROD) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ink-900 px-4 text-center">
+        <div className="max-w-lg rounded-3xl border border-nexora-500/20 bg-ink-950/70 p-8">
+          <h1 className="text-xl font-bold text-white">NEXORA prépare vos espaces</h1>
+          <p className="mt-2 text-sm text-ink-200">
+            Les contenus d’exemple sont réservés à l’aperçu de développement. Les services réels seront activés au fil de la configuration.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const restrictedPage =
+    ((page === 'admin' || page === 'command-center') && !currentUser.isAdmin) ||
+    (page === 'seller-studio' && !currentUser.isSeller && !currentUser.isAdmin);
+
+  if (restrictedPage) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ink-900 px-4 text-center">
+        <div className="max-w-md rounded-3xl border border-nexora-500/20 bg-ink-950/70 p-8">
+          <h1 className="text-xl font-bold text-white">Accès réservé</h1>
+          <p className="mt-2 text-sm text-ink-200">Votre compte n’a pas le rôle requis pour ouvrir cet espace.</p>
+          <button
+            onClick={() => navigate('home')}
+            className="mt-5 rounded-xl bg-gradient-accent px-5 py-2.5 text-sm font-semibold text-white"
+          >
+            Retour à l’accueil
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const pagesWithoutTopBar = ['home', 'messages'];
@@ -56,16 +110,23 @@ function AppContent() {
   };
 
   return (
-    <div className="flex min-h-screen bg-ink-900">
-      <Sidebar />
-      <div className="flex-1 flex flex-col min-w-0">
-        {showTopBar && <TopBar />}
-        <main className="flex-1">
-          {renderPage()}
-        </main>
+    <div className="min-h-screen bg-ink-900">
+      {import.meta.env.DEV && (
+        <div className="border-b border-accent-orange/20 bg-accent-orange/10 px-4 py-2 text-center text-[11px] text-ink-100">
+          Aperçu de développement — les contenus et chiffres affichés sont des exemples; aucun paiement ni solde réel n’est représenté.
+        </div>
+      )}
+      <div className="flex min-h-screen">
+        <Sidebar />
+        <div className="flex flex-1 flex-col min-w-0">
+          {showTopBar && <TopBar />}
+          <main className="flex-1">
+            {renderPage()}
+          </main>
+        </div>
+        <BottomNav />
+        <Toast />
       </div>
-      <BottomNav />
-      <Toast />
     </div>
   );
 }

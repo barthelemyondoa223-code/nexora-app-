@@ -1,0 +1,1 @@
+- [Clerk setup after ZIP import](clerk-zip-name.md) — Rename ZIP-imported Repls to a valid product name before provisioning managed Clerk.

@@ -29,8 +29,13 @@ const secondaryItems: NavItem[] = [
 ];
 
 export default function Sidebar() {
-  const { page, navigate, cartCount } = useApp();
+  const { page, navigate, cartCount, currentUser } = useApp();
   const isActive = (p: Page) => page === p;
+  const visibleSecondaryItems = secondaryItems.filter((item) => {
+    if (item.page === 'admin' || item.page === 'command-center') return currentUser?.isAdmin;
+    if (item.page === 'seller-studio') return currentUser?.isSeller || currentUser?.isAdmin;
+    return true;
+  });
 
   return (
     <aside className="hidden lg:flex flex-col w-64 shrink-0 h-screen sticky top-0 glass-strong border-r border-nexora-500/15 p-4 z-40">
@@ -76,7 +81,7 @@ export default function Sidebar() {
       <div className="h-px bg-nexora-500/15 my-3" />
 
       <nav className="flex flex-col gap-1">
-        {secondaryItems.map((item) => {
+        {visibleSecondaryItems.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.page);
           return (

@@ -1,12 +1,23 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
-import type { Page, CartItem, Product } from '@/types';
-import { currentUser, countries } from '@/data';
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
+import { useClerk, useUser } from '@clerk/react';
+import type { Page, CartItem, Product, User } from '@/types';
+import { countries } from '@/data';
 
 interface PageData {
   productId?: string;
   userId?: string;
   shopId?: string;
   [key: string]: unknown;
+}
+
+interface AccountProfile {
+  clerkUserId: string;
+  username: string | null;
+  displayName: string;
+  bio: string;
+  avatarUrl: string | null;
+  countryCode: string | null;
+  role: 'member' | 'creator' | 'seller' | 'admin';
 }
 
 interface AppState {
@@ -17,8 +28,11 @@ interface AppState {
   canGoBack: boolean;
 
   isAuthenticated: boolean;
-  login: () => void;
-  logout: () => void;
+  currentUser: User | null;
+  profileLoading: boolean;
+  profileError: string | null;
+  retryProfile: () => void;
+  logout: () => Promise<void>;
 
   cart: CartItem[];
   addToCart: (product: Product, quantity?: number) => void;
@@ -52,54 +66,119 @@ interface AppState {
 const AppContext = createContext<AppState | undefined>(undefined);
 
 export function AppProvider({ children }: { children: ReactNode }) {
+  const { isLoaded, isSignedIn, user } = useUser();
+  const clerkUserId = user?.id;
+  const { signOut } = useClerk();
   const [page, setPage] = useState<Page>('home');
   const [pageData, setPageData] = useState<PageData | null>(null);
   const [history, setHistory] = useState<{ page: Page; data: PageData | null }[]>([]);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [countryCode, setCountryCode] = useState('CI');
   const [likedVideos, setLikedVideos] = useState<Set<string>>(new Set());
   const [savedVideos, setSavedVideos] = useState<Set<string>>(new Set());
-  const [likedProducts, setLikedProducts] = useState<Set<string>>(new Set(['p2', 'p6']));
-  const [followingUsers, setFollowingUsers] = useState<Set<string>>(new Set(['u1', 'u3']));
-  const [followingShops, setFollowingShops] = useState<Set<string>>(new Set(['s1', 's3']));
+  const [likedProducts, setLikedProducts] = useState<Set<string>>(new Set());
+  const [followingUsers, setFollowingUsers] = useState<Set<string>>(new Set());
+  const [followingShops, setFollowingShops] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
-
-  const navigate = useCallback((p: Page, data?: PageData) => {
-    setHistory((h) => [...h, { page, data: pageData }]);
-    setPage(p);
-    setPageData(data ?? null);
-    window.scrollTo({ top: 0 });
-  }, [page, pageData]);
-
-  const goBack = useCallback(() => {
-    setHistory((h) => {
-      if (h.length === 0) return h;
-      const prev = h[h.length - 1];
-      setPage(prev.page);
-      setPageData(prev.data);
-      return h.slice(0, -1);
-    });
-  }, []);
 
   const showToast = useCallback((message: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   }, []);
 
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !clerkUserId) {
+      setProfile(null);
+      setProfileError(null);
+      setProfileLoading(!isLoaded);
+      return;
+    }
+
+    const controller = new AbortController();
+    setProfileLoading(true);
+    setProfileError(null);
+
+    void fetch('/api/me', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null) as { profile?: AccountProfile; error?: string } | null;
+        if (!response.ok || !payload?.profile) {
+          throw new Error(payload?.error || 'Impossible de charger votre profil.');
+        }
+        return payload.profile;
+      })
+      .then((nextProfile) => {
+        setProfile(nextProfile);
+        setCountryCode(nextProfile.countryCode || 'CI');
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        setProfileError(error instanceof Error ? error.message : 'Impossible de charger votre profil.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setProfileLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [isLoaded, isSignedIn, clerkUserId, profileAttempt]);
+
+  const currentUser: User | null = user && profile ? {
+    id: user.id,
+    username: profile.username || user.username || `membre_${user.id.slice(-6)}`,
+    displayName: profile.displayName || user.fullName || 'Nouveau membre',
+    avatar: profile.avatarUrl || user.imageUrl,
+    bio: profile.bio,
+    country: countries.find((item) => item.code === profile.countryCode)?.nameFr || '',
+    countryCode: profile.countryCode || '',
+    followers: 0,
+    following: 0,
+    isVerified: false,
+    isFollowing: false,
+    isCreator: profile.role === 'creator',
+    isSeller: profile.role === 'seller',
+    isAdmin: profile.role === 'admin',
+    subscriptionTier: 'none',
+  } : null;
+
+  const navigate = useCallback((nextPage: Page, data?: PageData) => {
+    setHistory((items) => [...items, { page, data: pageData }]);
+    setPage(nextPage);
+    setPageData(data ?? null);
+    window.scrollTo({ top: 0 });
+  }, [page, pageData]);
+
+  const goBack = useCallback(() => {
+    setHistory((items) => {
+      if (items.length === 0) return items;
+      const previous = items[items.length - 1];
+      setPage(previous.page);
+      setPageData(previous.data);
+      return items.slice(0, -1);
+    });
+  }, []);
+
   const addToCart = useCallback((product: Product, quantity = 1) => {
-    setCart((c) => {
-      const existing = c.find((i) => i.product.id === product.id);
+    setCart((items) => {
+      const existing = items.find((item) => item.product.id === product.id);
       if (existing) {
-        return c.map((i) => i.product.id === product.id ? { ...i, quantity: i.quantity + quantity } : i);
+        return items.map((item) => item.product.id === product.id
+          ? { ...item, quantity: item.quantity + quantity }
+          : item);
       }
-      return [...c, { product, quantity }];
+      return [...items, { product, quantity }];
     });
     showToast(`${product.name} ajouté au panier`);
   }, [showToast]);
 
   const removeFromCart = useCallback((productId: string) => {
-    setCart((c) => c.filter((i) => i.product.id !== productId));
+    setCart((items) => items.filter((item) => item.product.id !== productId));
   }, []);
 
   const updateQuantity = useCallback((productId: string, quantity: number) => {
@@ -107,22 +186,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeFromCart(productId);
       return;
     }
-    setCart((c) => c.map((i) => i.product.id === productId ? { ...i, quantity } : i));
+    setCart((items) => items.map((item) => item.product.id === productId
+      ? { ...item, quantity }
+      : item));
   }, [removeFromCart]);
 
   const clearCart = useCallback(() => setCart([]), []);
 
   const toggleVideoLike = useCallback((id: string) => {
-    setLikedVideos((s) => {
-      const next = new Set(s);
+    setLikedVideos((items) => {
+      const next = new Set(items);
       if (next.has(id)) next.delete(id); else next.add(id);
       return next;
     });
   }, []);
 
   const toggleVideoSave = useCallback((id: string) => {
-    setSavedVideos((s) => {
-      const next = new Set(s);
+    setSavedVideos((items) => {
+      const next = new Set(items);
       if (next.has(id)) {
         next.delete(id);
         showToast('Retiré des favoris', 'info');
@@ -135,16 +216,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [showToast]);
 
   const toggleProductLike = useCallback((id: string) => {
-    setLikedProducts((s) => {
-      const next = new Set(s);
+    setLikedProducts((items) => {
+      const next = new Set(items);
       if (next.has(id)) next.delete(id); else next.add(id);
       return next;
     });
   }, []);
 
   const toggleFollow = useCallback((id: string) => {
-    setFollowingUsers((s) => {
-      const next = new Set(s);
+    setFollowingUsers((items) => {
+      const next = new Set(items);
       if (next.has(id)) {
         next.delete(id);
         showToast('Désabonné', 'info');
@@ -157,8 +238,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [showToast]);
 
   const toggleShopFollow = useCallback((id: string) => {
-    setFollowingShops((s) => {
-      const next = new Set(s);
+    setFollowingShops((items) => {
+      const next = new Set(items);
       if (next.has(id)) {
         next.delete(id);
         showToast('Boutique désabonnée', 'info');
@@ -170,16 +251,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, [showToast]);
 
-  const cartTotal = cart.reduce((sum, i) => sum + i.product.price * i.quantity, 0);
-  const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
-
-  const country = countries.find((c) => c.code === countryCode) || countries[0];
+  const cartTotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const country = countries.find((item) => item.code === countryCode) || countries[0];
   const setCountry = useCallback((code: string) => setCountryCode(code), []);
+  const retryProfile = useCallback(() => setProfileAttempt((attempt) => attempt + 1), []);
+  const logout = useCallback(() => signOut({ redirectUrl: '/' }), [signOut]);
 
   return (
     <AppContext.Provider value={{
       page, pageData, navigate, goBack, canGoBack: history.length > 0,
-      isAuthenticated, login: () => setIsAuthenticated(true), logout: () => setIsAuthenticated(false),
+      isAuthenticated: Boolean(isLoaded && isSignedIn),
+      currentUser, profileLoading, profileError, retryProfile, logout,
       cart, addToCart, removeFromCart, updateQuantity, clearCart, cartTotal, cartCount,
       country, setCountry,
       likedVideos, toggleVideoLike, savedVideos, toggleVideoSave,
@@ -198,5 +281,3 @@ export function useApp() {
   if (!ctx) throw new Error('useApp must be used within AppProvider');
   return ctx;
 }
-
-export { currentUser };

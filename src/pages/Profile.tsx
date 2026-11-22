@@ -1,15 +1,23 @@
 import { useState } from 'react';
-import { useApp, currentUser } from '@/context/AppContext';
+import { useApp } from '@/context/AppContext';
 import { users, videoPosts, products, shops, conversations, formatNumber, formatPrice } from '@/data';
 import type { VideoPost } from '@/types';
-import { CheckCircle2, MapPin, Settings, Video, ShoppingBag, Heart, BarChart3, Store, Crown, Edit3, Share2, UserPlus, UserCheck, Bell, Bookmark, MessageCircle, ChevronLeft, Play, Grid3x3 } from 'lucide-react';
+import { CheckCircle2, MapPin, Settings, Video, Heart, BarChart3, Store, Crown, Edit3, Share2, UserPlus, UserCheck, Bell, Bookmark, MessageCircle, ChevronLeft, Play, Grid3x3 } from 'lucide-react';
 
 type ProfileTab = 'videos' | 'posts' | 'shop' | 'liked' | 'saved';
 
 export default function Profile() {
-  const { pageData, navigate, followingUsers, toggleFollow, showToast } = useApp();
+  const { pageData, navigate, followingUsers, toggleFollow, showToast, currentUser } = useApp();
   const [tab, setTab] = useState<ProfileTab>('videos');
   const [playingVideo, setPlayingVideo] = useState<VideoPost | null>(null);
+
+  if (!currentUser) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center text-ink-200">
+        Votre profil n’est pas disponible pour le moment.
+      </div>
+    );
+  }
 
   const viewedUser = pageData?.userId
     ? users.find(u => u.id === pageData.userId) || currentUser

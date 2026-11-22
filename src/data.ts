@@ -3,24 +3,6 @@ import type {
   Transaction, SubscriptionPlan, Country, Order, Review, AdminStat, AdminUser, Report
 } from '@/types';
 
-export const currentUser: User = {
-  id: 'u_me',
-  username: 'vous',
-  displayName: 'Alex Youbi',
-  avatar: 'https://i.pravatar.cc/300?img=12',
-  bio: 'Créateur de contenu & vendeur international ✨',
-  country: 'Côte d\'Ivoire',
-  countryCode: 'CI',
-  followers: 12847,
-  following: 342,
-  isVerified: true,
-  isFollowing: false,
-  isCreator: true,
-  isSeller: true,
-  isAdmin: true,
-  subscriptionTier: 'vip',
-};
-
 export const countries: Country[] = [
   { code: 'CI', name: 'Ivory Coast', nameFr: 'Côte d\'Ivoire', currency: 'USD', currencySymbol: '$', paymentMethods: ['MTN Mobile Money', 'Orange Money', 'Visa'], flag: '🇨🇮' },
   { code: 'SN', name: 'Senegal', nameFr: 'Sénégal', currency: 'USD', currencySymbol: '$', paymentMethods: ['Orange Money', 'Wave', 'Visa'], flag: '🇸🇳' },
@@ -33,7 +15,6 @@ export const countries: Country[] = [
 ];
 
 export const users: User[] = [
-  currentUser,
   { id: 'u1', username: 'amara_style', displayName: 'Amara Diallo', avatar: 'https://i.pravatar.cc/300?img=45', bio: 'Mode africaine & lifestyle', country: 'Sénégal', countryCode: 'SN', followers: 245000, following: 180, isVerified: true, isFollowing: true, isCreator: true, isSeller: true, isAdmin: false, subscriptionTier: 'vip' },
   { id: 'u2', username: 'tech_with_kwame', displayName: 'Kwame Mensah', avatar: 'https://i.pravatar.cc/300?img=33', bio: 'Tech reviewer & gadget lover', country: 'Ghana', countryCode: 'GH', followers: 89000, following: 240, isVerified: true, isFollowing: false, isCreator: true, isSeller: true, isAdmin: false, subscriptionTier: 'pro' },
   { id: 'u3', username: 'fatou_beauty', displayName: 'Fatou Sow', avatar: 'https://i.pravatar.cc/300?img=47', bio: 'Cosmétiques naturels 🌿', country: 'Côte d\'Ivoire', countryCode: 'CI', followers: 156000, following: 95, isVerified: true, isFollowing: true, isCreator: true, isSeller: true, isAdmin: false, subscriptionTier: 'vip' },
@@ -283,8 +264,13 @@ export const formatNumber = (n: number): string => {
   return n.toString();
 };
 
-export const formatPrice = (price: number, _currency: string = 'USD'): string => {
+export const formatPrice = (price: number, currency: string = 'USD'): string => {
   const abs = Math.abs(price);
-  const num = abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${price < 0 ? '-' : ''}$${num}`;
+  const formatted = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(abs);
+  return `${price < 0 ? '-' : ''}${formatted}`;
 };
