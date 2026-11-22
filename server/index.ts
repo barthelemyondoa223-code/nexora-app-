@@ -11,6 +11,8 @@ import { syncUserProfile, updateUserProfile } from './profiles.js';
 import socialRouter from './social.js';
 import aiRouter from './ai.js';
 import shopifyRouter from './shopify.js';
+import preferencesRouter from './preferences.js';
+import adminRouter from './admin.js';
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 
 const app = express();
@@ -131,6 +133,8 @@ app.get('/api/admin/health', requireAuthenticatedUser, requireRole('admin'), (_r
 app.use('/api/social', requireAuthenticatedUser, socialRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/shopify', shopifyRouter);
+app.use('/api/preferences', requireAuthenticatedUser, preferencesRouter);
+app.use('/api/admin', requireAuthenticatedUser, adminRouter);
 
 if (isProduction) {
   const distPath = resolve(process.cwd(), 'dist');

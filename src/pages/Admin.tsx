@@ -1,273 +1,145 @@
-import { useState } from 'react';
-import { useApp } from '@/context/AppContext';
-import { adminStats, adminUsers, reports, products, shops, formatNumber } from '@/data';
-import { Shield, Users, Store, DollarSign, Flag, Package, BarChart3, TrendingUp, TrendingDown, CheckCircle2, XCircle, Ban, Trash2, Eye, Settings } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle, BarChart3, BellOff, CreditCard, Flag, RefreshCw, Search, Shield,
+  UserRound, Users, WalletCards,
+} from 'lucide-react';
+import { getAdminOverview, getAdminUsers, type AdminCounts, type AdminUser } from '@/lib/adminApi';
 
-type AdminTab = 'dashboard' | 'users' | 'shops' | 'reports' | 'content' | 'settings';
+type AdminTab = 'overview' | 'users' | 'services';
+
+function number(value: number) {
+  return new Intl.NumberFormat('fr-FR').format(value);
+}
+
+function dateLabel(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('fr-FR');
+}
 
 export default function Admin() {
-  const { showToast } = useApp();
-  const [tab, setTab] = useState<AdminTab>('dashboard');
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const [counts, setCounts] = useState<AdminCounts | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [usersError, setUsersError] = useState('');
 
-  const tabs: { key: AdminTab; label: string; icon: typeof Shield }[] = [
-    { key: 'dashboard', label: 'Tableau de bord', icon: BarChart3 },
-    { key: 'users', label: 'Utilisateurs', icon: Users },
-    { key: 'shops', label: 'Boutiques', icon: Store },
-    { key: 'reports', label: 'Signalements', icon: Flag },
-    { key: 'content', label: 'Modération', icon: Package },
-    { key: 'settings', label: 'Configuration', icon: Settings },
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await getAdminOverview();
+      setCounts(result.counts);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Les statistiques réelles ne peuvent pas être chargées.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (tab !== 'users') return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setUsersLoading(true);
+      setUsersError('');
+      void getAdminUsers(search)
+        .then(result => { if (!cancelled) setUsers(result.users); })
+        .catch(failure => { if (!cancelled) setUsersError(failure instanceof Error ? failure.message : 'Les comptes ne peuvent pas être chargés.'); })
+        .finally(() => { if (!cancelled) setUsersLoading(false); });
+    }, 180);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [search, tab]);
+
+  const cards = [
+    { label: 'Comptes', value: counts?.users, icon: Users },
+    { label: 'Vendeurs', value: counts?.sellers, icon: UserRound },
+    { label: 'Publications', value: counts?.posts, icon: BarChart3 },
+    { label: 'Commentaires', value: counts?.comments, icon: Flag },
+    { label: 'Messages', value: counts?.messages, icon: BellOff },
+    { label: 'Abonnements sociaux', value: counts?.follows, icon: Users },
+  ];
+  const tabs: Array<{ id: AdminTab; label: string }> = [
+    { id: 'overview', label: 'Vue d’ensemble' },
+    { id: 'users', label: 'Comptes' },
+    { id: 'services', label: 'Fonctions non connectées' },
   ];
 
-  const userStatusColors: Record<string, string> = {
-    active: 'bg-accent-green/15 text-accent-green',
-    suspended: 'bg-accent-orange/15 text-accent-orange',
-    banned: 'bg-accent-red/15 text-accent-red',
-  };
-  const userStatusLabels: Record<string, string> = {
-    active: 'Actif', suspended: 'Suspendu', banned: 'Banni',
-  };
-
   return (
-    <div className="max-w-6xl mx-auto px-4 lg:px-6 py-6 pb-24 lg:pb-6">
-      <div className="flex items-center gap-3 mb-6">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-accent-red to-accent-orange flex items-center justify-center">
-          <Shield size={24} className="text-white" />
+    <div className="mx-auto max-w-6xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-accent-red to-accent-orange"><Shield size={24} className="text-white" /></div>
+          <div><h1 className="font-display text-2xl font-bold text-gradient">Administration</h1><p className="text-sm text-ink-300">Données réelles · accès réservé aux administrateurs</p></div>
         </div>
-        <div>
-          <h1 className="text-2xl font-display font-bold text-gradient">Administration</h1>
-          <p className="text-sm text-ink-300">Gestion de la plateforme NEXORA SOCIAL</p>
-        </div>
+        <button onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-sm text-white disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Actualiser</button>
       </div>
 
-      <div className="flex gap-2 mb-6 overflow-x-auto scrollbar-hide">
-        {tabs.map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
-                tab === t.key ? 'bg-gradient-to-r from-accent-red to-accent-orange text-white' : 'glass text-ink-200 hover:text-white'
-              }`}
-            >
-              <Icon size={16} /> {t.label}
-            </button>
-          );
-        })}
+      {error && <div role="alert" className="mb-5 rounded-2xl border border-red-400/20 p-4 text-sm text-red-200">{error}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>}
+      {loading && !counts && <p role="status" className="py-10 text-center text-sm text-ink-300">Chargement des indicateurs réels…</p>}
+
+      <div className="mb-6 flex gap-2 overflow-x-auto scrollbar-hide">
+        {tabs.map(item => <button key={item.id} onClick={() => setTab(item.id)} className={`shrink-0 rounded-full px-4 py-2 text-sm ${tab === item.id ? 'bg-gradient-to-r from-accent-red to-accent-orange text-white' : 'glass text-ink-200'}`}>{item.label}</button>)}
       </div>
 
-      {tab === 'dashboard' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-            {adminStats.map((s) => (
-              <div key={s.label} className="card rounded-2xl p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs text-ink-300">{s.label}</span>
-                  <span className={`flex items-center gap-0.5 text-xs font-medium ${s.trend === 'up' ? 'text-accent-green' : 'text-accent-red'}`}>
-                    {s.trend === 'up' ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-                    {s.change}
-                  </span>
-                </div>
-                <p className="text-xl font-bold text-white">{s.value}</p>
-              </div>
-            ))}
+      {tab === 'overview' && (
+        <>
+          <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3">
+            {cards.map(({ label, value, icon: Icon }) => <div key={label} className="card rounded-2xl p-4">
+              <div className="flex items-center justify-between gap-2"><span className="text-xs text-ink-300">{label}</span><Icon size={15} className="text-accent-blue" /></div>
+              <p className="mt-2 text-xl font-bold text-white">{value === undefined ? '—' : number(value)}</p>
+            </div>)}
           </div>
-
           <div className="card rounded-2xl p-5">
-            <h3 className="text-sm font-semibold text-white mb-4">Croissance mensuelle</h3>
-            <div className="flex items-end gap-2 h-32">
-              {[30, 45, 40, 55, 50, 65, 70, 85, 80, 95, 90, 100].map((h, i) => (
-                <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                  <div className="w-full bg-gradient-to-t from-accent-red/60 to-accent-orange rounded-t-lg" style={{ height: `${h}%` }} />
-                  <span className="text-[8px] text-ink-400">{['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'][i]}</span>
-                </div>
-              ))}
-            </div>
+            <h2 className="text-sm font-semibold text-white">Limites actuelles de l’administration</h2>
+            <p className="mt-2 text-sm leading-relaxed text-ink-300">Les comptes et volumes affichés viennent de PostgreSQL. Aucun chiffre de revenu, rapport, bannissement ou modération n’est inventé : ces services n’ont pas encore de registre réel connecté.</p>
+            <button onClick={() => setTab('services')} className="mt-4 text-sm text-accent-blue">Voir les fonctions indisponibles</button>
           </div>
-
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="card rounded-2xl p-5">
-              <h3 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                <Flag size={16} className="text-accent-red" /> Signalements récents
-              </h3>
-              <div className="space-y-2">
-                {reports.filter(r => r.status === 'pending').slice(0, 3).map((r) => (
-                  <div key={r.id} className="glass rounded-xl p-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-white font-medium">{r.target}</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent-orange/15 text-accent-orange">En attente</span>
-                    </div>
-                    <p className="text-xs text-ink-300 mt-1">{r.reason} · par @{r.reporter}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="card rounded-2xl p-5">
-              <h3 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                <DollarSign size={16} className="text-accent-green" /> Revenus plateforme
-              </h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span className="text-ink-200">Commissions (5%)</span><span className="text-white font-medium">$1.13K</span></div>
-                <div className="flex justify-between"><span className="text-ink-200">Abonnements</span><span className="text-white font-medium">$510</span></div>
-                <div className="flex justify-between"><span className="text-ink-200">Publicités</span><span className="text-white font-medium">$287</span></div>
-                <div className="h-px bg-nexora-500/15 my-2" />
-                <div className="flex justify-between"><span className="font-semibold text-white">Total</span><span className="font-bold text-gradient">$1.93K</span></div>
-              </div>
-            </div>
-          </div>
-        </div>
+        </>
       )}
 
       {tab === 'users' && (
-        <div className="space-y-3">
-          {adminUsers.map((u) => (
-            <div key={u.id} className="card rounded-2xl p-4 flex items-center gap-3">
-              <img src={u.avatar} alt="" className="w-11 h-11 rounded-full object-cover" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-semibold text-white">@{u.username}</p>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${userStatusColors[u.status]}`}>{userStatusLabels[u.status]}</span>
-                </div>
-                <p className="text-xs text-ink-300">{u.email} · {u.country}</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="text-[10px] text-ink-200">{u.role}</span>
-                  <span className="text-[10px] text-nexora-300">{u.subscription}</span>
-                </div>
-              </div>
-              <div className="flex gap-2 shrink-0">
-                <button onClick={() => showToast('Profil utilisateur consulté', 'info')} className="w-9 h-9 rounded-xl glass flex items-center justify-center hover:bg-ink-700/60">
-                  <Eye size={16} className="text-ink-100" />
-                </button>
-                {u.status === 'active' ? (
-                  <button onClick={() => showToast('Utilisateur suspendu', 'error')} className="w-9 h-9 rounded-xl bg-accent-orange/15 flex items-center justify-center hover:bg-accent-orange/25">
-                    <Ban size={16} className="text-accent-orange" />
-                  </button>
-                ) : (
-                  <button onClick={() => showToast('Utilisateur réactivé')} className="w-9 h-9 rounded-xl bg-accent-green/15 flex items-center justify-center hover:bg-accent-green/25">
-                    <CheckCircle2 size={16} className="text-accent-green" />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
+        <section>
+          <label className="relative mb-4 block">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
+            <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher un nom ou un identifiant"
+              className="w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 py-3 pl-10 pr-4 text-sm text-white outline-none focus:border-accent-blue/40" />
+          </label>
+          {usersError && <div role="alert" className="mb-4 rounded-xl border border-red-400/20 p-4 text-sm text-red-200">{usersError}</div>}
+          {usersLoading && <p role="status" className="py-8 text-center text-sm text-ink-300">Recherche des comptes…</p>}
+          {!usersLoading && !usersError && users.length === 0 && <div className="card rounded-2xl py-12 text-center text-sm text-ink-300">Aucun compte trouvé.</div>}
+          {!usersLoading && users.length > 0 && <div className="space-y-2">
+            {users.map(user => <article key={user.id} className="card flex min-w-0 items-center gap-3 rounded-2xl p-4">
+              <img src={user.avatar} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{user.displayName}</p><p className="truncate text-xs text-ink-300">@{user.username || 'identifiant non défini'} · {user.role}</p></div>
+              <span className="shrink-0 text-xs text-ink-400">{dateLabel(user.createdAt)}</span>
+            </article>)}
+            <p className="pt-2 text-center text-xs text-ink-400">Liste limitée aux 50 comptes les plus récents. Les actions de sanction ne sont pas activées.</p>
+          </div>}
+        </section>
       )}
 
-      {tab === 'shops' && (
-        <div className="grid md:grid-cols-2 gap-3">
-          {shops.map((s) => (
-            <div key={s.id} className="card rounded-2xl p-4 flex items-center gap-3">
-              <img src={s.avatar} alt="" className="w-12 h-12 rounded-xl object-cover" />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-white">{s.name}</p>
-                <p className="text-xs text-ink-300">{s.country} · {formatNumber(s.productCount)} produits · {formatNumber(s.salesCount)} ventes</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="text-[10px] text-accent-orange">★ {s.rating}</span>
-                  {s.isVerified && <span className="text-[10px] text-accent-blue">Vérifiée</span>}
-                </div>
-              </div>
-              <button onClick={() => showToast('Actions boutique — mode démonstration', 'info')} className="w-9 h-9 rounded-xl glass flex items-center justify-center hover:bg-ink-700/60 shrink-0">
-                <Settings size={16} className="text-ink-100" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {tab === 'reports' && (
-        <div className="space-y-3">
-          {reports.map((r) => (
-            <div key={r.id} className="card rounded-2xl p-4 flex items-center gap-3">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                r.status === 'pending' ? 'bg-accent-orange/15' : r.status === 'resolved' ? 'bg-accent-green/15' : 'bg-ink-700/40'
-              }`}>
-                <Flag size={18} className={r.status === 'pending' ? 'text-accent-orange' : r.status === 'resolved' ? 'text-accent-green' : 'text-ink-300'} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium text-white">{r.target}</p>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-nexora-500/15 text-nexora-300">{r.type}</span>
-                </div>
-                <p className="text-xs text-ink-300 mt-0.5">{r.reason} · par @{r.reporter} · {r.date}</p>
-              </div>
-              {r.status === 'pending' && (
-                <div className="flex gap-2 shrink-0">
-                  <button onClick={() => showToast('Signalement résolu')} className="w-9 h-9 rounded-xl bg-accent-green/15 flex items-center justify-center hover:bg-accent-green/25">
-                    <CheckCircle2 size={16} className="text-accent-green" />
-                  </button>
-                  <button onClick={() => showToast('Signalement rejeté', 'info')} className="w-9 h-9 rounded-xl bg-ink-700/60 flex items-center justify-center hover:bg-ink-600/60">
-                    <XCircle size={16} className="text-ink-200" />
-                  </button>
-                </div>
-              )}
-              {r.status !== 'pending' && (
-                <span className={`text-xs px-3 py-1 rounded-full ${r.status === 'resolved' ? 'bg-accent-green/15 text-accent-green' : 'bg-ink-700/40 text-ink-300'}`}>
-                  {r.status === 'resolved' ? 'Résolu' : 'Rejeté'}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {tab === 'content' && (
-        <div className="space-y-3">
-          {products.slice(0, 6).map((p) => (
-            <div key={p.id} className="card rounded-2xl p-4 flex items-center gap-3">
-              <img src={p.images[0]} alt="" className="w-12 h-12 rounded-xl object-cover" />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-white truncate">{p.name}</p>
-                <p className="text-xs text-ink-300">{p.shopName} · {p.category}</p>
-              </div>
-              <button onClick={() => showToast('Contenu approuvé')} className="w-9 h-9 rounded-xl bg-accent-green/15 flex items-center justify-center hover:bg-accent-green/25">
-                <CheckCircle2 size={16} className="text-accent-green" />
-              </button>
-              <button onClick={() => showToast('Contenu supprimé', 'error')} className="w-9 h-9 rounded-xl bg-accent-red/15 flex items-center justify-center hover:bg-accent-red/25">
-                <Trash2 size={16} className="text-accent-red" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {tab === 'settings' && (
-        <div className="space-y-4">
-          <div className="card rounded-2xl p-5">
-            <h3 className="text-sm font-semibold text-white mb-4">Catégories de produits</h3>
-            <div className="flex flex-wrap gap-2">
-              {['Mode', 'Tech', 'Beauté', 'Alimentation', 'Chaussures', 'Accessoires', 'Maison', 'Décoration', 'Santé'].map((c) => (
-                <span key={c} className="px-3 py-1.5 rounded-full bg-ink-700/40 text-xs text-ink-100">{c}</span>
-              ))}
-              <button onClick={() => showToast('Ajout de catégorie — mode démonstration', 'info')} className="px-3 py-1.5 rounded-full border border-dashed border-nexora-500/30 text-xs text-accent-blue">+ Ajouter</button>
-            </div>
+      {tab === 'services' && (
+        <section>
+          <p className="mb-4 text-sm leading-relaxed text-ink-300">Ces fonctions ne sont pas connectées à un stockage ou prestataire réel. Elles restent désactivées au lieu d’afficher de fausses confirmations.</p>
+          <div className="grid gap-3 md:grid-cols-2">
+            <UnavailableCard icon={Flag} title="Signalements et modération" detail="Aucun registre de signalements ni outil de revue n’est configuré." />
+            <UnavailableCard icon={Shield} title="Suspension de comptes" detail="Aucun système d’état de compte ou journal de sanctions n’est configuré." />
+            <UnavailableCard icon={CreditCard} title="Tarifs et abonnements" detail="Aucun prestataire de facturation ni plan payant actif n’est connecté." />
+            <UnavailableCard icon={WalletCards} title="Revenus et portefeuille" detail="Aucun registre de paiements confirmé n’est disponible." />
           </div>
-
-          <div className="card rounded-2xl p-5">
-            <h3 className="text-sm font-semibold text-white mb-4">Pays & devises</h3>
-            <div className="grid md:grid-cols-2 gap-2">
-              {['🇨🇮 Côte d\'Ivoire — USD', '🇸🇳 Sénégal — USD', '🇨🇲 Cameroun — USD', '🇳🇬 Nigeria — USD', '🇬🇭 Ghana — USD', '🇫🇷 France — USD', '🇺🇸 États-Unis — USD', '🇬🇧 Royaume-Uni — USD'].map((c) => (
-                <div key={c} className="glass rounded-xl p-3 flex items-center justify-between">
-                  <span className="text-xs text-ink-100">{c}</span>
-                  <span className="text-[10px] text-accent-green">Actif</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="card rounded-2xl p-5">
-            <h3 className="text-sm font-semibold text-white mb-4">Tarifs des abonnements</h3>
-            <div className="space-y-2 text-sm">
-              {['SOCIAL BASIC — Gratuit', 'SOCIAL PREMIUM — $7.99/mois', 'PRO SELLER — $15.99/mois', 'BUSINESS VIP — $24.99/mois'].map((t) => (
-                <div key={t} className="glass rounded-xl p-3 flex items-center justify-between">
-                  <span className="text-ink-100">{t}</span>
-                  <button onClick={() => showToast('Édition de tarif — mode démonstration', 'info')} className="text-xs text-accent-blue">Modifier</button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        </section>
       )}
     </div>
   );
+}
+
+function UnavailableCard({ icon: Icon, title, detail }: { icon: typeof Flag; title: string; detail: string }) {
+  return <article className="card flex items-start gap-3 rounded-2xl p-5">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-orange/10 text-accent-orange"><Icon size={18} /></div>
+    <div className="min-w-0"><h2 className="text-sm font-semibold text-white">{title}</h2><p className="mt-1 text-xs leading-relaxed text-ink-300">{detail}</p><span className="mt-3 inline-flex items-center gap-1.5 text-[10px] font-medium text-accent-orange"><AlertTriangle size={12} /> Indisponible</span></div>
+  </article>;
 }

@@ -7,8 +7,8 @@ import {
   type SocialPost,
 } from '@/lib/socialApi';
 
-export function useSocialPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; enabled?: boolean } = {}) {
-  const { mine, authorId, query, saved, liked, enabled = true } = options;
+export function useSocialPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; enabled?: boolean } = {}) {
+  const { mine, authorId, query, saved, liked, postId, enabled = true } = options;
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,14 +23,14 @@ export function useSocialPosts(options: { mine?: boolean; authorId?: string; que
     setLoading(true);
     setError(null);
     try {
-      const result = await getPosts({ mine, authorId, query, saved, liked });
+      const result = await getPosts({ mine, authorId, query, saved, liked, postId });
       setPosts(result.posts);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Le flux ne peut pas être chargé.');
     } finally {
       setLoading(false);
     }
-  }, [mine, authorId, query, saved, liked, enabled]);
+  }, [mine, authorId, query, saved, liked, postId, enabled]);
 
   useEffect(() => {
     void refresh();

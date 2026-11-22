@@ -1,128 +1,167 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useClerk } from '@clerk/react';
 import ProfileEditor from '@/components/ProfileEditor';
 import { useApp } from '@/context/AppContext';
-import { User, Globe, Bell, Shield, Crown, LogOut, ChevronRight, Moon, Type, HelpCircle, FileText, Lock, Eye } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { countries } from '@/data';
+import {
+  Bell, ChevronRight, Crown, Globe, Lock, LogOut, MessageCircle,
+  Moon, Shield, User,
+} from 'lucide-react';
+import {
+  getNotificationPreferences, updateNotificationPreferences,
+  type NotificationPreferences,
+} from '@/lib/preferencesApi';
 
-interface SettingItem {
-  icon: LucideIcon;
-  label: string;
-  value?: string;
-  action?: () => void;
-  toggle?: boolean;
-  onToggle?: () => void;
-}
+type PreferenceKey = keyof NotificationPreferences;
 
-interface SettingSection {
-  title: string;
-  items: SettingItem[];
-}
+const notificationOptions: Array<{ key: PreferenceKey; label: string; icon: typeof Bell }> = [
+  { key: 'likes', label: 'Mentions J’aime', icon: Bell },
+  { key: 'comments', label: 'Commentaires', icon: MessageCircle },
+  { key: 'follows', label: 'Nouveaux abonnés', icon: User },
+  { key: 'messages', label: 'Nouveaux messages', icon: MessageCircle },
+];
 
 export default function Settings() {
-  const { navigate, country, showToast, logout } = useApp();
+  const { navigate, country, setCountry, showToast, logout, currentUser } = useApp();
   const { openUserProfile } = useClerk();
   const [editingProfile, setEditingProfile] = useState(false);
-  const [notifications2, setNotifications] = useState({ likes: true, comments: true, follows: true, orders: true, system: false });
-  const [privateAccount, setPrivateAccount] = useState(false);
+  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const [loadingPreferences, setLoadingPreferences] = useState(true);
+  const [saving, setSaving] = useState<PreferenceKey | null>(null);
+  const [error, setError] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
 
-  const sections: SettingSection[] = [
-    {
-      title: 'Compte',
-      items: [
-        { icon: User, label: 'Informations personnelles', action: () => setEditingProfile(value => !value) },
-        { icon: Lock, label: 'Sécurité & mot de passe', action: () => openUserProfile() },
-        { icon: Crown, label: 'Mon abonnement', value: 'Aucun abonnement actif', action: () => navigate('subscriptions') },
-      ],
-    },
-    {
-      title: 'Préférences',
-      items: [
-        { icon: Globe, label: 'Pays & devise', value: `${country.flag} ${country.currency}`, action: () => showToast('Sélectionnez votre pays en haut de page', 'info') },
-        { icon: Bell, label: 'Notifications', action: () => showToast('Paramètres de notifications ci-dessous', 'info') },
-        { icon: Moon, label: 'Thème', value: 'Sombre', action: () => showToast('Thème par défaut — sombre', 'info') },
-        { icon: Type, label: 'Langue', value: 'Français', action: () => showToast('Architecture multilingue — français par défaut', 'info') },
-      ],
-    },
-    {
-      title: 'Confidentialité',
-      items: [
-        { icon: Shield, label: 'Compte privé', toggle: privateAccount, onToggle: () => setPrivateAccount(!privateAccount) },
-        { icon: Eye, label: 'Qui peut voir mes vidéos', value: 'Tout le monde', action: () => showToast('Paramètres de visibilité — mode démonstration', 'info') },
-      ],
-    },
-    {
-      title: 'Support',
-      items: [
-        { icon: HelpCircle, label: 'Centre d\'aide', action: () => showToast('Centre d\'aide — mode démonstration', 'info') },
-        { icon: FileText, label: 'Conditions d\'utilisation', action: () => showToast('Conditions — mode démonstration', 'info') },
-        { icon: Shield, label: 'Politique de confidentialité', action: () => showToast('Politique de confidentialité — mode démonstration', 'info') },
-      ],
-    },
-  ];
+  const loadPreferences = useCallback(async () => {
+    setLoadingPreferences(true);
+    setError('');
+    try {
+      setPreferences((await getNotificationPreferences()).preferences);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Les préférences ne peuvent pas être chargées.');
+    } finally {
+      setLoadingPreferences(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadPreferences(); }, [loadPreferences]);
+
+  async function togglePreference(key: PreferenceKey) {
+    if (!preferences || saving) return;
+    const previous = preferences;
+    const value = !previous[key];
+    setPreferences({ ...previous, [key]: value });
+    setSaving(key);
+    setError('');
+    try {
+      setPreferences((await updateNotificationPreferences({ [key]: value })).preferences);
+    } catch (failure) {
+      setPreferences(previous);
+      setError(failure instanceof Error ? failure.message : 'Le réglage n’a pas été enregistré.');
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function handleCountryChange(code: string) {
+    await setCountry(code);
+  }
+
+  async function handleLogout() {
+    setSigningOut(true);
+    try {
+      await logout();
+    } catch {
+      showToast('Déconnexion impossible. Réessayez.', 'error');
+      setSigningOut(false);
+    }
+  }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 lg:px-6 py-6 pb-24 lg:pb-6">
-      <h1 className="text-2xl font-display font-bold text-gradient mb-6">Paramètres</h1>
+    <div className="mx-auto max-w-2xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
+      <h1 className="mb-6 font-display text-2xl font-bold text-gradient">Paramètres</h1>
       {editingProfile && <ProfileEditor onClose={() => setEditingProfile(false)} />}
+      {error && <div role="alert" className="mb-5 rounded-xl border border-red-400/20 p-3 text-sm text-red-200">{error}<button onClick={() => void loadPreferences()} className="ml-2 underline">Réessayer</button></div>}
 
-      {sections.map((section) => (
-        <div key={section.title} className="mb-6">
-          <h3 className="text-xs font-semibold text-ink-300 uppercase tracking-wider mb-3 px-1">{section.title}</h3>
-          <div className="card rounded-2xl overflow-hidden">
-            {section.items.map((item, i) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={i}
-                  onClick={item.onToggle ? item.onToggle : item.action}
-                  className={`w-full flex items-center gap-3 p-4 text-left transition-colors hover:bg-ink-700/30 ${i > 0 ? 'border-t border-nexora-500/10' : ''}`}
-                >
-                  <div className="w-9 h-9 rounded-xl bg-ink-700/40 flex items-center justify-center shrink-0">
-                    <Icon size={18} className="text-ink-100" />
-                  </div>
-                  <span className="text-sm text-white flex-1">{item.label}</span>
-                  {item.value && <span className="text-xs text-ink-300">{item.value}</span>}
-                  {item.toggle !== undefined && (
-                    <div className={`w-11 h-6 rounded-full transition-colors relative ${item.toggle ? 'bg-accent-blue' : 'bg-ink-600'}`}>
-                      <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${item.toggle ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                    </div>
-                  )}
-                  {item.toggle === undefined && !item.value && <ChevronRight size={18} className="text-ink-400" />}
-                </button>
-              );
-            })}
-          </div>
+      <section className="mb-6">
+        <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-ink-300">Compte</h2>
+        <div className="card overflow-hidden rounded-2xl">
+          <button onClick={() => setEditingProfile(true)} className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-ink-700/30">
+            <SettingIcon icon={User} /><span className="flex-1 text-sm text-white">Informations personnelles</span><ChevronRight size={17} className="text-ink-400" />
+          </button>
+          <button onClick={() => openUserProfile()} className="flex w-full items-center gap-3 border-t border-nexora-500/10 p-4 text-left transition-colors hover:bg-ink-700/30">
+            <SettingIcon icon={Lock} /><span className="flex-1 text-sm text-white">Sécurité et mot de passe</span><ChevronRight size={17} className="text-ink-400" />
+          </button>
+          <button onClick={() => navigate('subscriptions')} className="flex w-full items-center gap-3 border-t border-nexora-500/10 p-4 text-left transition-colors hover:bg-ink-700/30">
+            <SettingIcon icon={Crown} /><span className="flex-1 text-sm text-white">Abonnement</span><span className="text-xs text-ink-300">Aucun plan payant</span><ChevronRight size={17} className="text-ink-400" />
+          </button>
         </div>
-      ))}
+      </section>
 
-      <div className="mb-6">
-        <h3 className="text-xs font-semibold text-ink-300 uppercase tracking-wider mb-3 px-1">Notifications</h3>
-        <div className="card rounded-2xl p-4 space-y-3">
-          {Object.entries(notifications2).map(([key, val]) => (
-            <div key={key} className="flex items-center justify-between">
-              <span className="text-sm text-white capitalize">
-                {key === 'likes' ? 'J\'aime' : key === 'comments' ? 'Commentaires' : key === 'follows' ? 'Nouveaux abonnés' : key === 'orders' ? 'Commandes' : 'Système'}
-              </span>
-              <button
-                onClick={() => setNotifications(prev => ({ ...prev, [key]: !val }))}
-                className={`w-11 h-6 rounded-full transition-colors relative ${val ? 'bg-accent-blue' : 'bg-ink-600'}`}
-              >
-                <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${val ? 'translate-x-5' : 'translate-x-0.5'}`} />
+      <section className="mb-6">
+        <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-ink-300">Pays et devise</h2>
+        <div className="card rounded-2xl p-4">
+          <label className="block text-sm text-white" htmlFor="settings-country">Pays de votre profil</label>
+          <select id="settings-country" value={country.code} onChange={event => void handleCountryChange(event.target.value)}
+            className="mt-2 w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white outline-none focus:border-accent-blue/40">
+            {countries.map(item => <option key={item.code} value={item.code} className="bg-ink-850">{item.flag} {item.nameFr} · {item.currency}</option>)}
+          </select>
+          <p className="mt-2 text-xs text-ink-400">Ce choix est enregistré sur votre profil. Les prix de Shopify restent dans la devise définie par la boutique.</p>
+        </div>
+      </section>
+
+      <section className="mb-6">
+        <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-ink-300">Notifications dans l’application</h2>
+        <div className="card overflow-hidden rounded-2xl">
+          {loadingPreferences && <p role="status" className="p-4 text-sm text-ink-300">Chargement des préférences…</p>}
+          {!loadingPreferences && notificationOptions.map(({ key, label, icon }) => {
+            const Icon = icon;
+            const checked = Boolean(preferences?.[key]);
+            return <div key={key} className="flex items-center gap-3 border-b border-nexora-500/10 p-4 last:border-0">
+              <SettingIcon icon={Icon} />
+              <span className="flex-1 text-sm text-white">{label}</span>
+              <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={!preferences || saving !== null}
+                onClick={() => void togglePreference(key)}
+                className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-50 ${checked ? 'bg-accent-blue' : 'bg-ink-600'}`}>
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
               </button>
-            </div>
-          ))}
+              {saving === key && <span className="sr-only">Enregistrement…</span>}
+            </div>;
+          })}
+          <p className="border-t border-nexora-500/10 px-4 py-3 text-xs text-ink-400">Ces préférences sont enregistrées et contrôlent les nouvelles notifications sociales. Les notifications de commande et système ne sont pas encore connectées.</p>
         </div>
-      </div>
+      </section>
 
-      <button
-        onClick={() => { void logout().catch(() => showToast('Déconnexion impossible. Réessayez.', 'error')); }}
-        className="w-full card rounded-2xl p-4 flex items-center justify-center gap-2 text-accent-red hover:bg-accent-red/10 transition-colors"
-      >
-        <LogOut size={18} /> Se déconnecter
+      <section className="mb-6">
+        <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-ink-300">Confidentialité et affichage</h2>
+        <div className="card overflow-hidden rounded-2xl">
+          <UnavailableSetting icon={Shield} label="Compte privé" detail="Indisponible : les demandes d’abonnement et leur validation ne sont pas implémentées." />
+          <UnavailableSetting icon={Moon} label="Thème" detail="Thème sombre fixe pour le moment." />
+          <UnavailableSetting icon={Globe} label="Langue" detail="Interface disponible en français pour le moment." />
+        </div>
+      </section>
+
+      <section className="mb-6">
+        <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-ink-300">Aide et informations</h2>
+        <div className="card rounded-2xl p-4">
+          <p className="text-sm text-white">Les pages d’aide et les documents légaux ne sont pas encore publiés.</p>
+          <p className="mt-1 text-xs text-ink-400">Aucun lien factice n’est proposé. Contactez l’administrateur du projet pour ces informations.</p>
+        </div>
+      </section>
+
+      <button onClick={() => void handleLogout()} disabled={signingOut} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-red-400/30 p-4 text-accent-red transition-colors hover:bg-accent-red/10 disabled:opacity-50">
+        <LogOut size={18} />{signingOut ? 'Déconnexion…' : 'Se déconnecter'}
       </button>
-
-      <p className="text-center text-[10px] text-ink-400 mt-6">NEXORA SOCIAL v1.0 · Mode démonstration</p>
+      <p className="mt-6 text-center text-[10px] text-ink-400">Connecté en tant que {currentUser?.displayName || 'membre Nexora'}</p>
     </div>
   );
+}
+
+function SettingIcon({ icon: Icon }: { icon: typeof Bell }) {
+  return <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ink-700/40"><Icon size={17} className="text-ink-100" /></span>;
+}
+
+function UnavailableSetting({ icon, label, detail }: { icon: typeof Shield; label: string; detail: string }) {
+  return <div className="flex items-start gap-3 border-b border-nexora-500/10 p-4 last:border-0">
+    <SettingIcon icon={icon} /><div className="flex-1"><p className="text-sm text-white">{label}</p><p className="mt-1 text-xs text-ink-400">{detail}</p></div><span className="mt-1 shrink-0 rounded-full bg-ink-700/60 px-2 py-1 text-[10px] text-ink-300">Indisponible</span>
+  </div>;
 }

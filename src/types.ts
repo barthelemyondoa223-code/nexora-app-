@@ -206,7 +206,6 @@ export interface Country {
   nameFr: string;
   currency: string;
   currencySymbol: string;
-  paymentMethods: string[];
   flag: string;
 }
 

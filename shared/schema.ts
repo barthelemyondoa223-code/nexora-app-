@@ -14,6 +14,15 @@ export const userProfiles = pgTable('user_profiles', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const userPreferences = pgTable('user_preferences', {
+  userId: text('user_id').primaryKey().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  likes: boolean('likes').notNull().default(true),
+  comments: boolean('comments').notNull().default(true),
+  follows: boolean('follows').notNull().default(true),
+  messages: boolean('messages').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const socialPostType = pgEnum('social_post_type', ['text', 'image', 'video']);
 export const socialNotificationType = pgEnum('social_notification_type', ['like', 'comment', 'follow', 'message']);
 export const aiMissionStatus = pgEnum('ai_mission_status', ['queued', 'running', 'review', 'done', 'blocked']);

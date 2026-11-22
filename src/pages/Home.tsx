@@ -7,8 +7,9 @@ import type { SocialPost } from '@/lib/socialApi';
 import { Heart, MessageCircle, Share2, Bookmark, MapPin, Play, Volume2, VolumeX, ChevronUp, ChevronDown, Plus } from 'lucide-react';
 
 export default function Home() {
-  const { navigate, showToast } = useApp();
-  const { posts, setPosts, loading, error, refresh, toggleLike, toggleSave, comment } = useSocialPosts();
+  const { pageData, navigate, showToast } = useApp();
+  const requestedPostId = typeof pageData?.postId === 'string' ? pageData.postId : undefined;
+  const { posts, setPosts, loading, error, refresh, toggleLike, toggleSave, comment } = useSocialPosts({ postId: requestedPostId });
   const [currentIndex, setCurrentIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const [muted, setMuted] = useState(true);
@@ -31,6 +32,22 @@ export default function Home() {
     el.addEventListener('scroll', handleScroll, { passive: true });
     return () => el.removeEventListener('scroll', handleScroll);
   }, []);
+
+  useEffect(() => {
+    const postId = requestedPostId ?? '';
+    if (!postId || loading) return;
+    const index = posts.findIndex(post => post.id === postId);
+    if (index < 0) {
+      showToast('Cette publication n’est plus disponible.', 'info');
+      navigate('home');
+      return;
+    }
+    setCurrentIndex(index);
+    requestAnimationFrame(() => {
+      const container = containerRef.current;
+      if (container) container.scrollTo({ top: index * container.clientHeight, behavior: 'smooth' });
+    });
+  }, [loading, navigate, posts, requestedPostId, showToast]);
 
   const toggleFollow = async (post: SocialPost) => {
     const following = !post.isFollowing;

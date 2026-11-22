@@ -44,7 +44,7 @@ interface AppState {
   cartCount: number;
 
   country: typeof countries[0];
-  setCountry: (code: string) => void;
+  setCountry: (code: string) => Promise<void>;
 
   likedProducts: Set<string>;
   toggleProductLike: (id: string) => void;
@@ -230,7 +230,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, 0);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const country = countries.find((item) => item.code === countryCode) || countries[0];
-  const setCountry = useCallback((code: string) => setCountryCode(code), []);
   const retryProfile = useCallback(() => setProfileAttempt((attempt) => attempt + 1), []);
   const updateProfile = useCallback(async (updates: { username: string; displayName: string; bio: string; countryCode: string | null }) => {
     const response = await fetch('/api/me', {
@@ -244,6 +243,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setProfile(payload.profile);
     setCountryCode(payload.profile.countryCode || 'CI');
   }, []);
+  const setCountry = useCallback(async (code: string) => {
+    if (!profile || !countries.some((item) => item.code === code)) {
+      showToast('Ce pays n’est pas pris en charge.', 'error');
+      return;
+    }
+    try {
+      await updateProfile({
+        username: profile.username || user?.username || `membre_${profile.clerkUserId.slice(-6)}`,
+        displayName: profile.displayName,
+        bio: profile.bio,
+        countryCode: code,
+      });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Le pays ne peut pas être enregistré.', 'error');
+    }
+  }, [profile, showToast, updateProfile, user?.username]);
   const logout = useCallback(() => signOut({ redirectUrl: '/' }), [signOut]);
 
   return (

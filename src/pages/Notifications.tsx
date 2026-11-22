@@ -11,6 +11,8 @@ export default function Notifications() {
   const [filter, setFilter] = useState<Filter>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [updatingAll, setUpdatingAll] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -31,29 +33,41 @@ export default function Notifications() {
   const filtered = filter === 'all' ? notifications : notifications.filter(notification => !notification.read);
 
   async function openNotification(notification: SocialNotification) {
+    setActionError('');
     if (!notification.read) {
       setNotifications(items => items.map(item => item.id === notification.id ? { ...item, read: true } : item));
       try {
         await markNotificationRead(notification.id);
+        window.dispatchEvent(new Event('nexora:notifications-updated'));
       } catch {
         setNotifications(items => items.map(item => item.id === notification.id ? { ...item, read: false } : item));
+        setActionError('Cette notification n’a pas pu être marquée comme lue. Réessayez.');
+        return;
       }
     }
     if (notification.type === 'message') {
       navigate('messages', notification.conversationId ? { conversationId: notification.conversationId } : undefined);
     } else if (notification.type === 'follow' && notification.userId) {
       navigate('profile', { userId: notification.userId });
+    } else if ((notification.type === 'like' || notification.type === 'comment') && notification.postId) {
+      navigate('home', { postId: notification.postId });
     } else {
       navigate('home');
     }
   }
 
   async function markAllRead() {
+    setUpdatingAll(true);
+    setActionError('');
     setNotifications(items => items.map(item => ({ ...item, read: true })));
     try {
       await markAllNotificationsRead();
-    } catch {
+      window.dispatchEvent(new Event('nexora:notifications-updated'));
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : 'Les notifications n’ont pas pu être mises à jour.');
       void refresh();
+    } finally {
+      setUpdatingAll(false);
     }
   }
 
@@ -73,7 +87,7 @@ export default function Notifications() {
           <p className="mt-1 text-xs text-ink-300">Événements réels de votre compte</p>
         </div>
         <div className="flex gap-2">
-          {unreadCount > 0 && <button onClick={() => void markAllRead()} className="rounded-full glass px-3 py-2 text-xs text-ink-100">Tout marquer lu</button>}
+          {unreadCount > 0 && <button onClick={() => void markAllRead()} disabled={updatingAll} className="rounded-full glass px-3 py-2 text-xs text-ink-100 disabled:opacity-50">{updatingAll ? 'Mise à jour…' : 'Tout marquer lu'}</button>}
           <button onClick={() => void refresh()} aria-label="Actualiser" className="rounded-full glass p-2 text-ink-100"><RefreshCw size={16} /></button>
         </div>
       </div>
@@ -84,6 +98,7 @@ export default function Notifications() {
       </div>
 
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-400/20 p-4 text-sm text-red-200">{error}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>}
+      {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-400/20 p-3 text-sm text-red-200">{actionError}</p>}
       {loading && <p role="status" className="py-12 text-center text-sm text-ink-300">Chargement des notifications…</p>}
       {!loading && !error && filtered.length === 0 && (
         <div className="py-20 text-center">

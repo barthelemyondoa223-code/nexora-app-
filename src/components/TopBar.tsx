@@ -1,9 +1,24 @@
+import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { countries } from '@/data';
 import { Search, Bell, ShoppingCart } from 'lucide-react';
+import { getNotifications } from '@/lib/socialApi';
 
 export default function TopBar() {
-  const { navigate, country, setCountry, cartCount } = useApp();
+  const { page, navigate, country, setCountry, cartCount } = useApp();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const refreshUnreadCount = useCallback(() => {
+    void getNotifications()
+      .then(result => setUnreadCount(result.notifications.filter(item => !item.read).length))
+      .catch(() => setUnreadCount(0));
+  }, []);
+
+  useEffect(() => {
+    refreshUnreadCount();
+    window.addEventListener('nexora:notifications-updated', refreshUnreadCount);
+    return () => window.removeEventListener('nexora:notifications-updated', refreshUnreadCount);
+  }, [page, refreshUnreadCount]);
 
   return (
     <header className="sticky top-0 z-30 glass-strong border-b border-nexora-500/10 px-4 lg:px-6 py-3 flex items-center gap-3">
@@ -19,7 +34,7 @@ export default function TopBar() {
         className="hidden md:flex items-center gap-2 bg-ink-800/60 hover:bg-ink-700/60 transition-colors rounded-full px-4 py-2 flex-1 max-w-md border border-nexora-500/10"
       >
         <Search size={16} className="text-ink-300" />
-        <span className="text-sm text-ink-300">Rechercher des vidéos, produits, créateurs...</span>
+        <span className="text-sm text-ink-300">Rechercher des publications ou des créateurs…</span>
       </button>
 
       <div className="flex-1 md:hidden" />
@@ -42,10 +57,11 @@ export default function TopBar() {
 
         <button
           onClick={() => navigate('notifications')}
+          aria-label={unreadCount ? `${unreadCount} notifications non lues` : 'Notifications'}
           className="relative w-10 h-10 rounded-full glass hover:bg-ink-700/60 flex items-center justify-center transition-colors"
         >
           <Bell size={18} className="text-ink-100" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent-pink animate-pulse-glow" />
+          {unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-[9px] font-bold text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
         </button>
 
         <button

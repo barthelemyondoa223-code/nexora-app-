@@ -56,10 +56,18 @@ router.get('/posts', asyncHandler(async (req, res) => {
   const saved = req.query.saved === 'true';
   const liked = req.query.liked === 'true';
   const authorId = typeof req.query.authorId === 'string' ? req.query.authorId : '';
+  const postId = typeof req.query.postId === 'string' ? req.query.postId : '';
   const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+  if (postId && !validUuid(postId)) {
+    res.status(400).json({ error: 'Identifiant de publication invalide.' });
+    return;
+  }
   const params: unknown[] = [userId];
   let where = '';
-  if (mine) {
+  if (postId) {
+    params.push(postId);
+    where = `WHERE p.id = $${params.length}`;
+  } else if (mine) {
     params.push(userId);
     where = `WHERE p.author_id = $${params.length}`;
   } else if (authorId) {
@@ -209,7 +217,9 @@ router.post('/posts/:postId/comments', asyncHandler(async (req, res) => {
   await pool.query(
     `INSERT INTO social_notifications (recipient_id, actor_id, type, post_id, comment_id)
      SELECT p.author_id, $2, 'comment', p.id, $3
-       FROM social_posts p WHERE p.id = $1 AND p.author_id <> $2`,
+       FROM social_posts p
+       LEFT JOIN user_preferences pref ON pref.user_id = p.author_id
+      WHERE p.id = $1 AND p.author_id <> $2 AND COALESCE(pref.comments, true)`,
     [postId, viewerId(req), created.rows[0].id],
   );
   const [comment] = (await pool.query(
@@ -252,7 +262,8 @@ router.put('/posts/:postId/like', asyncHandler(async (req, res) => {
       await pool.query(
         `INSERT INTO social_notifications (recipient_id, actor_id, type, post_id)
          SELECT p.author_id, $2, 'like', p.id FROM social_posts p
-          WHERE p.id = $1 AND p.author_id <> $2`,
+          LEFT JOIN user_preferences pref ON pref.user_id = p.author_id
+          WHERE p.id = $1 AND p.author_id <> $2 AND COALESCE(pref.likes, true)`,
         [postId, viewerId(req)],
       );
     }
@@ -382,7 +393,8 @@ router.put('/users/:userId/follow', asyncHandler(async (req, res) => {
     if (result.rowCount) {
       await pool.query(
         `INSERT INTO social_notifications (recipient_id, actor_id, type)
-         VALUES ($1, $2, 'follow')`,
+         SELECT $1, $2, 'follow'
+          WHERE COALESCE((SELECT follows FROM user_preferences WHERE user_id = $1), true)`,
         [followedId, viewerId(req)],
       );
     }
@@ -518,7 +530,8 @@ router.post('/conversations/:conversationId/messages', asyncHandler(async (req, 
   await pool.query('UPDATE social_conversations SET updated_at = now() WHERE id = $1', [conversationId]);
   await pool.query(
     `INSERT INTO social_notifications (recipient_id, actor_id, type, conversation_id, message_id)
-     VALUES ($1, $2, 'message', $3, $4)`,
+     SELECT $1, $2, 'message', $3, $4
+      WHERE COALESCE((SELECT messages FROM user_preferences WHERE user_id = $1), true)`,
     [recipientId, senderId, conversationId, result.rows[0].id],
   );
   res.status(201).json({ message: {

@@ -3,7 +3,6 @@ import Sidebar from '@/components/Sidebar';
 import BottomNav from '@/components/BottomNav';
 import TopBar from '@/components/TopBar';
 import Toast from '@/components/Toast';
-import AccountPortal from '@/components/AccountPortal';
 import Home from '@/pages/Home';
 import Discover from '@/pages/Discover';
 import Marketplace from '@/pages/Marketplace';
@@ -48,10 +47,6 @@ function AppContent() {
         </div>
       </div>
     );
-  }
-
-  if (import.meta.env.PROD) {
-    return <AccountPortal />;
   }
 
   const restrictedPage =
@@ -105,7 +100,7 @@ function AppContent() {
     <div className="min-h-screen bg-ink-900">
       {import.meta.env.DEV && (
         <div className="border-b border-accent-orange/20 bg-accent-orange/10 px-4 py-2 text-center text-[11px] text-ink-100">
-          Aperçu de développement — les contenus et chiffres affichés sont des exemples; aucun paiement ni solde réel n’est représenté.
+          Aperçu de développement — les publications viennent de votre base et la boutique de Shopify. Les abonnements payants et le solde NexWallet sont désactivés.
         </div>
       )}
       <div className="flex min-h-screen">
