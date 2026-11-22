@@ -121,8 +121,7 @@ export default function CommandCenter() {
       return { ...m, status: next, lastConnectedAt: next === 'connected' ? 'À l\'instant' : m.lastConnectedAt };
     }));
     setAgentsState((prev) => prev.map((a) => {
-      const isAssigned = models.find((m) => m.modelId === models.find(mm => mm.agentIds.includes(a.id))?.modelId);
-      const connected = models.some((m) => m.agentIds.includes(a.id) && (m.status === 'connected' || (m.modelId === isAssigned?.modelId && m.status === 'connected')));
+      const connected = models.some((m) => m.agentIds.includes(a.id) && m.status === 'connected');
       return connected ? { ...a, aiConnected: true } : a;
     }));
   };
