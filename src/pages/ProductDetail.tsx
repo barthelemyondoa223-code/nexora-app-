@@ -1,204 +1,128 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { products, productReviews, users, formatPrice, formatNumber } from '@/data';
-import { ArrowLeft, Star, CheckCircle2, Heart, ShoppingCart, Truck, Shield, RotateCcw, Plus, Minus, ChevronRight } from 'lucide-react';
+import { useShopifyCatalog } from '@/hooks/useShopifyCatalog';
+import { getShopifyProduct } from '@/lib/shopifyApi';
+import { formatPrice } from '@/data';
+import { ArrowLeft, CheckCircle2, Minus, Plus, ShoppingCart, Store } from 'lucide-react';
+import { ProductCard } from '@/pages/Discover';
+import type { Product } from '@/types';
 
 export default function ProductDetail() {
-  const { pageData, navigate, addToCart, likedProducts, toggleProductLike } = useApp();
-  const product = products.find(p => p.id === pageData?.productId);
-  const [imageIdx, setImageIdx] = useState(0);
+  const { pageData, navigate, addToCart } = useApp();
+  const handle = String(pageData?.productId || '');
+  const [product, setProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [imageIndex, setImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
+  const [selectedVariantId, setSelectedVariantId] = useState('');
+  const { products: catalogProducts } = useShopifyCatalog();
 
-  if (!product) {
-    return <div className="p-8 text-center text-ink-200">Produit introuvable</div>;
-  }
+  useEffect(() => {
+    if (!handle) {
+      setError('Aucun produit sélectionné.');
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    void getShopifyProduct(handle)
+      .then(result => { if (!cancelled) setProduct(result.product); })
+      .catch(failure => { if (!cancelled) setError(failure instanceof Error ? failure.message : 'Le produit ne peut pas être chargé.'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [handle]);
 
-  const liked = likedProducts.has(product.id);
-  const related = products.filter(p => p.category === product.category && p.id !== product.id).slice(0, 4);
+  useEffect(() => {
+    const firstAvailable = product?.variants?.find(variant => variant.availableForSale);
+    setSelectedVariantId(firstAvailable?.id || product?.variants?.[0]?.id || '');
+    setQuantity(1);
+    setImageIndex(0);
+  }, [product]);
+
+  const selectedVariant = product?.variants?.find(variant => variant.id === selectedVariantId);
+  const available = Boolean(selectedVariant?.availableForSale);
+  const maxQuantity = selectedVariant?.quantityAvailable ?? 99;
+  const recommendations = useMemo(
+    () => catalogProducts.filter(item => item.handle !== handle).slice(0, 4),
+    [catalogProducts, handle],
+  );
+
+  if (loading) return <div className="mx-auto max-w-6xl px-4 py-20 text-center text-sm text-ink-300">Chargement du produit Shopify…</div>;
+  if (error || !product) return (
+    <div className="mx-auto max-w-6xl px-4 py-12">
+      <button onClick={() => navigate('marketplace')} className="mb-6 flex items-center gap-2 text-sm text-ink-200"><ArrowLeft size={16} /> Retour au marketplace</button>
+      <div role="alert" className="card rounded-2xl p-6 text-sm text-ink-200">{error || 'Produit introuvable.'}</div>
+    </div>
+  );
+
+  const handleAddToCart = () => {
+    if (!selectedVariant || !available) return;
+    addToCart(product, quantity, selectedVariant.id);
+  };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 lg:px-6 py-6 pb-24 lg:pb-6">
-      <button onClick={() => navigate('marketplace')} className="flex items-center gap-2 text-ink-200 hover:text-white mb-4 text-sm">
-        <ArrowLeft size={18} /> Retour à la boutique
-      </button>
-
-      <div className="grid md:grid-cols-2 gap-6 mb-8">
+    <div className="mx-auto max-w-6xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
+      <button onClick={() => navigate('marketplace')} className="mb-5 flex items-center gap-2 text-sm text-ink-200"><ArrowLeft size={16} /> Retour au marketplace</button>
+      <div className="grid gap-8 md:grid-cols-2">
         <div>
-          <div className="relative aspect-square rounded-2xl overflow-hidden card mb-3">
-            <img src={product.images[imageIdx]} alt={product.name} className="w-full h-full object-cover" />
-            {product.oldPrice && (
-              <span className="absolute top-3 left-3 bg-accent-pink text-white text-sm font-bold px-3 py-1.5 rounded-lg">
-                -{Math.round((1 - product.price / product.oldPrice) * 100)}%
-              </span>
-            )}
+          <div className="relative aspect-square overflow-hidden rounded-3xl bg-ink-800">
+            <img src={product.images[imageIndex] || product.images[0]} alt={product.name} className="h-full w-full object-cover" />
           </div>
           {product.images.length > 1 && (
-            <div className="flex gap-2">
-              {product.images.map((img, i) => (
-                <button
-                  key={i}
-                  onClick={() => setImageIdx(i)}
-                  className={`w-16 h-16 rounded-xl overflow-hidden border-2 transition-all ${
-                    imageIdx === i ? 'border-accent-blue' : 'border-transparent opacity-60'
-                  }`}
-                >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
-                </button>
-              ))}
+            <div className="mt-3 flex gap-2 overflow-x-auto">
+              {product.images.map((image, index) => <button key={image} onClick={() => setImageIndex(index)} className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 ${imageIndex === index ? 'border-accent-blue' : 'border-transparent'}`}><img src={image} alt="" className="h-full w-full object-cover" /></button>)}
             </div>
           )}
         </div>
 
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-xs px-2 py-1 rounded-full bg-nexora-500/20 text-nexora-300 font-medium">{product.category}</span>
-            {product.stock > 0 ? (
-              <span className="text-xs px-2 py-1 rounded-full bg-accent-green/20 text-accent-green font-medium">En stock</span>
-            ) : (
-              <span className="text-xs px-2 py-1 rounded-full bg-accent-red/20 text-accent-red font-medium">Rupture</span>
-            )}
+        <div className="py-1">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-accent-blue">{product.category}</p>
+          <h1 className="mb-2 font-display text-2xl font-bold text-white md:text-3xl">{product.name}</h1>
+          <button onClick={() => navigate('shop', { shopId: product.shopId })} className="mb-5 inline-flex items-center gap-2 text-sm text-ink-200 hover:text-white">
+            <Store size={15} /> {product.shopName} {product.shopVerified && <CheckCircle2 size={13} className="text-accent-blue" />}
+          </button>
+
+          <div className="mb-5 flex items-baseline gap-3">
+            <span className="text-2xl font-bold text-gradient-blue">{formatPrice(selectedVariant?.price ?? product.price, selectedVariant?.currency ?? product.currency)}</span>
+            {selectedVariant?.compareAtPrice && selectedVariant.compareAtPrice > selectedVariant.price && <span className="text-sm text-ink-400 line-through">{formatPrice(selectedVariant.compareAtPrice, selectedVariant.currency)}</span>}
           </div>
 
-          <h1 className="text-xl md:text-2xl font-bold text-white mb-3">{product.name}</h1>
+          {product.variants && product.variants.length > 1 && (
+            <label className="mb-5 block">
+              <span className="mb-2 block text-sm font-medium text-white">Variante</span>
+              <select value={selectedVariantId} onChange={event => { setSelectedVariantId(event.target.value); setQuantity(1); }}
+                className="w-full rounded-xl border border-nexora-500/20 bg-ink-800 px-4 py-3 text-sm text-white outline-none">
+                {product.variants.map(variant => <option key={variant.id} value={variant.id} disabled={!variant.availableForSale}>{variant.title}{!variant.availableForSale ? ' — épuisé' : ''}</option>)}
+              </select>
+            </label>
+          )}
 
-          <div className="flex items-center gap-3 mb-4">
-            <div className="flex items-center gap-1">
-              <Star size={16} className="text-accent-orange" fill="#F59E0B" />
-              <span className="text-sm font-semibold text-white">{product.rating}</span>
-              <span className="text-xs text-ink-300">({product.reviewsCount} avis)</span>
+          <p className="mb-6 whitespace-pre-line text-sm leading-relaxed text-ink-200">{product.description || 'Aucune description fournie par la boutique.'}</p>
+          <p className={`mb-4 text-xs ${available ? 'text-emerald-300' : 'text-red-300'}`}>{available ? 'Disponible dans la boutique Shopify' : 'Cette variante est épuisée'}</p>
+
+          <div className="mb-4 flex items-center gap-4">
+            <div className="flex items-center rounded-xl border border-nexora-500/15 bg-ink-800/60">
+              <button aria-label="Diminuer la quantité" onClick={() => setQuantity(value => Math.max(1, value - 1))} className="p-3 text-white"><Minus size={15} /></button>
+              <span className="min-w-8 text-center text-sm text-white">{quantity}</span>
+              <button aria-label="Augmenter la quantité" onClick={() => setQuantity(value => Math.min(maxQuantity, value + 1))} disabled={quantity >= maxQuantity} className="p-3 text-white disabled:opacity-40"><Plus size={15} /></button>
             </div>
-            <span className="text-ink-500">·</span>
-            <span className="text-sm text-ink-200">{formatNumber(product.sold)} vendus</span>
-          </div>
-
-          <div className="flex items-center gap-3 mb-5">
-            <span className="text-3xl font-bold text-gradient-blue">{formatPrice(product.price, product.currency)}</span>
-            {product.oldPrice && <span className="text-lg text-ink-400 line-through">{formatPrice(product.oldPrice, product.currency)}</span>}
-          </div>
-
-          <p className="text-sm text-ink-100 leading-relaxed mb-5">{product.description}</p>
-
-          <div className="flex flex-wrap gap-1.5 mb-5">
-            {product.tags.map((t) => (
-              <span key={t} className="text-xs px-2.5 py-1 rounded-full bg-ink-700/40 text-ink-200">#{t}</span>
-            ))}
-          </div>
-
-          <div className="card rounded-2xl p-4 mb-5 flex items-center gap-3">
-            <img src={product.shopAvatar} alt={product.shopName} className="w-12 h-12 rounded-xl object-cover" />
-            <div className="flex-1">
-              <div className="flex items-center gap-1">
-                <p className="font-semibold text-white text-sm">{product.shopName}</p>
-                {product.shopVerified && <CheckCircle2 size={14} className="text-accent-blue" />}
-              </div>
-              <p className="text-xs text-ink-300">{product.country}</p>
-            </div>
-            <button
-              onClick={() => navigate('shop', { shopId: product.shopId })}
-              className="text-xs text-accent-blue font-medium flex items-center gap-1"
-            >
-              Voir boutique <ChevronRight size={14} />
+            <button onClick={handleAddToCart} disabled={!available} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-accent py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+              <ShoppingCart size={18} /> {available ? 'Ajouter au panier' : 'Indisponible'}
             </button>
           </div>
-
-          <div className="flex items-center gap-3 mb-5">
-            <span className="text-sm text-ink-200">Quantité:</span>
-            <div className="flex items-center gap-3 glass rounded-full px-2 py-1">
-              <button onClick={() => setQuantity(Math.max(1, quantity - 1))} className="w-7 h-7 rounded-full hover:bg-ink-700 flex items-center justify-center">
-                <Minus size={14} className="text-white" />
-              </button>
-              <span className="text-sm font-semibold text-white w-6 text-center">{quantity}</span>
-              <button onClick={() => setQuantity(quantity + 1)} className="w-7 h-7 rounded-full hover:bg-ink-700 flex items-center justify-center">
-                <Plus size={14} className="text-white" />
-              </button>
-            </div>
-            <span className="text-xs text-ink-300">{product.stock} disponibles</span>
-          </div>
-
-          <div className="flex gap-3">
-            <button
-              onClick={() => addToCart(product, quantity)}
-              className="flex-1 bg-ink-700/60 hover:bg-ink-600/60 text-white font-semibold py-3.5 rounded-2xl transition-all flex items-center justify-center gap-2 border border-nexora-500/20"
-            >
-              <ShoppingCart size={18} /> Ajouter au panier
-            </button>
-            <button
-              onClick={() => { addToCart(product, quantity); navigate('cart'); }}
-              className="flex-1 bg-gradient-accent text-white font-semibold py-3.5 rounded-2xl transition-all hover:scale-[1.02] glow-blue"
-            >
-              Acheter maintenant
-            </button>
-            <button
-              onClick={() => toggleProductLike(product.id)}
-              className="w-12 h-12 rounded-2xl glass flex items-center justify-center hover:bg-ink-700/60 transition-colors"
-            >
-              <Heart size={20} className={liked ? 'text-accent-pink' : 'text-white'} fill={liked ? '#EC4899' : 'none'} />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 mt-5">
-            {[
-              { icon: Truck, label: 'Livraison' },
-              { icon: Shield, label: 'Paiement sécurisé' },
-              { icon: RotateCcw, label: 'Retour 7 jours' },
-            ].map((f, i) => {
-              const Icon = f.icon;
-              return (
-                <div key={i} className="card rounded-xl p-3 text-center">
-                  <Icon size={18} className="text-accent-blue mx-auto mb-1" />
-                  <span className="text-[10px] text-ink-200">{f.label}</span>
-                </div>
-              );
-            })}
-          </div>
+          <p className="text-xs text-ink-400">La disponibilité, le prix final, les taxes et la livraison sont confirmés au paiement Shopify.</p>
         </div>
       </div>
 
-      <div className="mb-8">
-        <h3 className="text-base font-bold text-white mb-4">Avis ({productReviews.length})</h3>
-        <div className="space-y-3">
-          {productReviews.map((r) => {
-            const reviewUser = users.find(u => u.username === r.username);
-            return (
-            <div key={r.id} className="card rounded-2xl p-4">
-              <div className="flex items-center gap-3 mb-2">
-                <img src={r.avatar} alt={r.username} onClick={() => reviewUser && navigate('profile', { userId: reviewUser.id })} className={`w-9 h-9 rounded-full object-cover ${reviewUser ? 'cursor-pointer hover:ring-2 hover:ring-accent-blue/50 transition-all' : ''}`} />
-                <div>
-                  <p className={`text-sm font-semibold text-white ${reviewUser ? 'cursor-pointer hover:text-accent-blue transition-colors' : ''}`} onClick={() => reviewUser && navigate('profile', { userId: reviewUser.id })}>@{r.username}</p>
-                  <div className="flex items-center gap-0.5">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star key={i} size={10} className={i < r.rating ? 'text-accent-orange' : 'text-ink-500'} fill={i < r.rating ? '#F59E0B' : 'none'} />
-                    ))}
-                  </div>
-                </div>
-                <span className="text-xs text-ink-300 ml-auto">{r.date}</span>
-              </div>
-              <p className="text-sm text-ink-100">{r.text}</p>
-            </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {related.length > 0 && (
-        <div>
-          <h3 className="text-base font-bold text-white mb-4">Produits similaires</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {related.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => { navigate('product', { productId: p.id }); setImageIdx(0); setQuantity(1); }}
-                className="card card-hover rounded-2xl overflow-hidden text-left"
-              >
-                <img src={p.images[0]} alt={p.name} className="w-full aspect-square object-cover" />
-                <div className="p-2">
-                  <p className="text-xs text-white line-clamp-2">{p.name}</p>
-                  <p className="text-sm font-bold text-gradient-blue mt-1">{formatPrice(p.price, p.currency)}</p>
-                </div>
-              </button>
-            ))}
+      {recommendations.length > 0 && (
+        <section className="mt-10">
+          <h2 className="mb-4 font-display text-lg font-bold text-white">Autres produits disponibles</h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {recommendations.map(item => <ProductCard key={item.id} product={item} onClick={() => navigate('product', { productId: item.handle || item.id })} />)}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

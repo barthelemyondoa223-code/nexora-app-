@@ -103,6 +103,20 @@ export interface Product {
   tags: string[];
   country: string;
   liked?: boolean;
+  handle?: string;
+  shopifyProductId?: string;
+  availableForSale?: boolean;
+  variants?: ShopifyProductVariant[];
+}
+
+export interface ShopifyProductVariant {
+  id: string;
+  title: string;
+  price: number;
+  currency: string;
+  compareAtPrice?: number;
+  availableForSale: boolean;
+  quantityAvailable: number | null;
 }
 
 export interface Shop {
@@ -124,6 +138,7 @@ export interface Shop {
 export interface CartItem {
   product: Product;
   quantity: number;
+  variantId?: string;
 }
 
 export interface Conversation {

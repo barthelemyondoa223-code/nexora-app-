@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import { getSocialUsers, type SocialUser } from '@/lib/socialApi';
-import { Search, Users, Video, Heart, MessageCircle, Star, CheckCircle2 } from 'lucide-react';
+import { Search, Users, Video, Heart, MessageCircle, CheckCircle2 } from 'lucide-react';
 import { formatNumber, formatPrice } from '@/data';
 import type { Product } from '@/types';
 
@@ -105,24 +105,20 @@ export default function Discover() {
 }
 
 export function ProductCard({ product, onClick }: { product: Product; onClick: () => void }) {
-  const { likedProducts, toggleProductLike } = useApp();
-  const liked = likedProducts.has(product.id);
-
   return (
-    <div onClick={onClick} className="card card-hover cursor-pointer overflow-hidden rounded-2xl group">
+    <button type="button" onClick={onClick} className="card card-hover group w-full cursor-pointer overflow-hidden rounded-2xl text-left">
       <div className="relative aspect-square overflow-hidden">
         <img src={product.images[0]} alt={product.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
         {product.oldPrice && <span className="absolute left-2 top-2 rounded-lg bg-accent-pink px-2 py-1 text-[10px] font-bold text-white">-{Math.round((1 - product.price / product.oldPrice) * 100)}%</span>}
-        <button aria-label={liked ? 'Retirer des favoris' : 'Ajouter aux favoris'} onClick={event => { event.stopPropagation(); toggleProductLike(product.id); }} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full glass-strong">
-          <Heart size={14} fill={liked ? '#EC4899' : 'none'} className={liked ? 'text-accent-pink' : 'text-white'} />
-        </button>
       </div>
       <div className="p-3">
         <p className="mb-1 line-clamp-2 text-xs font-medium text-white">{product.name}</p>
         <p className="mb-1 flex items-center gap-1 text-xs text-ink-300">{product.shopName}{product.shopVerified && <CheckCircle2 size={10} className="text-accent-blue" />}</p>
         <p className="flex items-center gap-1.5"><span className="text-sm font-bold text-gradient-blue">{formatPrice(product.price, product.currency)}</span>{product.oldPrice && <span className="text-xs text-ink-400 line-through">{formatPrice(product.oldPrice, product.currency)}</span>}</p>
-        <p className="mt-1 flex items-center gap-1 text-[10px] text-ink-300"><Star size={10} className="text-accent-orange" fill="#F59E0B" /> {product.rating} · {formatNumber(product.sold)} vendus</p>
+        <p className={`mt-1 text-[10px] ${product.availableForSale ?? product.stock > 0 ? 'text-emerald-300' : 'text-ink-400'}`}>
+          {product.availableForSale ?? product.stock > 0 ? 'Disponible' : 'Épuisé'}
+        </p>
       </div>
-    </div>
+    </button>
   );
 }

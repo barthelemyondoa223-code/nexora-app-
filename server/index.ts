@@ -9,6 +9,7 @@ import { pool } from './db.js';
 import { clerkConfigured, requireAuthenticatedUser, requireRole } from './auth.js';
 import { syncUserProfile, updateUserProfile } from './profiles.js';
 import socialRouter from './social.js';
+import shopifyRouter from './shopify.js';
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 
 const app = express();
@@ -127,6 +128,7 @@ app.get('/api/admin/health', requireAuthenticatedUser, requireRole('admin'), (_r
 });
 
 app.use('/api/social', requireAuthenticatedUser, socialRouter);
+app.use('/api/shopify', shopifyRouter);
 
 if (isProduction) {
   const distPath = resolve(process.cwd(), 'dist');

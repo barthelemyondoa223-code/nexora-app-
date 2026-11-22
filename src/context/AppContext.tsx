@@ -36,9 +36,9 @@ interface AppState {
   logout: () => Promise<void>;
 
   cart: CartItem[];
-  addToCart: (product: Product, quantity?: number) => void;
-  removeFromCart: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  addToCart: (product: Product, quantity?: number, variantId?: string) => void;
+  removeFromCart: (productId: string, variantId?: string) => void;
+  updateQuantity: (productId: string, quantity: number, variantId?: string) => void;
   clearCart: () => void;
   cartTotal: number;
   cartCount: number;
@@ -154,31 +154,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const addToCart = useCallback((product: Product, quantity = 1) => {
+  const addToCart = useCallback((product: Product, quantity = 1, variantId?: string) => {
+    const variant = product.variants?.find((item) => item.id === variantId)
+      ?? product.variants?.find((item) => item.availableForSale && (item.quantityAvailable === null || item.quantityAvailable > 0));
+    if (product.variants?.length && (!variant || !variant.availableForSale)) {
+      showToast('Cette variante n’est plus disponible.', 'error');
+      return;
+    }
+    const selectedVariantId = variant?.id;
+    const maximum = variant?.quantityAvailable && variant.quantityAvailable > 0
+      ? variant.quantityAvailable
+      : Number.POSITIVE_INFINITY;
+    if (variant && !variant.availableForSale) {
+      showToast('Ce produit est en rupture de stock.', 'error');
+      return;
+    }
+    const safeQuantity = Math.min(quantity, maximum);
     setCart((items) => {
-      const existing = items.find((item) => item.product.id === product.id);
+      const existing = items.find((item) => item.product.id === product.id && item.variantId === selectedVariantId);
       if (existing) {
-        return items.map((item) => item.product.id === product.id
-          ? { ...item, quantity: item.quantity + quantity }
+        return items.map((item) => item.product.id === product.id && item.variantId === selectedVariantId
+          ? { ...item, quantity: Math.min(maximum, item.quantity + safeQuantity) }
           : item);
       }
-      return [...items, { product, quantity }];
+      return [...items, { product, quantity: safeQuantity, variantId: selectedVariantId }];
     });
     showToast(`${product.name} ajouté au panier`);
   }, [showToast]);
 
-  const removeFromCart = useCallback((productId: string) => {
-    setCart((items) => items.filter((item) => item.product.id !== productId));
+  const removeFromCart = useCallback((productId: string, variantId?: string) => {
+    setCart((items) => items.filter((item) => !(item.product.id === productId && item.variantId === variantId)));
   }, []);
 
-  const updateQuantity = useCallback((productId: string, quantity: number) => {
+  const updateQuantity = useCallback((productId: string, quantity: number, variantId?: string) => {
     if (quantity <= 0) {
-      removeFromCart(productId);
+      removeFromCart(productId, variantId);
       return;
     }
-    setCart((items) => items.map((item) => item.product.id === productId
-      ? { ...item, quantity }
-      : item));
+    setCart((items) => items.map((item) => {
+      if (item.product.id !== productId || item.variantId !== variantId) return item;
+      const variant = item.product.variants?.find((candidate) => candidate.id === variantId);
+      const maximum = variant?.quantityAvailable && variant.quantityAvailable > 0 ? variant.quantityAvailable : quantity;
+      return { ...item, quantity: Math.min(quantity, maximum) };
+    }
+    ));
   }, [removeFromCart]);
 
   const clearCart = useCallback(() => setCart([]), []);
@@ -205,7 +224,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, [showToast]);
 
-  const cartTotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const cartTotal = cart.reduce((sum, item) => {
+    const variantPrice = item.product.variants?.find((variant) => variant.id === item.variantId)?.price;
+    return sum + (variantPrice ?? item.product.price) * item.quantity;
+  }, 0);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const country = countries.find((item) => item.code === countryCode) || countries[0];
   const setCountry = useCallback((code: string) => setCountryCode(code), []);
