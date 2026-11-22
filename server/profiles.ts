@@ -38,7 +38,6 @@ export async function syncUserProfile(clerkUserId: string) {
       set: {
         avatarUrl: values.avatarUrl,
         updatedAt: new Date(),
-        ...(shouldBeAdmin ? { role: 'admin' as const } : {}),
       },
     })
     .returning();

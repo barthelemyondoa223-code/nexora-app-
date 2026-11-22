@@ -32,6 +32,7 @@ interface AppState {
   profileLoading: boolean;
   profileError: string | null;
   retryProfile: () => void;
+  updateProfile: (updates: { username: string; displayName: string; bio: string; countryCode: string | null }) => Promise<void>;
   logout: () => Promise<void>;
 
   cart: CartItem[];
@@ -256,13 +257,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const country = countries.find((item) => item.code === countryCode) || countries[0];
   const setCountry = useCallback((code: string) => setCountryCode(code), []);
   const retryProfile = useCallback(() => setProfileAttempt((attempt) => attempt + 1), []);
+  const updateProfile = useCallback(async (updates: { username: string; displayName: string; bio: string; countryCode: string | null }) => {
+    const response = await fetch('/api/me', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    const payload = await response.json() as { profile?: AccountProfile; error?: string };
+    if (!response.ok || !payload.profile) throw new Error(payload.error || 'Enregistrement impossible.');
+    setProfile(payload.profile);
+    setCountryCode(payload.profile.countryCode || 'CI');
+  }, []);
   const logout = useCallback(() => signOut({ redirectUrl: '/' }), [signOut]);
 
   return (
     <AppContext.Provider value={{
       page, pageData, navigate, goBack, canGoBack: history.length > 0,
       isAuthenticated: Boolean(isLoaded && isSignedIn),
-      currentUser, profileLoading, profileError, retryProfile, logout,
+      currentUser, profileLoading, profileError, retryProfile, updateProfile, logout,
       cart, addToCart, removeFromCart, updateQuantity, clearCart, cartTotal, cartCount,
       country, setCountry,
       likedVideos, toggleVideoLike, savedVideos, toggleVideoSave,

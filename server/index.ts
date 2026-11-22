@@ -110,6 +110,12 @@ app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {
     const profile = await updateUserProfile(req.authUserId!, updates);
     res.json({ profile });
   } catch (error) {
+    // A username conflict is an input error, not a reason to lose the session.
+    const cause = error as { code?: string; cause?: { code?: string } };
+    if (cause?.code === '23505' || cause?.cause?.code === '23505') {
+      res.status(409).json({ error: 'Ce nom d’utilisateur est déjà utilisé.' });
+      return;
+    }
     next(error);
   }
 });

@@ -3,6 +3,7 @@ import Sidebar from '@/components/Sidebar';
 import BottomNav from '@/components/BottomNav';
 import TopBar from '@/components/TopBar';
 import Toast from '@/components/Toast';
+import AccountPortal from '@/components/AccountPortal';
 import Home from '@/pages/Home';
 import Discover from '@/pages/Discover';
 import Marketplace from '@/pages/Marketplace';
@@ -50,16 +51,7 @@ function AppContent() {
   }
 
   if (import.meta.env.PROD) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-ink-900 px-4 text-center">
-        <div className="max-w-lg rounded-3xl border border-nexora-500/20 bg-ink-950/70 p-8">
-          <h1 className="text-xl font-bold text-white">NEXORA prépare vos espaces</h1>
-          <p className="mt-2 text-sm text-ink-200">
-            Les contenus d’exemple sont réservés à l’aperçu de développement. Les services réels seront activés au fil de la configuration.
-          </p>
-        </div>
-      </div>
-    );
+    return <AccountPortal />;
   }
 
   const restrictedPage =

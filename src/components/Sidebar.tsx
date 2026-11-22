@@ -110,11 +110,11 @@ export default function Sidebar() {
               <Crown size={16} className="text-white" />
             </div>
             <div>
-              <p className="text-xs font-semibold text-white">BUSINESS VIP</p>
-              <p className="text-[10px] text-ink-300">Actif</p>
+              <p className="text-xs font-semibold text-white">Compte gratuit</p>
+              <p className="text-[10px] text-ink-300">{currentUser?.displayName}</p>
             </div>
           </div>
-          <p className="text-[10px] text-ink-300">Renouvellement le 10 déc. 2026</p>
+          <p className="text-[10px] text-ink-300">Aucun abonnement payant actif</p>
         </div>
       </div>
     </aside>

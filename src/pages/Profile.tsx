@@ -7,7 +7,7 @@ import { CheckCircle2, MapPin, Settings, Video, Heart, BarChart3, Store, Crown, 
 type ProfileTab = 'videos' | 'posts' | 'shop' | 'liked' | 'saved';
 
 export default function Profile() {
-  const { pageData, navigate, followingUsers, toggleFollow, showToast, currentUser } = useApp();
+  const { pageData, navigate, followingUsers, toggleFollow, showToast, currentUser, savedVideos } = useApp();
   const [tab, setTab] = useState<ProfileTab>('videos');
   const [playingVideo, setPlayingVideo] = useState<VideoPost | null>(null);
 
@@ -26,9 +26,9 @@ export default function Profile() {
   const isMe = viewedUser.id === currentUser.id;
   const isFollowing = followingUsers.has(viewedUser.id);
   const userVideos = videoPosts.filter(v => v.userId === viewedUser.id);
-  const userShop = shops.find(s => s.avatar === viewedUser.avatar || s.name.toLowerCase().includes(viewedUser.displayName.split(' ')[0].toLowerCase()));
+  const userShop = isMe ? undefined : shops.find(s => s.avatar === viewedUser.avatar || s.name.toLowerCase().includes(viewedUser.displayName.split(' ')[0].toLowerCase()));
   const userProducts = userShop ? products.filter(p => p.shopId === userShop.id) : [];
-  const savedPosts = videoPosts.filter(v => v.id === 'v1' || v.id === 'v3');
+  const savedPosts = videoPosts.filter(v => savedVideos.has(v.id));
 
   const handleMessage = () => {
     const conv = conversations.find(c => c.userId === viewedUser.id);
@@ -42,6 +42,7 @@ export default function Profile() {
   const followerCount = viewedUser.followers + (isFollowing && !viewedUser.isFollowing ? 1 : 0) - (!isFollowing && viewedUser.isFollowing ? 1 : 0);
 
   const tierColors: Record<string, string> = {
+    none: 'from-ink-600 to-ink-700',
     basic: 'from-ink-600 to-ink-700',
     premium: 'from-accent-blue to-nexora-500',
     pro: 'from-nexora-500 to-accent-purple',
@@ -78,7 +79,7 @@ export default function Profile() {
               <button onClick={() => navigate('settings')} className="w-9 h-9 rounded-full glass-strong flex items-center justify-center hover:bg-ink-700/60">
                 <Settings size={18} className="text-white" />
               </button>
-              <button onClick={() => navigate('profile')} className="w-9 h-9 rounded-full glass-strong flex items-center justify-center hover:bg-ink-700/60">
+              <button onClick={() => navigate('settings')} aria-label="Modifier mon profil" className="w-9 h-9 rounded-full glass-strong flex items-center justify-center hover:bg-ink-700/60">
                 <Edit3 size={18} className="text-white" />
               </button>
             </>

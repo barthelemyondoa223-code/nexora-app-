@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useClerk } from '@clerk/react';
+import ProfileEditor from '@/components/ProfileEditor';
 import { useApp } from '@/context/AppContext';
 import { User, Globe, Bell, Shield, Crown, LogOut, ChevronRight, Moon, Type, HelpCircle, FileText, Lock, Eye } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -19,6 +21,8 @@ interface SettingSection {
 
 export default function Settings() {
   const { navigate, country, showToast, logout } = useApp();
+  const { openUserProfile } = useClerk();
+  const [editingProfile, setEditingProfile] = useState(false);
   const [notifications2, setNotifications] = useState({ likes: true, comments: true, follows: true, orders: true, system: false });
   const [privateAccount, setPrivateAccount] = useState(false);
 
@@ -26,9 +30,9 @@ export default function Settings() {
     {
       title: 'Compte',
       items: [
-        { icon: User, label: 'Informations personnelles', action: () => showToast('Édition de profil — mode démonstration', 'info') },
-        { icon: Lock, label: 'Sécurité & mot de passe', action: () => showToast('Paramètres de sécurité — mode démonstration', 'info') },
-        { icon: Crown, label: 'Mon abonnement', value: 'BUSINESS VIP', action: () => navigate('subscriptions') },
+        { icon: User, label: 'Informations personnelles', action: () => setEditingProfile(value => !value) },
+        { icon: Lock, label: 'Sécurité & mot de passe', action: () => openUserProfile() },
+        { icon: Crown, label: 'Mon abonnement', value: 'Aucun abonnement actif', action: () => navigate('subscriptions') },
       ],
     },
     {
@@ -60,6 +64,7 @@ export default function Settings() {
   return (
     <div className="max-w-2xl mx-auto px-4 lg:px-6 py-6 pb-24 lg:pb-6">
       <h1 className="text-2xl font-display font-bold text-gradient mb-6">Paramètres</h1>
+      {editingProfile && <ProfileEditor onClose={() => setEditingProfile(false)} />}
 
       {sections.map((section) => (
         <div key={section.title} className="mb-6">
@@ -111,7 +116,7 @@ export default function Settings() {
       </div>
 
       <button
-        onClick={() => { logout(); showToast('Déconnexion...'); }}
+        onClick={() => { void logout().catch(() => showToast('Déconnexion impossible. Réessayez.', 'error')); }}
         className="w-full card rounded-2xl p-4 flex items-center justify-center gap-2 text-accent-red hover:bg-accent-red/10 transition-colors"
       >
         <LogOut size={18} /> Se déconnecter

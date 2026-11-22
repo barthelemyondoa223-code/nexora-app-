@@ -94,7 +94,13 @@ function HomeRedirect() {
     );
   }
 
-  return isSignedIn ? <App /> : <Auth />;
+  return isSignedIn ? <Redirect to="/user-portal" /> : <Auth />;
+}
+
+function UserPortal() {
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  if (!isLoaded) return <div role="status" className="p-8 text-white">Chargement…</div>;
+  return isSignedIn ? <App key={userId} /> : <Redirect to="/" />;
 }
 
 function ClerkRoutes() {
@@ -107,6 +113,8 @@ function ClerkRoutes() {
       appearance={appearance}
       signInUrl={`${basePath}/sign-in`}
       signUpUrl={`${basePath}/sign-up`}
+      signInFallbackRedirectUrl={`${basePath}/user-portal`}
+      signUpFallbackRedirectUrl={`${basePath}/user-portal`}
       routerPush={(path) => setLocation(stripBase(path))}
       routerReplace={(path) => setLocation(stripBase(path), { replace: true })}
       localization={{
@@ -118,6 +126,7 @@ function ClerkRoutes() {
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
         <Route path="/" component={HomeRedirect} />
+        <Route path="/user-portal" component={UserPortal} />
         <Route component={() => <Redirect to="/" />} />
       </Switch>
     </ClerkProvider>

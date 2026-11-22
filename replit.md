@@ -8,8 +8,8 @@
 - `npm run typecheck` vérifie le code React.
 - `npm run db:push` applique le schéma Drizzle à la base PostgreSQL de développement. Les changements du schéma de production passent par le flux Publish de Replit.
 
-L’authentification utilise Clerk géré par Replit. Le provisionnement Clerk a besoin d’un nom de projet Replit valide; avant cette configuration, l’application affiche un écran d’état et n’accepte pas de connexion simulée.
+L’authentification utilise Clerk géré par Replit. L’accueil public présente le produit; les connexions réelles passent par `/sign-in` et `/sign-up`, puis `/user-portal`. Les API privées vérifient la session et le rôle côté serveur. Les informations de profil se modifient dans Paramètres et persistent dans PostgreSQL.
 
-Pour affecter le rôle administrateur initial, configurez `NEXORA_ADMIN_EMAILS` comme secret Replit avec une ou plusieurs adresses vérifiées, séparées par des virgules. Sans cette configuration, les comptes commencent avec le rôle membre.
+Pour affecter le rôle administrateur initial, configurez `NEXORA_ADMIN_EMAILS` comme secret Replit avec une ou plusieurs adresses vérifiées, séparées par des virgules, avant leur première connexion. Ce rôle est attribué uniquement à la création du profil, pour ne pas rétablir automatiquement des droits révoqués. Sans cette configuration, les comptes commencent avec le rôle membre.
 
-Les données de démonstration sont limitées à l’aperçu de développement et signalées comme telles. La version de production reste fermée tant que les services réels des écrans ne sont pas encore branchés.
+Les données de démonstration sont limitées à l’aperçu de développement et signalées comme telles. En production, un espace compte permet de modifier le profil, gérer sa sécurité via Clerk et se déconnecter. Les autres espaces restent fermés tant que leurs services réels ne sont pas branchés.
