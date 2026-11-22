@@ -1,175 +1,188 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
-import { conversations, messageThread } from '@/data';
-import type { Message } from '@/types';
-import { Search, Send, CheckCircle2, Store, ArrowLeft, Paperclip, Phone, Video as VideoIcon, ShoppingBag } from 'lucide-react';
+import { getConversations, getMessages, sendMessage } from '@/lib/socialApi';
+import type { Conversation } from '@/types';
+import type { SocialMessage } from '@/lib/socialApi';
+import { Search, Send, ArrowLeft, MessageCircle, UserRound, RefreshCw } from 'lucide-react';
+
+function displayTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+}
 
 export default function Messages() {
-  const { pageData, navigate } = useApp();
-  const [activeConv, setActiveConv] = useState<string | null>(null);
-  const [msgText, setMsgText] = useState('');
+  const { pageData, currentUser, navigate, showToast } = useApp();
+  const requestedConversationId = pageData?.conversationId as string | undefined;
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(requestedConversationId || null);
+  const [messages, setMessages] = useState<SocialMessage[]>([]);
+  const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
-  const [thread, setThread] = useState<Record<string, Message[]>>(messageThread);
+  const [loadingConversations, setLoadingConversations] = useState(true);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
+  const [messageReload, setMessageReload] = useState(0);
+
+  const refreshConversations = useCallback(async () => {
+    setLoadingConversations(true);
+    setError('');
+    try {
+      const result = await getConversations();
+      setConversations(result.conversations);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Les conversations ne peuvent pas être chargées.');
+    } finally {
+      setLoadingConversations(false);
+    }
+  }, []);
+
+  useEffect(() => { void refreshConversations(); }, [refreshConversations]);
+  useEffect(() => {
+    if (requestedConversationId) setActiveId(requestedConversationId);
+  }, [requestedConversationId]);
 
   useEffect(() => {
-    if (pageData?.messageUserId) {
-      const conv = conversations.find(c => c.userId === pageData.messageUserId);
-      if (conv) setActiveConv(conv.id);
+    if (!activeId) {
+      setMessages([]);
+      return;
     }
-  }, [pageData]);
+    let cancelled = false;
+    setLoadingMessages(true);
+    setError('');
+    void getMessages(activeId)
+      .then(result => { if (!cancelled) setMessages(result.messages); })
+      .catch(failure => {
+        if (!cancelled) {
+          setError(failure instanceof Error ? failure.message : 'Les messages ne peuvent pas être chargés.');
+          setMessages([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingMessages(false);
+          void refreshConversations();
+        }
+      });
+    return () => { cancelled = true; };
+  }, [activeId, refreshConversations, messageReload]);
 
-  const filteredConvs = conversations.filter(c =>
-    c.username.toLowerCase().includes(search.toLowerCase())
-  );
+  const visibleConversations = useMemo(() => conversations.filter(conversation => {
+    const haystack = `${conversation.username} ${conversation.displayName || ''}`.toLowerCase();
+    return haystack.includes(search.toLowerCase());
+  }), [conversations, search]);
+  const activeConversation = conversations.find(conversation => conversation.id === activeId);
 
-  const activeConvData = conversations.find(c => c.id === activeConv);
-  const activeMessages = activeConv ? thread[activeConv] || [] : [];
+  async function handleSend(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeId || !draft.trim() || sending) return;
+    setSending(true);
+    try {
+      const result = await sendMessage(activeId, draft.trim());
+      setMessages(current => [...current, result.message]);
+      setDraft('');
+      await refreshConversations();
+    } catch (failure) {
+      showToast(failure instanceof Error ? failure.message : 'Message non envoyé.', 'error');
+    } finally {
+      setSending(false);
+    }
+  }
 
-  const handleSend = () => {
-    if (!msgText.trim() || !activeConv) return;
-    const newMsg: Message = {
-      id: `m_new_${Date.now()}`,
-      senderId: 'u_me',
-      text: msgText,
-      time: 'maintenant',
-      type: 'text',
-    };
-    setThread(prev => ({ ...prev, [activeConv]: [...(prev[activeConv] || []), newMsg] }));
-    setMsgText('');
-  };
-
-  return (
-    <div className="flex h-[calc(100vh-57px)] lg:h-[calc(100vh-57px)]">
-      <div className={`w-full md:w-80 lg:w-96 border-r border-nexora-500/15 flex flex-col ${activeConv ? 'hidden md:flex' : 'flex'}`}>
-        <div className="p-4 border-b border-nexora-500/15">
-          <h1 className="text-xl font-bold text-white mb-3">Messages</h1>
-          <div className="relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher..."
-              className="w-full bg-ink-800/60 rounded-full pl-9 pr-4 py-2 text-sm text-white placeholder:text-ink-300 outline-none border border-nexora-500/10"
-            />
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto scrollbar-thin">
-          {filteredConvs.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => setActiveConv(c.id)}
-              className={`w-full flex items-center gap-3 p-3 hover:bg-ink-700/30 transition-colors text-left ${
-                activeConv === c.id ? 'bg-ink-700/40' : ''
-              }`}
-            >
-              <div className="relative shrink-0">
-                <img src={c.avatar} alt={c.username} className="w-12 h-12 rounded-full object-cover cursor-pointer hover:ring-2 hover:ring-accent-blue/50 transition-all" onClick={(e) => { e.stopPropagation(); navigate('profile', { userId: c.userId }); }} />
-                {c.online && <div className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-accent-green border-2 border-ink-900" />}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1">
-                  <span className="text-sm font-semibold text-white truncate cursor-pointer hover:text-accent-blue transition-colors" onClick={(e) => { e.stopPropagation(); navigate('profile', { userId: c.userId }); }}>@{c.username}</span>
-                  {c.isVerified && <CheckCircle2 size={12} className="text-accent-blue shrink-0" />}
-                  {c.isSeller && <Store size={12} className="text-accent-purple shrink-0" />}
-                </div>
-                <p className="text-xs text-ink-300 truncate">{c.lastMessage}</p>
-              </div>
-              <div className="text-right shrink-0">
-                <span className="text-[10px] text-ink-400">{c.lastTime}</span>
-                {c.unread > 0 && (
-                  <div className="mt-1 w-5 h-5 rounded-full bg-accent-pink text-white text-[10px] font-bold flex items-center justify-center">
-                    {c.unread}
-                  </div>
-                )}
-              </div>
-            </button>
-          ))}
+  const conversationList = (
+    <div className={`flex h-full flex-col ${activeId ? 'hidden md:flex' : 'flex'}`}>
+      <div className="p-4">
+        <h1 className="mb-4 font-display text-xl font-bold text-white">Messages</h1>
+        <div className="relative">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
+          <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher une conversation"
+            className="w-full rounded-xl bg-ink-800 py-2.5 pl-9 pr-3 text-sm text-white outline-none" />
         </div>
       </div>
-
-      <div className={`flex-1 flex flex-col ${!activeConv ? 'hidden md:flex' : 'flex'}`}>
-        {activeConvData ? (
-          <>
-            <div className="p-4 border-b border-nexora-500/15 flex items-center gap-3 glass-strong">
-              <button onClick={() => setActiveConv(null)} className="md:hidden text-ink-200">
-                <ArrowLeft size={20} />
-              </button>
-              <img src={activeConvData.avatar} alt={activeConvData.username} className="w-10 h-10 rounded-full object-cover cursor-pointer hover:ring-2 hover:ring-accent-blue/50 transition-all" onClick={() => navigate('profile', { userId: activeConvData.userId })} />
-              <div className="flex-1">
-                <div className="flex items-center gap-1">
-                  <span className="text-sm font-semibold text-white cursor-pointer hover:text-accent-blue transition-colors" onClick={() => navigate('profile', { userId: activeConvData.userId })}>@{activeConvData.username}</span>
-                  {activeConvData.isVerified && <CheckCircle2 size={12} className="text-accent-blue" />}
-                </div>
-                <span className="text-xs text-accent-green">{activeConvData.online ? 'En ligne' : 'Hors ligne'}</span>
-              </div>
-              <button className="w-9 h-9 rounded-full glass flex items-center justify-center hover:bg-ink-700/60">
-                <Phone size={16} className="text-ink-100" />
-              </button>
-              <button className="w-9 h-9 rounded-full glass flex items-center justify-center hover:bg-ink-700/60">
-                <VideoIcon size={16} className="text-ink-100" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 bg-gradient-nexora">
-              {activeMessages.map((m) => {
-                const isMe = m.senderId === 'u_me';
-                if (m.type === 'product') {
-                  return (
-                    <div key={m.id} className="flex justify-start">
-                      <div className="card rounded-2xl p-3 max-w-[250px]">
-                        <p className="text-xs text-accent-purple mb-2 font-medium flex items-center gap-1">
-                          <ShoppingBag size={12} /> Produit partagé
-                        </p>
-                        <img src="https://picsum.photos/seed/p1a/300/300" alt="" className="w-full rounded-xl mb-2" />
-                        <p className="text-sm text-white font-medium">Robe Wax Premium</p>
-                        <p className="text-sm text-gradient-blue font-bold">$39.99</p>
-                      </div>
-                    </div>
-                  );
-                }
-                return (
-                  <div key={m.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 ${
-                      isMe ? 'bg-gradient-accent text-white rounded-br-md' : 'card text-ink-100 rounded-bl-md'
-                    }`}>
-                      <p className="text-sm">{m.text}</p>
-                      <p className={`text-[10px] mt-1 ${isMe ? 'text-white/60' : 'text-ink-400'}`}>{m.time}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="p-3 border-t border-nexora-500/15 glass-strong flex items-center gap-2">
-              <button className="w-9 h-9 rounded-full glass flex items-center justify-center hover:bg-ink-700/60 shrink-0">
-                <Paperclip size={18} className="text-ink-100" />
-              </button>
-              <input
-                value={msgText}
-                onChange={(e) => setMsgText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                placeholder="Message..."
-                className="flex-1 bg-ink-800/60 rounded-full px-4 py-2.5 text-sm text-white placeholder:text-ink-300 outline-none border border-nexora-500/10"
-              />
-              <button
-                onClick={handleSend}
-                className="w-10 h-10 rounded-full bg-gradient-accent flex items-center justify-center shrink-0 hover:scale-105 transition-transform"
-              >
-                <Send size={18} className="text-white" />
-              </button>
-            </div>
-          </>
-        ) : (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-center">
-              <div className="w-16 h-16 rounded-full bg-ink-700/40 flex items-center justify-center mx-auto mb-3">
-                <Send size={28} className="text-ink-300" />
-              </div>
-              <p className="text-ink-200">Sélectionnez une conversation</p>
-            </div>
+      {error && !activeId && <div role="alert" className="px-4 text-sm text-red-200">{error}<button onClick={() => void refreshConversations()} className="ml-2 underline">Réessayer</button></div>}
+      <div className="flex-1 overflow-y-auto">
+        {loadingConversations && <p className="p-6 text-center text-sm text-ink-300" role="status">Chargement…</p>}
+        {!loadingConversations && !error && visibleConversations.length === 0 && (
+          <div className="px-6 py-12 text-center">
+            <MessageCircle size={26} className="mx-auto mb-3 text-ink-400" />
+            <p className="text-sm text-ink-200">Aucune conversation enregistrée.</p>
+            <p className="mt-1 text-xs text-ink-400">Ouvrez un profil et appuyez sur le bouton message pour commencer.</p>
+            <button onClick={() => navigate('discover')} className="mt-4 text-sm text-accent-blue">Découvrir des créateurs</button>
           </div>
         )}
+        {visibleConversations.map(conversation => (
+          <button key={conversation.id} onClick={() => setActiveId(conversation.id)}
+            className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors ${activeId === conversation.id ? 'bg-accent-blue/10' : 'hover:bg-ink-800/50'}`}>
+            <img src={conversation.avatar} alt="" className="h-12 w-12 rounded-full object-cover" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center justify-between gap-2">
+                <span className="truncate text-sm font-medium text-white">{conversation.displayName || conversation.username}</span>
+                <span className="shrink-0 text-[10px] text-ink-400">{displayTime(conversation.lastTime)}</span>
+              </span>
+              <span className="mt-1 flex items-center justify-between gap-2">
+                <span className="truncate text-xs text-ink-300">{conversation.lastMessage || 'Démarrer la conversation'}</span>
+                {conversation.unread > 0 && <span className="rounded-full bg-accent-blue px-2 py-0.5 text-[10px] text-white">{conversation.unread}</span>}
+              </span>
+            </span>
+          </button>
+        ))}
       </div>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto flex h-[calc(100dvh-64px)] max-w-6xl overflow-hidden rounded-2xl border border-nexora-500/10 lg:h-[calc(100dvh-48px)]">
+      <aside className={`w-full border-r border-nexora-500/10 md:w-80 lg:w-96 ${activeId ? 'hidden md:block' : ''}`}>{conversationList}</aside>
+      <main className={`flex min-w-0 flex-1 flex-col ${activeId ? 'flex' : 'hidden md:flex'}`}>
+        {activeConversation ? (
+          <>
+            <header className="flex items-center gap-3 border-b border-nexora-500/10 p-4">
+              <button onClick={() => setActiveId(null)} className="md:hidden" aria-label="Retour"><ArrowLeft size={20} /></button>
+              <button onClick={() => navigate('profile', { userId: activeConversation.userId })} className="flex min-w-0 items-center gap-3 text-left">
+                <img src={activeConversation.avatar} alt="" className="h-10 w-10 rounded-full object-cover" />
+                <span className="min-w-0"><span className="block truncate text-sm font-semibold text-white">{activeConversation.displayName || activeConversation.username}</span><span className="block truncate text-xs text-ink-300">@{activeConversation.username}</span></span>
+              </button>
+            </header>
+            <section className="flex-1 space-y-3 overflow-y-auto p-4">
+              {error && <div role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-200">{error}<button onClick={() => setMessageReload(value => value + 1)} className="ml-2 underline">Réessayer</button></div>}
+              {loadingMessages && <p className="py-8 text-center text-sm text-ink-300" role="status">Chargement des messages…</p>}
+              {!loadingMessages && !error && messages.length === 0 && <p className="py-12 text-center text-sm text-ink-300">Aucun message. Envoyez le premier.</p>}
+              {messages.map(message => {
+                const own = message.senderId === currentUser?.id;
+                return <div key={message.id} className={`flex ${own ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${own ? 'bg-accent-blue text-white' : 'bg-ink-800 text-ink-100'}`}>
+                    <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
+                    <p className={`mt-1 text-right text-[10px] ${own ? 'text-white/70' : 'text-ink-400'}`}>{displayTime(message.time)}</p>
+                  </div>
+                </div>;
+              })}
+            </section>
+            <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-nexora-500/10 p-3">
+              <input value={draft} onChange={event => setDraft(event.target.value)} maxLength={4000} placeholder="Écrire un message…"
+                className="min-w-0 flex-1 rounded-full bg-ink-800 px-4 py-3 text-sm text-white outline-none" />
+              <button type="submit" disabled={!draft.trim() || sending} aria-label="Envoyer" className="rounded-full bg-gradient-accent p-3 text-white disabled:opacity-50">
+                <Send size={17} />
+              </button>
+            </form>
+          </>
+        ) : activeId && loadingConversations ? (
+          <div className="flex flex-1 items-center justify-center text-sm text-ink-300" role="status">Chargement de la conversation…</div>
+        ) : activeId && error ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-red-200" role="alert">
+            <p>{error}</p><button onClick={() => void refreshConversations()} className="underline">Réessayer</button>
+          </div>
+        ) : activeId ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-ink-300">
+            <p>Cette conversation n’existe pas ou n’est pas accessible.</p>
+            <button onClick={() => setActiveId(null)} className="underline">Retour aux conversations</button>
+          </div>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center px-6 text-center text-ink-300">
+            {loadingConversations ? <RefreshCw size={24} className="animate-spin" /> : <UserRound size={32} className="mb-3" />}
+            <p className="text-sm">{loadingConversations ? 'Chargement des conversations…' : 'Sélectionnez une conversation pour lire et envoyer des messages.'}</p>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

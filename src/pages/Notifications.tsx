@@ -1,90 +1,122 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { notifications } from '@/data';
-import { Heart, MessageCircle, UserPlus, ShoppingBag, CreditCard, Settings, CheckCircle2 } from 'lucide-react';
+import { getNotifications, markAllNotificationsRead, markNotificationRead, type SocialNotification } from '@/lib/socialApi';
+import { Heart, MessageCircle, UserPlus, CheckCircle2, Bell, Mail, RefreshCw } from 'lucide-react';
+
+type Filter = 'all' | 'unread';
 
 export default function Notifications() {
   const { navigate } = useApp();
-  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [notifications, setNotifications] = useState<SocialNotification[]>([]);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const filtered = filter === 'all' ? notifications : notifications.filter(n => !n.read);
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await getNotifications();
+      setNotifications(result.notifications);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Les notifications ne peuvent pas être chargées.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const unreadCount = notifications.filter(notification => !notification.read).length;
+  const filtered = filter === 'all' ? notifications : notifications.filter(notification => !notification.read);
+
+  async function openNotification(notification: SocialNotification) {
+    if (!notification.read) {
+      setNotifications(items => items.map(item => item.id === notification.id ? { ...item, read: true } : item));
+      try {
+        await markNotificationRead(notification.id);
+      } catch {
+        setNotifications(items => items.map(item => item.id === notification.id ? { ...item, read: false } : item));
+      }
+    }
+    if (notification.type === 'message') {
+      navigate('messages', notification.conversationId ? { conversationId: notification.conversationId } : undefined);
+    } else if (notification.type === 'follow' && notification.userId) {
+      navigate('profile', { userId: notification.userId });
+    } else {
+      navigate('home');
+    }
+  }
+
+  async function markAllRead() {
+    setNotifications(items => items.map(item => ({ ...item, read: true })));
+    try {
+      await markAllNotificationsRead();
+    } catch {
+      void refresh();
+    }
+  }
 
   const iconFor = (type: string) => {
-    const map: Record<string, { icon: typeof Heart; color: string }> = {
-      like: { icon: Heart, color: 'text-accent-pink bg-accent-pink/15' },
-      comment: { icon: MessageCircle, color: 'text-accent-blue bg-accent-blue/15' },
-      follow: { icon: UserPlus, color: 'text-accent-green bg-accent-green/15' },
-      order: { icon: ShoppingBag, color: 'text-accent-orange bg-accent-orange/15' },
-      payment: { icon: CreditCard, color: 'text-accent-green bg-accent-green/15' },
-      system: { icon: Settings, color: 'text-nexora-400 bg-nexora-500/15' },
-    };
-    return map[type] || map.system;
+    if (type === 'like') return { icon: Heart, color: 'text-accent-pink bg-accent-pink/15' };
+    if (type === 'comment') return { icon: MessageCircle, color: 'text-accent-blue bg-accent-blue/15' };
+    if (type === 'follow') return { icon: UserPlus, color: 'text-accent-green bg-accent-green/15' };
+    if (type === 'message') return { icon: Mail, color: 'text-accent-orange bg-accent-orange/15' };
+    return { icon: Bell, color: 'text-nexora-400 bg-nexora-500/15' };
   };
 
   return (
-    <div className="max-w-2xl mx-auto px-4 lg:px-6 py-6 pb-24 lg:pb-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-display font-bold text-gradient">Notifications</h1>
+    <div className="mx-auto max-w-2xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-gradient">Notifications</h1>
+          <p className="mt-1 text-xs text-ink-300">Événements réels de votre compte</p>
+        </div>
         <div className="flex gap-2">
-          <button
-            onClick={() => setFilter('all')}
-            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${filter === 'all' ? 'bg-gradient-accent text-white' : 'glass text-ink-200'}`}
-          >
-            Toutes
-          </button>
-          <button
-            onClick={() => setFilter('unread')}
-            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${filter === 'unread' ? 'bg-gradient-accent text-white' : 'glass text-ink-200'}`}
-          >
-            Non lues ({notifications.filter(n => !n.read).length})
-          </button>
+          {unreadCount > 0 && <button onClick={() => void markAllRead()} className="rounded-full glass px-3 py-2 text-xs text-ink-100">Tout marquer lu</button>}
+          <button onClick={() => void refresh()} aria-label="Actualiser" className="rounded-full glass p-2 text-ink-100"><RefreshCw size={16} /></button>
         </div>
       </div>
 
+      <div className="mb-4 flex gap-2">
+        <button onClick={() => setFilter('all')} className={`rounded-full px-3 py-1.5 text-sm ${filter === 'all' ? 'bg-gradient-accent text-white' : 'glass text-ink-200'}`}>Toutes</button>
+        <button onClick={() => setFilter('unread')} className={`rounded-full px-3 py-1.5 text-sm ${filter === 'unread' ? 'bg-gradient-accent text-white' : 'glass text-ink-200'}`}>Non lues ({unreadCount})</button>
+      </div>
+
+      {error && <div role="alert" className="mb-4 rounded-xl border border-red-400/20 p-4 text-sm text-red-200">{error}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>}
+      {loading && <p role="status" className="py-12 text-center text-sm text-ink-300">Chargement des notifications…</p>}
+      {!loading && !error && filtered.length === 0 && (
+        <div className="py-20 text-center">
+          <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-ink-700/40">
+            <CheckCircle2 size={28} className="text-ink-300" />
+          </div>
+          <p className="text-ink-200">{filter === 'unread' ? 'Aucune notification non lue.' : 'Aucune notification pour le moment.'}</p>
+        </div>
+      )}
       <div className="space-y-2">
-        {filtered.map((n) => {
-          const { icon: Icon, color } = iconFor(n.type);
+        {filtered.map(notification => {
+          const { icon: Icon, color } = iconFor(notification.type);
           return (
-            <button
-              key={n.id}
-              onClick={() => n.link && navigate(n.link)}
-              className={`w-full card rounded-2xl p-4 flex items-center gap-3 text-left transition-all hover:border-nexora-500/30 ${
-                !n.read ? 'border-accent-blue/30 bg-accent-blue/5' : ''
-              }`}
-            >
+            <button key={notification.id} onClick={() => void openNotification(notification)}
+              className={`card flex w-full items-center gap-3 rounded-2xl p-4 text-left transition-all hover:border-nexora-500/30 ${!notification.read ? 'border-accent-blue/30 bg-accent-blue/5' : ''}`}>
               <div className="relative shrink-0">
-                {n.avatar ? (
-                  <img src={n.avatar} alt={n.username} onClick={(e) => { if (n.userId) { e.stopPropagation(); navigate('profile', { userId: n.userId }); } }} className="w-11 h-11 rounded-full object-cover cursor-pointer hover:ring-2 hover:ring-accent-blue/50 transition-all" />
-                ) : (
-                  <div className={`w-11 h-11 rounded-full flex items-center justify-center ${color}`}>
-                    <Icon size={20} />
-                  </div>
-                )}
-                <div className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center ${color} border-2 border-ink-900`}>
-                  <Icon size={10} />
-                </div>
+                {notification.avatar
+                  ? <img src={notification.avatar} alt="" className="h-11 w-11 rounded-full object-cover" />
+                  : <div className={`flex h-11 w-11 items-center justify-center rounded-full ${color}`}><Icon size={20} /></div>}
+                <div className={`absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-ink-900 ${color}`}><Icon size={10} /></div>
               </div>
-              <div className="flex-1 min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="text-sm text-white">
-                  {n.username && <span className="font-semibold cursor-pointer hover:text-accent-blue transition-colors" onClick={(e) => { if (n.userId) { e.stopPropagation(); navigate('profile', { userId: n.userId }); } }}>@{n.username} </span>}
-                  {n.text}
+                  {notification.username && <span className="font-semibold">@{notification.username} </span>}
+                  {notification.text}
                 </p>
-                <p className="text-xs text-ink-300 mt-0.5">{n.time}</p>
+                <p className="mt-0.5 text-xs text-ink-300">{new Date(notification.time).toLocaleString()}</p>
               </div>
-              {!n.read && <div className="w-2 h-2 rounded-full bg-accent-blue shrink-0" />}
+              {!notification.read && <div className="h-2 w-2 shrink-0 rounded-full bg-accent-blue" />}
             </button>
           );
         })}
       </div>
-
-      {filtered.length === 0 && (
-        <div className="text-center py-20">
-          <div className="w-16 h-16 rounded-full bg-ink-700/40 flex items-center justify-center mx-auto mb-3">
-            <CheckCircle2 size={28} className="text-ink-300" />
-          </div>
-          <p className="text-ink-200">Tout est à jour!</p>
-        </div>
-      )}
     </div>
   );
 }

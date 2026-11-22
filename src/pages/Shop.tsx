@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { shops, products, conversations, users, formatNumber } from '@/data';
+import { shops, products, formatNumber } from '@/data';
 import { ArrowLeft, CheckCircle2, Star, MapPin, Store, Share2, MessageCircle, ChevronRight, Grid3x3 } from 'lucide-react';
 import { ProductCard } from '@/pages/Discover';
 
@@ -11,8 +11,7 @@ export default function Shop() {
   const shop = shops.find(s => s.id === pageData?.shopId) || shops[0];
   const shopProducts = products.filter(p => p.shopId === shop.id);
   const isFollowing = followingShops.has(shop.id);
-  const shopConv = conversations.find(c => c.shopName === shop.name);
-  const shopOwner = users.find(u => u.avatar === shop.avatar);
+  const sellerUnavailable = () => showToast('Cette boutique d’aperçu n’est pas reliée à un compte vendeur.', 'info');
 
   return (
     <div className="max-w-5xl mx-auto pb-24 lg:pb-6">
@@ -28,6 +27,9 @@ export default function Shop() {
       </div>
 
       <div className="px-4 lg:px-6 -mt-10 relative">
+        <div role="status" className="mb-4 rounded-xl border border-accent-orange/20 bg-accent-orange/5 px-4 py-3 text-xs text-ink-200">
+          Boutique d’aperçu : le vendeur et le catalogue ne sont pas encore reliés à un compte réel.
+        </div>
         <img src={shop.avatar} alt={shop.name} className="w-20 h-20 rounded-3xl border-4 border-ink-900 object-cover" />
 
         <div className="mt-3 flex items-start justify-between flex-wrap gap-3">
@@ -46,7 +48,8 @@ export default function Shop() {
 
           <div className="flex gap-2">
             <button
-              onClick={() => shopConv && navigate('messages', { messageUserId: shopConv.userId })}
+              onClick={sellerUnavailable}
+              aria-label="Contacter le vendeur indisponible"
               className="w-11 h-11 rounded-full glass flex items-center justify-center hover:bg-ink-700/60"
             >
               <MessageCircle size={20} className="text-ink-100" />
@@ -142,7 +145,7 @@ export default function Shop() {
               </div>
 
               <button
-                onClick={() => shopConv && navigate('messages', { messageUserId: shopConv.userId })}
+                onClick={sellerUnavailable}
                 className="w-full card rounded-2xl p-4 flex items-center gap-3 hover:border-accent-blue/30 transition-colors"
               >
                 <div className="w-10 h-10 rounded-xl bg-gradient-blue flex items-center justify-center">
@@ -150,24 +153,11 @@ export default function Shop() {
                 </div>
                 <div className="flex-1 text-left">
                   <p className="text-sm font-semibold text-white">Contacter le vendeur</p>
-                  <p className="text-xs text-ink-300">Posez vos questions avant d'acheter</p>
+                  <p className="text-xs text-ink-300">Disponible après connexion du compte vendeur</p>
                 </div>
                 <ChevronRight size={18} className="text-ink-400" />
               </button>
 
-              {shopOwner && (
-                <button
-                  onClick={() => navigate('profile', { userId: shopOwner.id })}
-                  className="w-full card rounded-2xl p-4 flex items-center gap-3 hover:border-accent-blue/30 transition-colors text-left"
-                >
-                  <img src={shopOwner.avatar} alt={shopOwner.displayName} className="w-10 h-10 rounded-xl object-cover" />
-                  <div className="flex-1">
-                    <p className="text-sm font-semibold text-white">Profil du créateur</p>
-                    <p className="text-xs text-ink-300">@{shopOwner.username}</p>
-                  </div>
-                  <ChevronRight size={18} className="text-ink-400" />
-                </button>
-              )}
             </div>
           )}
         </div>

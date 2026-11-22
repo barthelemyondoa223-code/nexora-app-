@@ -67,6 +67,10 @@ export interface VideoPost {
   music: string;
   views: number;
   country: string;
+  mediaType?: 'text' | 'image' | 'video';
+  mediaUrl?: string | null;
+  createdAt?: string;
+  isFollowing?: boolean;
 }
 
 export interface ProductRef {
@@ -126,6 +130,7 @@ export interface Conversation {
   id: string;
   userId: string;
   username: string;
+  displayName?: string;
   avatar: string;
   isVerified: boolean;
   lastMessage: string;
@@ -146,7 +151,7 @@ export interface Message {
 
 export interface NotificationItem {
   id: string;
-  type: 'like' | 'comment' | 'follow' | 'order' | 'system' | 'payment' | 'comment_video';
+  type: 'like' | 'comment' | 'follow' | 'order' | 'system' | 'payment' | 'comment_video' | 'message';
   userId?: string;
   username?: string;
   avatar?: string;

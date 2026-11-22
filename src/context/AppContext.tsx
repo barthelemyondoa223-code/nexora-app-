@@ -46,16 +46,8 @@ interface AppState {
   country: typeof countries[0];
   setCountry: (code: string) => void;
 
-  likedVideos: Set<string>;
-  toggleVideoLike: (id: string) => void;
-  savedVideos: Set<string>;
-  toggleVideoSave: (id: string) => void;
-
   likedProducts: Set<string>;
   toggleProductLike: (id: string) => void;
-
-  followingUsers: Set<string>;
-  toggleFollow: (id: string) => void;
 
   followingShops: Set<string>;
   toggleShopFollow: (id: string) => void;
@@ -79,10 +71,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [countryCode, setCountryCode] = useState('CI');
-  const [likedVideos, setLikedVideos] = useState<Set<string>>(new Set());
-  const [savedVideos, setSavedVideos] = useState<Set<string>>(new Set());
   const [likedProducts, setLikedProducts] = useState<Set<string>>(new Set());
-  const [followingUsers, setFollowingUsers] = useState<Set<string>>(new Set());
   const [followingShops, setFollowingShops] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
 
@@ -194,28 +183,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearCart = useCallback(() => setCart([]), []);
 
-  const toggleVideoLike = useCallback((id: string) => {
-    setLikedVideos((items) => {
-      const next = new Set(items);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }, []);
-
-  const toggleVideoSave = useCallback((id: string) => {
-    setSavedVideos((items) => {
-      const next = new Set(items);
-      if (next.has(id)) {
-        next.delete(id);
-        showToast('Retiré des favoris', 'info');
-      } else {
-        next.add(id);
-        showToast('Ajouté aux favoris');
-      }
-      return next;
-    });
-  }, [showToast]);
-
   const toggleProductLike = useCallback((id: string) => {
     setLikedProducts((items) => {
       const next = new Set(items);
@@ -223,20 +190,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
-
-  const toggleFollow = useCallback((id: string) => {
-    setFollowingUsers((items) => {
-      const next = new Set(items);
-      if (next.has(id)) {
-        next.delete(id);
-        showToast('Désabonné', 'info');
-      } else {
-        next.add(id);
-        showToast('Vous suivez maintenant cet utilisateur');
-      }
-      return next;
-    });
-  }, [showToast]);
 
   const toggleShopFollow = useCallback((id: string) => {
     setFollowingShops((items) => {
@@ -278,9 +231,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       currentUser, profileLoading, profileError, retryProfile, updateProfile, logout,
       cart, addToCart, removeFromCart, updateQuantity, clearCart, cartTotal, cartCount,
       country, setCountry,
-      likedVideos, toggleVideoLike, savedVideos, toggleVideoSave,
       likedProducts, toggleProductLike,
-      followingUsers, toggleFollow,
       followingShops, toggleShopFollow,
       toast, showToast,
     }}>

@@ -8,6 +8,7 @@ import { createServer as createViteServer } from 'vite';
 import { pool } from './db.js';
 import { clerkConfigured, requireAuthenticatedUser, requireRole } from './auth.js';
 import { syncUserProfile, updateUserProfile } from './profiles.js';
+import socialRouter from './social.js';
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 
 const app = express();
@@ -124,6 +125,8 @@ app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {
 app.get('/api/admin/health', requireAuthenticatedUser, requireRole('admin'), (_req, res) => {
   res.json({ status: 'ok' });
 });
+
+app.use('/api/social', requireAuthenticatedUser, socialRouter);
 
 if (isProduction) {
   const distPath = resolve(process.cwd(), 'dist');
