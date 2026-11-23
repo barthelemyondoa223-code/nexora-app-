@@ -1,3 +1,13 @@
+export interface VideoProductRef {
+  id: string;
+  source: 'local' | 'shopify';
+  name: string;
+  price: number;
+  currency: string;
+  image: string;
+  shopName: string;
+}
+
 export interface CreatorVideo {
   id: string;
   owner_id: string;
@@ -12,6 +22,7 @@ export interface CreatorVideo {
   author_name?: string;
   username?: string;
   effective_featured?: boolean;
+  product?: VideoProductRef | null;
 }
 
 export interface CreatorVideosMine {
@@ -43,6 +54,20 @@ export function getMyCreatorVideos() {
 
 export function getCreatorVideoCatalog() {
   return request<{ videos: CreatorVideo[] }>('/api/creator-videos/catalog');
+}
+
+export function getVideoProductOptions(source: 'local' | 'shopify') {
+  return request<{ products: VideoProductRef[] }>(`/api/creator-videos/product-options?source=${source}`);
+}
+
+export function setCreatorVideoProduct(id: string, source: 'local' | 'shopify', productId: string) {
+  return request<{ product: VideoProductRef }>(`/api/creator-videos/${encodeURIComponent(id)}/product`, {
+    method: 'PUT', body: JSON.stringify({ source, productId }),
+  });
+}
+
+export function removeCreatorVideoProduct(id: string) {
+  return request<void>(`/api/creator-videos/${encodeURIComponent(id)}/product`, { method: 'DELETE' });
 }
 
 export interface CreatorVideoInput {

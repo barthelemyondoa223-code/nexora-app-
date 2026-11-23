@@ -3,9 +3,9 @@ import { useApp } from '@/context/AppContext';
 import { countries, formatNumber } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import { getSocialUser, openConversation, setUserFollow, type SocialUser, type SocialPost } from '@/lib/socialApi';
-import { ArrowLeft, Bookmark, CheckCircle2, Heart, MessageCircle, Settings, UserPlus, UserCheck } from 'lucide-react';
+import { ArrowLeft, Bookmark, CheckCircle2, Heart, MessageCircle, Settings, UserPlus, UserCheck, Video, Clapperboard } from 'lucide-react';
 
-type ProfileTab = 'posts' | 'liked' | 'saved';
+type ProfileTab = 'posts' | 'videos' | 'liked' | 'saved';
 
 export default function Profile() {
   const { pageData, navigate, showToast, currentUser } = useApp();
@@ -18,8 +18,9 @@ export default function Profile() {
   const [loadingUser, setLoadingUser] = useState(true);
   const [userError, setUserError] = useState('');
   const [tab, setTab] = useState<ProfileTab>('posts');
-  const [playingPost, setPlayingPost] = useState<SocialPost | null>(null);
+  const [followPending, setFollowPending] = useState(false);
   const posts = useSocialPosts({ authorId: viewedUserId });
+  const videoPosts = useSocialPosts({ authorId: viewedUserId, mediaType: 'video' });
   const likedPosts = useSocialPosts({ liked: true, enabled: isMe });
   const savedPosts = useSocialPosts({ saved: true, enabled: isMe });
 
@@ -38,8 +39,9 @@ export default function Profile() {
   }, [viewedUserId]);
 
   async function toggleFollowing() {
-    if (!viewedUser) return;
+    if (!viewedUser || followPending) return;
     const next = !viewedUser.isFollowing;
+    setFollowPending(true);
     setViewedUser({ ...viewedUser, isFollowing: next });
     try {
       await setUserFollow(viewedUser.id, next);
@@ -47,7 +49,7 @@ export default function Profile() {
     } catch (error) {
       setViewedUser({ ...viewedUser, isFollowing: !next });
       showToast(error instanceof Error ? error.message : 'Abonnement impossible.', 'error');
-    }
+    } finally { setFollowPending(false); }
   }
 
   async function startConversation() {
@@ -66,9 +68,9 @@ export default function Profile() {
   }
 
   const countryName = countries.find((item) => item.code === viewedUser.countryCode)?.nameFr || viewedUser.country || '';
-  const selectedPosts = tab === 'posts' ? posts.posts : tab === 'liked' ? likedPosts.posts : savedPosts.posts;
-  const selectedLoading = tab === 'posts' ? posts.loading : tab === 'liked' ? likedPosts.loading : savedPosts.loading;
-  const selectedError = tab === 'posts' ? posts.error : tab === 'liked' ? likedPosts.error : savedPosts.error;
+  const selectedPosts = tab === 'posts' ? posts.posts : tab === 'videos' ? videoPosts.posts : tab === 'liked' ? likedPosts.posts : savedPosts.posts;
+  const selectedLoading = tab === 'posts' ? posts.loading : tab === 'videos' ? videoPosts.loading : tab === 'liked' ? likedPosts.loading : savedPosts.loading;
+  const selectedError = tab === 'posts' ? posts.error : tab === 'videos' ? videoPosts.error : tab === 'liked' ? likedPosts.error : savedPosts.error;
 
   return (
     <div className="mx-auto max-w-4xl px-4 pb-24 lg:px-6 lg:pb-6">
@@ -88,7 +90,7 @@ export default function Profile() {
           {!isMe && (
             <div className="flex gap-2">
               <button onClick={() => void startConversation()} aria-label="Envoyer un message" className="rounded-full glass p-3 text-white"><MessageCircle size={18} /></button>
-              <button onClick={() => void toggleFollowing()} className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${viewedUser.isFollowing ? 'glass text-white' : 'bg-gradient-accent text-white'}`}>
+              <button disabled={followPending} onClick={() => void toggleFollowing()} className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-60 ${viewedUser.isFollowing ? 'glass text-white' : 'bg-gradient-accent text-white'}`}>
                 {viewedUser.isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}
                 {viewedUser.isFollowing ? 'Abonné' : 'Suivre'}
               </button>
@@ -101,17 +103,20 @@ export default function Profile() {
           <span><strong className="text-white">{formatNumber(viewedUser.following)}</strong> abonnements</span>
           <span><strong className="text-white">{formatNumber(viewedUser.postsCount ?? posts.posts.length)}</strong> publications</span>
         </div>
-        {isMe && <button onClick={() => navigate('settings')} className="mt-4 rounded-xl border border-nexora-500/25 px-4 py-2 text-sm text-white">Modifier mon profil</button>}
+        {videoPosts.posts.length > 0 && <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-accent-blue/20 bg-accent-blue/5 px-3 py-1.5 text-xs text-accent-blue"><Video size={13} /> Créateur vidéo · {videoPosts.posts.length} vidéo{videoPosts.posts.length === 1 ? '' : 's'}</p>}
+        {isMe && <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => navigate('settings')} className="rounded-xl border border-nexora-500/25 px-4 py-2 text-sm text-white">Modifier mon profil</button><button onClick={() => navigate('creator-studio')} className="inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2 text-sm font-semibold text-white"><Clapperboard size={15} /> Studio Créateur</button></div>}
       </div>
 
       <div className="mt-6 flex gap-2 border-b border-nexora-500/15">
         {([
           { key: 'posts', label: 'Publications' },
+          ...(videoPosts.posts.length ? [{ key: 'videos', label: 'Vidéos' }] : []),
           ...(isMe ? [{ key: 'liked', label: "J’aime" }, { key: 'saved', label: 'Enregistrés' }] : []),
         ] as { key: ProfileTab; label: string }[]).map((item) => (
           <button key={item.key} onClick={() => setTab(item.key)} className={`px-4 py-3 text-sm ${tab === item.key ? 'border-b-2 border-accent-blue text-white' : 'text-ink-300'}`}>
             {item.key === 'liked' && <Heart size={14} className="mr-1 inline" />}
             {item.key === 'saved' && <Bookmark size={14} className="mr-1 inline" />}
+            {item.key === 'videos' && <Video size={14} className="mr-1 inline" />}
             {item.label}
           </button>
         ))}
@@ -120,11 +125,11 @@ export default function Profile() {
       {selectedError && <div className="py-8 text-center text-sm text-red-300" role="alert">{selectedError}</div>}
       {selectedLoading && <div className="py-10 text-center text-sm text-ink-300" role="status">Chargement des publications…</div>}
       {!selectedLoading && !selectedError && selectedPosts.length === 0 && (
-        <div className="py-16 text-center text-sm text-ink-300">{tab === 'posts' ? 'Aucune publication pour le moment.' : 'Aucun élément enregistré.'}</div>
+        <div className="py-16 text-center text-sm text-ink-300">{tab === 'posts' ? 'Aucune publication pour le moment.' : tab === 'videos' ? 'Aucune vidéo publiée.' : 'Aucun élément enregistré.'}</div>
       )}
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {selectedPosts.map((post) => (
-          <button key={post.id} onClick={() => setPlayingPost(post)} className="card card-hover overflow-hidden rounded-2xl text-left">
+          <button key={post.id} onClick={() => post.mediaType === 'video' ? navigate('home', { postId: post.id }) : navigate('home', { postId: post.id })} className="card card-hover overflow-hidden rounded-2xl text-left">
             {post.mediaUrl ? (
               post.mediaType === 'video'
                 ? <video src={post.mediaUrl} className="aspect-video w-full bg-black object-cover" muted />
@@ -141,17 +146,6 @@ export default function Profile() {
         ))}
       </div>
 
-      {playingPost && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-4" onClick={() => setPlayingPost(null)}>
-          <div className="relative w-full max-w-lg overflow-hidden rounded-2xl bg-ink-900" onClick={event => event.stopPropagation()}>
-            {playingPost.mediaUrl && (playingPost.mediaType === 'video'
-              ? <video src={playingPost.mediaUrl} controls playsInline className="max-h-[65vh] w-full bg-black" />
-              : <img src={playingPost.mediaUrl} alt="" className="max-h-[65vh] w-full object-contain" />)}
-            <div className="p-4"><p className="whitespace-pre-wrap text-sm text-white">{playingPost.caption}</p><p className="mt-2 text-xs text-ink-300">{formatNumber(playingPost.commentsCount)} commentaires · {formatNumber(playingPost.likes)} réactions</p></div>
-            <button onClick={() => setPlayingPost(null)} className="absolute right-3 top-3 rounded-full bg-black/60 px-3 py-1 text-white">Fermer</button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

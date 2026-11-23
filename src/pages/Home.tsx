@@ -1,314 +1,262 @@
-import { useState, useRef, useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { formatNumber } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
-import { setUserFollow } from '@/lib/socialApi';
-import type { SocialPost } from '@/lib/socialApi';
-import { Heart, MessageCircle, Share2, Bookmark, MapPin, Play, Volume2, VolumeX, ChevronUp, ChevronDown, Plus } from 'lucide-react';
+import { recordPostShare, setUserFollow, type SocialPost } from '@/lib/socialApi';
+import { Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, Plus, MapPin, RotateCw } from 'lucide-react';
+
+function makeShareUrl(postId: string) {
+  const base = import.meta.env.BASE_URL || '/';
+  const path = `${base.replace(/\/?$/, '/')}user-portal`;
+  const url = new URL(path, window.location.origin);
+  url.searchParams.set('post', postId);
+  return url.toString();
+}
 
 export default function Home() {
   const { pageData, navigate, showToast } = useApp();
   const requestedPostId = typeof pageData?.postId === 'string' ? pageData.postId : undefined;
-  const { posts, setPosts, loading, error, refresh, toggleLike, toggleSave, comment } = useSocialPosts({ postId: requestedPostId });
+  const { posts, setPosts, loading, error, refresh, toggleLike, toggleSave, comment } = useSocialPosts({
+    postId: requestedPostId,
+    mediaType: requestedPostId ? undefined : 'video',
+  });
   const [currentIndex, setCurrentIndex] = useState(0);
-  const containerRef = useRef<HTMLDivElement>(null);
   const [muted, setMuted] = useState(true);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const followLocks = useRef(new Set<string>());
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const handleScroll = () => {
-      const items = el.querySelectorAll('[data-index]');
-      let closest = 0;
-      let minDist = Infinity;
-      items.forEach((item) => {
-        const idx = Number(item.getAttribute('data-index'));
+    const container = containerRef.current;
+    if (!container || loading) return;
+    const updateActive = () => {
+      const box = container.getBoundingClientRect();
+      const center = box.top + box.height / 2;
+      let nearest = 0;
+      let distance = Number.POSITIVE_INFINITY;
+      container.querySelectorAll<HTMLElement>('[data-index]').forEach(item => {
         const rect = item.getBoundingClientRect();
-        const dist = Math.abs(rect.top);
-        if (dist < minDist) { minDist = dist; closest = idx; }
+        const itemCenter = rect.top + rect.height / 2;
+        const nextDistance = Math.abs(itemCenter - center);
+        if (nextDistance < distance) { distance = nextDistance; nearest = Number(item.dataset.index); }
       });
-      setCurrentIndex(closest);
+      setCurrentIndex(nearest);
     };
-    el.addEventListener('scroll', handleScroll, { passive: true });
-    return () => el.removeEventListener('scroll', handleScroll);
-  }, []);
+    container.addEventListener('scroll', updateActive, { passive: true });
+    updateActive();
+    return () => container.removeEventListener('scroll', updateActive);
+  }, [loading, posts.length]);
 
   useEffect(() => {
-    const postId = requestedPostId ?? '';
-    if (!postId || loading) return;
-    const index = posts.findIndex(post => post.id === postId);
+    if (!requestedPostId || loading) return;
+    const index = posts.findIndex(post => post.id === requestedPostId);
     if (index < 0) {
-      showToast('Cette publication n’est plus disponible.', 'info');
+      showToast('Cette publication n’est plus disponible ou n’est pas accessible.', 'info');
       navigate('home');
       return;
     }
     setCurrentIndex(index);
     requestAnimationFrame(() => {
       const container = containerRef.current;
-      if (container) container.scrollTo({ top: index * container.clientHeight, behavior: 'smooth' });
+      const target = container?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+      if (container && target) container.scrollTo({ top: target.offsetTop - container.offsetTop, behavior: 'instant' });
     });
   }, [loading, navigate, posts, requestedPostId, showToast]);
 
-  const toggleFollow = async (post: SocialPost) => {
-    const following = !post.isFollowing;
-    setPosts((items) => items.map((item) => item.userId === post.userId ? { ...item, isFollowing: following } : item));
-    try {
-      await setUserFollow(post.userId, following);
-    } catch (failure) {
-      setPosts((items) => items.map((item) => item.userId === post.userId ? { ...item, isFollowing: post.isFollowing } : item));
+  const moveTo = useCallback((index: number) => {
+    const container = containerRef.current;
+    const target = container?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    if (container && target && index >= 0 && index < posts.length) {
+      container.scrollTo({ top: target.offsetTop - container.offsetTop, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }
+  }, [posts.length]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.closest('input, textarea, select, [role="textbox"]')) return;
+      if (event.key === 'ArrowDown' || event.key === 'PageDown') { event.preventDefault(); moveTo(currentIndex + 1); }
+      if (event.key === 'ArrowUp' || event.key === 'PageUp') { event.preventDefault(); moveTo(currentIndex - 1); }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentIndex, moveTo]);
+
+  const handleFollow = async (post: SocialPost) => {
+    if (followLocks.current.has(post.userId)) return;
+    followLocks.current.add(post.userId);
+    const next = !post.isFollowing;
+    setPosts(items => items.map(item => item.userId === post.userId ? { ...item, isFollowing: next } : item));
+    try { await setUserFollow(post.userId, next); }
+    catch (failure) {
+      setPosts(items => items.map(item => item.userId === post.userId ? { ...item, isFollowing: post.isFollowing } : item));
       showToast(failure instanceof Error ? failure.message : 'Abonnement impossible.', 'error');
+    } finally {
+      followLocks.current.delete(post.userId);
     }
   };
 
-  if (loading) return <div className="flex h-full items-center justify-center bg-ink-900 text-sm text-ink-200" role="status">Chargement du flux…</div>;
-  if (error) return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center">
-      <p className="text-sm text-ink-200">{error}</p>
-      <button onClick={() => void refresh()} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm text-white">Réessayer</button>
-    </div>
-  );
-  if (posts.length === 0) return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center text-white">
-      <h1 className="text-xl font-semibold">Votre flux commence ici</h1>
-      <p className="max-w-sm text-sm text-ink-200">Aucune publication réelle pour le moment. Créez la première publication de votre communauté.</p>
-      <button onClick={() => navigate('publish')} className="flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2 text-sm font-semibold"><Plus size={16} /> Créer une publication</button>
-    </div>
-  );
+  const updateShareCount = (postId: string, count: number) => setPosts(items => items.map(item => item.id === postId ? { ...item, shares: count } : item));
 
-  return (
-    <div className="relative h-[calc(100vh-0px)] md:h-[calc(100vh-57px)] bg-black overflow-hidden">
-      <div ref={containerRef} className="snap-y-feed h-full">
-        {posts.map((post, index) => (
-          <VideoCard
-            key={post.id}
-            post={post}
-            index={index}
-            isActive={index === currentIndex}
-            muted={muted}
-            onToggleMute={() => setMuted(!muted)}
-            onLike={() => toggleLike(post.id)}
-            onSave={() => toggleSave(post.id)}
-            onFollow={() => toggleFollow(post)}
-            onComment={(content) => comment(post.id, content)}
-            showToast={showToast}
-          />
-        ))}
-      </div>
+  if (loading) return <div className="flex h-full items-center justify-center bg-ink-900 text-sm text-ink-200" role="status"><div className="w-full max-w-sm space-y-4 px-6"><div className="h-5 w-36 animate-pulse rounded bg-ink-700" /><div className="h-2 w-full animate-pulse rounded bg-ink-800" /><div className="h-4 w-3/4 animate-pulse rounded bg-ink-800" /></div></div>;
+  if (error) return <div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center"><p className="text-sm text-ink-200">{error}</p><button onClick={() => void refresh()} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm text-white">Réessayer</button></div>;
+  if (!posts.length) return <div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center text-white"><div className="rounded-2xl border border-accent-blue/20 bg-accent-blue/5 p-4 text-accent-blue"><Play size={22} /></div><h1 className="text-xl font-semibold">Le flux vidéo attend sa première publication</h1><p className="max-w-sm text-sm text-ink-200">Les vidéos publiées par la communauté apparaîtront ici, avec leurs liens vers de vrais articles.</p><button onClick={() => navigate('publish')} className="flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2 text-sm font-semibold"><Plus size={16} /> Publier</button></div>;
 
-      <div className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 flex-col gap-2 z-30">
-        <button
-          onClick={() => {
-            const el = containerRef.current;
-            if (el) el.scrollTo({ top: (currentIndex - 1) * el.clientHeight, behavior: 'smooth' });
-          }}
-          disabled={currentIndex === 0}
-          className="w-10 h-10 rounded-full glass-strong flex items-center justify-center disabled:opacity-30 hover:bg-ink-700 transition-colors"
-        >
-          <ChevronUp size={20} className="text-white" />
-        </button>
-        <button
-          onClick={() => {
-            const el = containerRef.current;
-            if (el) el.scrollTo({ top: (currentIndex + 1) * el.clientHeight, behavior: 'smooth' });
-          }}
-          disabled={currentIndex === posts.length - 1}
-          className="w-10 h-10 rounded-full glass-strong flex items-center justify-center disabled:opacity-30 hover:bg-ink-700 transition-colors"
-        >
-          <ChevronDown size={20} className="text-white" />
-        </button>
-      </div>
+  return <div className="relative h-full min-h-0 overflow-hidden bg-black">
+    <div ref={containerRef} aria-label="Flux de vidéos" className="snap-y-feed h-full min-h-0">
+      {posts.map((post, index) => <VideoCard key={post.id} post={post} index={index} isActive={index === currentIndex} muted={muted}
+        onToggleMute={() => setMuted(value => !value)} onLike={() => toggleLike(post.id)} onSave={() => toggleSave(post.id)}
+        onFollow={() => handleFollow(post)} onComment={content => comment(post.id, content)}
+        onShareCount={count => updateShareCount(post.id, count)} showToast={showToast} />)}
     </div>
-  );
+    <div className="absolute right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-2 md:flex">
+      <button onClick={() => moveTo(currentIndex - 1)} disabled={currentIndex === 0} aria-label="Vidéo précédente" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronUp size={20} /></button>
+      <button onClick={() => moveTo(currentIndex + 1)} disabled={currentIndex >= posts.length - 1} aria-label="Vidéo suivante" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronDown size={20} /></button>
+    </div>
+  </div>;
 }
 
-function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave, onFollow, onComment, showToast }: {
+function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave, onFollow, onComment, onShareCount, showToast }: {
   post: SocialPost; index: number; isActive: boolean; muted: boolean; onToggleMute: () => void;
   onLike: () => Promise<void>; onSave: () => Promise<void>; onFollow: () => Promise<void>;
-  onComment: (content: string) => Promise<void>; showToast: (message: string, type?: 'success' | 'info' | 'error') => void;
+  onComment: (content: string) => Promise<void>; onShareCount: (shares: number) => void;
+  showToast: (message: string, type?: 'success' | 'info' | 'error') => void;
 }) {
   const { navigate, currentUser } = useApp();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const inFlight = useRef(new Set<string>());
+  const [playing, setPlaying] = useState(false);
+  const [playRejected, setPlayRejected] = useState(false);
+  const [mediaError, setMediaError] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState('');
+  const [commentPending, setCommentPending] = useState(false);
+  const [followPending, setFollowPending] = useState(false);
 
-  const liked = Boolean(post.liked);
-  const saved = Boolean(post.saved);
-  const isFollowing = post.isFollowing;
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!isActive || document.hidden) { video.pause(); setPlaying(false); return; }
+    let alive = true;
+    setPlayRejected(false);
+    const attempt = video.play();
+    if (attempt) void attempt.then(() => { if (alive) { setPlaying(true); setPlayRejected(false); } })
+      .catch(() => { if (alive) { setPlaying(false); setPlayRejected(true); } });
+    return () => { alive = false; video.pause(); };
+  }, [isActive, post.mediaUrl, retryToken]);
 
-  const handleLike = async () => {
-    try { await onLike(); } catch (failure) {
-      showToast(failure instanceof Error ? failure.message : 'Réaction impossible.', 'error');
-    }
-  };
-
-  const handleComment = async () => {
-    if (!commentText.trim()) return;
-    try {
-      await onComment(commentText.trim());
-      setCommentText('');
-    } catch (failure) {
-      showToast(failure instanceof Error ? failure.message : 'Commentaire non envoyé.', 'error');
-    }
-  };
-
-  const handleShare = async () => {
-    const shareText = `${post.caption}\n${window.location.href}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: 'Nexora Social', text: post.caption, url: window.location.href });
-      } else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(shareText);
-        showToast('Lien copié');
-      } else {
-        throw new Error('Le partage n’est pas disponible dans ce navigateur.');
+  useEffect(() => {
+    const onVisibility = () => {
+      const video = videoRef.current;
+      if (!video) return;
+      if (document.hidden) { video.pause(); setPlaying(false); }
+      else if (isActive) {
+        void video.play().then(() => { setPlaying(true); setPlayRejected(false); })
+          .catch(() => { setPlaying(false); setPlayRejected(true); });
       }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [isActive]);
+
+  async function togglePlayback() {
+    const video = videoRef.current;
+    if (!video || !isActive) return;
+    if (video.paused) {
+      try { await video.play(); setPlaying(true); setPlayRejected(false); }
+      catch { setPlayRejected(true); setPlaying(false); }
+    } else { video.pause(); setPlaying(false); }
+  }
+
+  async function runSerialized(key: string, action: () => Promise<void>, message: string) {
+    if (inFlight.current.has(key)) return;
+    inFlight.current.add(key);
+    try { await action(); }
+    catch (failure) { showToast(failure instanceof Error ? failure.message : message, 'error'); }
+    finally { inFlight.current.delete(key); }
+  }
+
+  async function share() {
+    const url = makeShareUrl(post.id);
+    try {
+      if (navigator.share) await navigator.share({ title: 'NEXORA SOCIAL', text: post.caption, url });
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url); showToast('Lien de la vidéo copié.'); }
+      else throw new Error('Le partage n’est pas disponible dans ce navigateur.');
+      try { onShareCount((await recordPostShare(post.id)).shares); }
+      catch (failure) { showToast(failure instanceof Error ? `Lien partagé, compteur indisponible : ${failure.message}` : 'Lien partagé, compteur indisponible.', 'error'); }
     } catch (failure) {
       if (failure instanceof Error && failure.name === 'AbortError') return;
       showToast(failure instanceof Error ? failure.message : 'Partage impossible.', 'error');
     }
-  };
+  }
 
-  return (
-    <div className="snap-item h-full w-full relative flex items-center justify-center overflow-hidden" data-index={index}>
-      <div className="relative w-full h-full max-w-[500px] mx-auto bg-ink-900">
-        {post.mediaType === 'video' && post.mediaUrl ? (
-          <video src={post.mediaUrl} poster={post.posterUrl} controls playsInline muted={muted} className="absolute inset-0 h-full w-full object-cover" aria-label={post.caption} />
-        ) : post.mediaType === 'image' && post.mediaUrl ? (
-          <img src={post.mediaUrl} alt={post.caption} className="absolute inset-0 h-full w-full object-cover" />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-ink-800 via-ink-900 to-nexora-900" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/70" />
+  async function sendComment() {
+    if (!commentText.trim() || commentPending) return;
+    setCommentPending(true);
+    try { await onComment(commentText.trim()); setCommentText(''); }
+    catch (failure) { showToast(failure instanceof Error ? failure.message : 'Commentaire non envoyé.', 'error'); }
+    finally { setCommentPending(false); }
+  }
 
-        {isActive && post.mediaType === 'video' && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div className="w-16 h-16 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center animate-scale-in">
-              <Play size={28} className="text-white ml-1" fill="white" />
-            </div>
+  async function toggleFollow() {
+    if (followPending) return;
+    setFollowPending(true);
+    try { await onFollow(); } catch (failure) { showToast(failure instanceof Error ? failure.message : 'Abonnement impossible.', 'error'); }
+    finally { setFollowPending(false); }
+  }
+
+  return <article className="snap-item relative flex h-full w-full snap-start items-center justify-center overflow-hidden" data-index={index}>
+    <div className="relative mx-auto h-full w-full max-w-[560px] bg-ink-900">
+      {post.mediaType === 'video' && post.mediaUrl ? <>
+        {!mediaError ? <video ref={videoRef} src={post.mediaUrl} poster={post.posterUrl || undefined} playsInline loop muted={muted}
+          preload={isActive ? 'auto' : 'none'} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+          onError={() => { setMediaError(true); setPlaying(false); }}
+          className="absolute inset-0 h-full w-full object-cover" aria-label={post.caption} /> :
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink-900 text-center text-sm text-ink-200"><p>Cette vidéo ne peut pas être lue.</p><button onClick={() => { setMediaError(false); setRetryToken(value => value + 1); }} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2 text-white"><RotateCw size={15} /> Réessayer</button><button onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))} className="text-accent-blue underline">Passer à la vidéo suivante</button></div>}
+        {!mediaError && isActive && <button onClick={() => void togglePlayback()} aria-label={playing ? 'Mettre la vidéo en pause' : 'Lire la vidéo'} className="absolute left-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue">{playing ? <Pause size={17} /> : <Play size={17} />}</button>}
+        {!mediaError && <button onClick={onToggleMute} aria-label={muted ? 'Activer le son' : 'Couper le son'} className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white">{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}
+        {isActive && playRejected && <button onClick={() => void togglePlayback()} className="absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-white">Appuyez pour lire</button>}
+      </> : post.mediaType === 'image' && post.mediaUrl ? <img src={post.mediaUrl} alt={post.caption} className="absolute inset-0 h-full w-full object-cover" /> : <div className="absolute inset-0 bg-gradient-to-br from-ink-800 via-ink-900 to-nexora-900" />}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/75" />
+
+      <div className="absolute bottom-0 left-0 right-[4.4rem] z-10 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-4 pb-7 pt-28 md:px-6">
+        <div className="mb-3 flex items-center gap-3">
+          <button onClick={() => navigate('profile', { userId: post.userId })} aria-label={`Voir le profil de ${post.displayName}`} className="h-11 w-11 shrink-0 overflow-hidden rounded-full border-2 border-accent-blue/80"><img src={post.avatar} alt="" className="h-full w-full object-cover" /></button>
+          <div className="min-w-0 flex-1">
+            <button onClick={() => navigate('profile', { userId: post.userId })} className="truncate text-left text-sm font-semibold text-white">@{post.username}{post.isVerified && <Check size={13} className="ml-1 inline text-accent-blue" />}</button>
+            {post.country && <p className="flex items-center gap-1 text-[10px] text-white/70"><MapPin size={10} />{post.country}</p>}
           </div>
-        )}
-
-        {post.mediaType === 'video' && <button
-          onClick={onToggleMute}
-          aria-label={muted ? 'Activer le son' : 'Couper le son'}
-          className="absolute top-4 right-4 w-9 h-9 rounded-full glass-strong flex items-center justify-center z-20"
-        >{muted ? <VolumeX size={16} className="text-white" /> : <Volume2 size={16} className="text-white" />}</button>}
-
-        <div className="absolute bottom-0 left-0 right-16 p-4 z-20 bg-gradient-to-t from-black/80 to-transparent pt-20">
-          <div className="flex items-center gap-3 mb-3">
-            <img src={post.avatar} alt={post.displayName} onClick={() => navigate('profile', { userId: post.userId })} className="w-11 h-11 rounded-full border-2 border-accent-blue object-cover cursor-pointer hover:ring-2 hover:ring-accent-blue/50 transition-all" />
-            <div className="cursor-pointer" onClick={() => navigate('profile', { userId: post.userId })}>
-              <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-white text-sm hover:text-accent-blue transition-colors">@{post.username}</span>
-                {post.isVerified && (
-                  <span className="w-4 h-4 rounded-full bg-accent-blue flex items-center justify-center">
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4">
-                      <path d="M5 13l4 4L19 7" />
-                    </svg>
-                  </span>
-                )}
-              </div>
-              {post.country && <div className="flex items-center gap-1 text-xs text-ink-200"><MapPin size={10} /> {post.country}</div>}
-            </div>
-            {currentUser?.id !== post.userId && <button
-              onClick={() => void onFollow()}
-              className={`ml-1 px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                isFollowing
-                  ? 'bg-white/10 text-white border border-white/20'
-                  : 'bg-gradient-accent text-white'
-              }`}
-            >
-              {isFollowing ? 'Abonné' : 'Suivre'}
-            </button>}
-          </div>
-
-          <p className="text-sm text-white/95 mb-2 leading-relaxed line-clamp-3">{post.caption}</p>
-          <div className="flex flex-wrap gap-1.5 mb-2">
-            {post.hashtags.map((tag) => (
-              <span key={tag} className="text-xs font-medium text-accent-blue">#{tag}</span>
-            ))}
-          </div>
-
-          <p className="mb-3 text-[10px] text-ink-300">{post.createdAt ? new Date(post.createdAt).toLocaleString() : ''}</p>
+          {currentUser?.id !== post.userId && <button disabled={followPending} onClick={() => void toggleFollow()} className={`rounded-full border px-3 py-1.5 text-xs font-semibold disabled:opacity-60 ${post.isFollowing ? 'border-white/25 bg-white/10 text-white' : 'border-transparent bg-accent-blue text-ink-950'}`}>{post.isFollowing ? 'Abonné' : 'Suivre'}</button>}
         </div>
-
-        <div className="absolute bottom-24 md:bottom-8 right-2 md:right-3 flex flex-col gap-4 items-center z-20">
-          <button onClick={() => void handleLike()} className="flex flex-col items-center gap-1 group">
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center transition-all group-hover:scale-110 ${liked ? 'bg-accent-pink/20' : 'glass-strong'}`}>
-              <Heart size={26} className={liked ? 'text-accent-pink' : 'text-white'} fill={liked ? '#EC4899' : 'none'} />
-            </div>
-            <span className="text-xs font-semibold text-white">{formatNumber(post.likes)}</span>
-          </button>
-
-          <button onClick={() => setShowComments(!showComments)} className="flex flex-col items-center gap-1 group">
-            <div className="w-12 h-12 rounded-full glass-strong flex items-center justify-center transition-all group-hover:scale-110">
-              <MessageCircle size={26} className="text-white" />
-            </div>
-            <span className="text-xs font-semibold text-white">{formatNumber(post.commentsCount)}</span>
-          </button>
-
-          <button
-            onClick={() => void onSave().catch(failure => showToast(failure instanceof Error ? failure.message : 'Favori impossible.', 'error'))}
-            className="flex flex-col items-center gap-1 group"
-          >
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center transition-all group-hover:scale-110 ${saved ? 'bg-accent-blue/20' : 'glass-strong'}`}>
-              <Bookmark size={26} className={saved ? 'text-accent-blue' : 'text-white'} fill={saved ? '#00D4FF' : 'none'} />
-            </div>
-            <span className="text-xs font-semibold text-white">{formatNumber(post.saves)}</span>
-          </button>
-
-          <button onClick={() => void handleShare()} className="flex flex-col items-center gap-1 group" aria-label="Partager cette publication">
-            <div className="w-12 h-12 rounded-full glass-strong flex items-center justify-center transition-all group-hover:scale-110">
-              <Share2 size={24} className="text-white" />
-            </div>
-            <span className="text-xs font-semibold text-white">Partager</span>
-          </button>
-
-          <button onClick={() => navigate('profile', { userId: post.userId })} className="w-10 h-10 rounded-full border-2 border-white/30 overflow-hidden mt-1 hover:ring-2 hover:ring-accent-blue/50 transition-all">
-            <img src={post.avatar} alt="" className="w-full h-full object-cover" />
-          </button>
-        </div>
-
-        {showComments && (
-          <div className="absolute bottom-0 left-0 right-0 h-[60%] glass-strong rounded-t-3xl z-40 flex flex-col animate-slide-in-bottom">
-            <div className="flex items-center justify-between p-4 border-b border-white/10">
-              <h3 className="font-semibold text-white">Commentaires ({formatNumber(post.commentsCount)})</h3>
-              <button onClick={() => setShowComments(false)} className="text-ink-200 hover:text-white">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-4">
-              {post.comments.map((c) => (
-                <div key={c.id} className="flex gap-3">
-                  <img src={c.avatar} alt={c.username} onClick={() => navigate('profile', { userId: c.userId })} className="w-8 h-8 rounded-full object-cover shrink-0 cursor-pointer hover:ring-2 hover:ring-accent-blue/50 transition-all" />
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-white cursor-pointer hover:text-accent-blue transition-colors" onClick={() => navigate('profile', { userId: c.userId })}>@{c.username}</span>
-                      <span className="text-[10px] text-ink-300">{new Date(c.createdAt).toLocaleString()}</span>
-                    </div>
-                    <p className="text-sm text-ink-100 mt-0.5">{c.text}</p>
-                  </div>
-                </div>
-              ))}
-              {post.comments.length === 0 && <p className="py-8 text-center text-sm text-ink-300">Aucun commentaire. Soyez le premier à réagir.</p>}
-            </div>
-            <div className="p-3 border-t border-white/10 flex gap-2">
-              <input
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleComment()}
-                placeholder="Ajouter un commentaire..."
-                className="flex-1 bg-ink-800/60 rounded-full px-4 py-2.5 text-sm text-white placeholder:text-ink-300 outline-none border border-nexora-500/10"
-              />
-              <button
-                onClick={handleComment}
-                className="bg-gradient-accent text-white px-4 py-2.5 rounded-full text-sm font-semibold"
-              >
-                Envoyer
-              </button>
-            </div>
-          </div>
-        )}
+        <p className="mb-2 line-clamp-3 text-sm leading-relaxed text-white">{post.caption}</p>
+        <div className="mb-2 flex flex-wrap gap-x-2 text-xs font-medium text-accent-blue">{post.hashtags.map(tag => <span key={tag}>#{tag}</span>)}</div>
+        {post.products?.length > 0 && <div className="mb-3 flex flex-col gap-2">
+          {post.products.map(product => <button key={`${product.source || 'shopify'}:${product.id}`} onClick={() => navigate(product.source === 'local' ? 'local-product' : 'product', { productId: product.id })} className="flex max-w-full items-center gap-2 rounded-xl border border-white/15 bg-black/55 p-2 text-left backdrop-blur-md">
+            {product.image && <img src={product.image} alt="" className="h-10 w-10 rounded-lg object-cover" />}
+            <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-white">{product.name}</span><span className="block truncate text-[10px] text-white/70">{product.shopName}</span></span>
+            <span className="shrink-0 text-xs font-semibold text-accent-blue">{product.price} {product.currency}</span><ShoppingBag size={14} className="shrink-0 text-white" />
+          </button>)}
+        </div>}
+        <p className="text-[10px] text-white/55">{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</p>
       </div>
+
+      <div className="absolute bottom-24 right-2 z-20 flex flex-col items-center gap-4 md:bottom-10 md:right-3">
+        <button onClick={() => void runSerialized('like', onLike, 'Réaction impossible.')} aria-label={post.liked ? 'Retirer la mention J’aime' : 'Aimer cette vidéo'} className="flex flex-col items-center gap-1 text-white">
+          <span className={`flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90 ${post.liked ? 'bg-accent-pink/25' : 'glass-strong'}`}><Heart size={23} className={post.liked ? 'text-accent-pink' : 'text-white'} fill={post.liked ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold">{formatNumber(post.likes)}</span>
+        </button>
+        <button onClick={() => setShowComments(true)} aria-label={`Commentaires, ${post.commentsCount}`} className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong"><MessageCircle size={22} /></span><span className="text-[10px] font-semibold">{formatNumber(post.commentsCount)}</span></button>
+        <button onClick={() => void runSerialized('save', onSave, 'Favori impossible.')} aria-label={post.saved ? 'Retirer des favoris' : 'Enregistrer cette vidéo'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.saved ? 'bg-accent-blue/25' : 'glass-strong'}`}><Bookmark size={21} className={post.saved ? 'text-accent-blue' : 'text-white'} fill={post.saved ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold">{formatNumber(post.saves)}</span></button>
+        <button onClick={() => void runSerialized('share', share, 'Partage impossible.')} aria-label="Partager cette vidéo" className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong"><Share2 size={21} /></span><span className="text-[10px] font-semibold">{formatNumber(post.shares)}</span></button>
+      </div>
+
+      {showComments && <div className="absolute inset-x-0 bottom-0 z-40 flex max-h-[72%] flex-col rounded-t-3xl border-t border-white/10 glass-strong">
+        <div className="flex items-center justify-between border-b border-white/10 p-4"><div><h3 className="text-sm font-semibold text-white">Commentaires</h3><p className="text-[10px] text-ink-300">{formatNumber(post.commentsCount)} réactions à la vidéo</p></div><button onClick={() => setShowComments(false)} className="rounded-full px-3 py-1 text-sm text-ink-200">Fermer</button></div>
+        <div className="min-h-24 flex-1 space-y-4 overflow-y-auto p-4">{post.comments.map(item => <div key={item.id} className="flex gap-3"><button onClick={() => navigate('profile', { userId: item.userId })} className="h-8 w-8 shrink-0 overflow-hidden rounded-full"><img src={item.avatar} alt="" className="h-full w-full object-cover" /></button><div className="min-w-0"><button onClick={() => navigate('profile', { userId: item.userId })} className="text-xs font-semibold text-white">@{item.username}</button><p className="text-sm text-ink-100">{item.text}</p></div></div>)}{!post.comments.length && <p className="py-8 text-center text-sm text-ink-300">Aucun commentaire. Lancez la conversation.</p>}</div>
+        <form onSubmit={event => { event.preventDefault(); void sendComment(); }} className="flex gap-2 border-t border-white/10 p-3">
+          <input value={commentText} onChange={event => setCommentText(event.target.value)} placeholder="Écrire un commentaire…" maxLength={1000} className="min-w-0 flex-1 rounded-full border border-white/10 bg-ink-800/80 px-4 py-2.5 text-sm text-white outline-none focus:border-accent-blue/60" />
+          <button disabled={!commentText.trim() || commentPending} className="rounded-full bg-gradient-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">{commentPending ? '…' : 'Envoyer'}</button>
+        </form>
+      </div>}
     </div>
-  );
+  </article>;
 }

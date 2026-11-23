@@ -162,6 +162,24 @@ export const creatorVideos = pgTable('creator_videos', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('creator_videos_owner_idx').on(table.ownerId)]);
 
+export const creatorVideoProducts = pgTable('creator_video_products', {
+  videoId: uuid('video_id').primaryKey().references(() => creatorVideos.id, { onDelete: 'cascade' }),
+  source: varchar('source', { length: 20 }).notNull(),
+  productRef: text('product_ref').notNull(),
+  name: text('name').notNull(),
+  priceCents: integer('price_cents').notNull(),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  imageUrl: text('image_url'),
+  shopName: text('shop_name').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const socialPostShares = pgTable('social_post_shares', {
+  postId: uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [primaryKey({ columns: [table.postId, table.userId] })]);
+
 export const aiMissions = pgTable('ai_missions', {
   id: uuid('id').defaultRandom().primaryKey(),
   ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),

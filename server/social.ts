@@ -3,6 +3,7 @@ import { pool } from './db.js';
 import { syncUserProfile } from './profiles.js';
 import { internalTestEnabled } from './entitlements.js';
 import { featuredVideoSql } from './creatorVideoPolicy.js';
+import { readVideoProducts } from './videoProducts.js';
 
 const router = Router();
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,6 +61,10 @@ router.get('/posts', asyncHandler(async (req, res) => {
   const authorId = typeof req.query.authorId === 'string' ? req.query.authorId : '';
   const postId = typeof req.query.postId === 'string' ? req.query.postId : '';
   const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+  const mediaType = req.query.mediaType;
+  if (mediaType !== undefined && (typeof mediaType !== 'string' || !['text','image','video'].includes(mediaType))) {
+    res.status(400).json({ error: 'Filtre de média invalide.' }); return;
+  }
   if (postId && !validUuid(postId)) {
     res.status(400).json({ error: 'Identifiant de publication invalide.' });
     return;
@@ -85,13 +90,18 @@ router.get('/posts', asyncHandler(async (req, res) => {
       SELECT 1 FROM unnest(p.hashtags) tag WHERE tag ILIKE $${params.length}
     )`;
   }
+  if (mediaType) {
+    params.push(mediaType);
+    where = where ? `WHERE (${where.slice(6)}) AND p.type = $${params.length}` : `WHERE p.type = $${params.length}`;
+  }
   const posts = await pool.query(
     `SELECT p.id, p.author_id, p.caption, p.type, p.media_url, p.hashtags, p.category,
-            cv.poster_url, COALESCE(${featuredVideoSql}, false) AS is_featured,
+            cv.id AS creator_video_id, cv.poster_url, COALESCE(${featuredVideoSql}, false) AS is_featured,
             p.location, p.music, p.created_at, u.username, u.display_name, u.avatar_url, u.country_code,
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_post_likes l WHERE l.post_id = p.id) AS likes,
             (SELECT count(*)::int FROM social_post_saves s WHERE s.post_id = p.id) AS saves,
+            (SELECT count(*)::int FROM social_post_shares sh WHERE sh.post_id = p.id) AS shares_count,
             (SELECT count(*)::int FROM social_comments c WHERE c.post_id = p.id) AS comments_count,
             EXISTS (SELECT 1 FROM social_post_likes l WHERE l.post_id = p.id AND l.user_id = $1) AS liked,
             EXISTS (SELECT 1 FROM social_post_saves s WHERE s.post_id = p.id AND s.user_id = $1) AS saved,
@@ -105,6 +115,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
     params,
   );
   const postIds = posts.rows.map((post) => post.id);
+  const products = await readVideoProducts(posts.rows.map(post => post.creator_video_id).filter(Boolean));
   const comments = postIds.length
     ? await pool.query(
       `SELECT c.id, c.post_id, c.author_id, c.content, c.created_at,
@@ -151,12 +162,12 @@ router.get('/posts', asyncHandler(async (req, res) => {
       likes: post.likes,
       comments: commentsByPost.get(post.id) ?? [],
       commentsCount: post.comments_count,
-      shares: 0,
+      shares: post.shares_count,
       saves: post.saves,
       liked: post.liked,
       saved: post.saved,
       isFollowing: post.is_following,
-      products: [],
+      products: products.has(post.creator_video_id) ? [products.get(post.creator_video_id)] : [],
       music: post.music ?? '',
       views: 0,
       country: post.country_code ?? '',
@@ -204,6 +215,25 @@ router.post('/posts', asyncHandler(async (req, res) => {
     );
     await client.query('COMMIT');
     res.status(201).json({ id: result.rows[0].id, createdAt: result.rows[0].created_at });
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}));
+
+// Records use of the native-share / copy-link action, not a claim that another
+// platform published the video. Count each account only once per publication.
+router.post('/posts/:postId/share', asyncHandler(async (req, res) => {
+  const id = routeParam(req, 'postId');
+  if (!validUuid(id)) { res.status(400).json({ error: 'Publication invalide.' }); return; }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    if (!(await client.query('SELECT id FROM social_posts WHERE id=$1 FOR KEY SHARE', [id])).rowCount) {
+      await client.query('ROLLBACK'); res.status(404).json({ error: 'Cette publication n’existe plus.' }); return;
+    }
+    await client.query('INSERT INTO social_post_shares(post_id,user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, viewerId(req)]);
+    const count = (await client.query('SELECT count(*)::int AS count FROM social_post_shares WHERE post_id=$1', [id])).rows[0].count;
+    await client.query('COMMIT');
+    res.json({ shares: count });
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }));
@@ -324,6 +354,7 @@ router.get('/users', asyncHandler(async (req, res) => {
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
             (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id) AS posts_count,
+            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.type='video') AS videos_count,
             EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = $1 AND f.followed_id = u.clerk_user_id) AS is_following
        FROM user_profiles u
       WHERE u.clerk_user_id <> $1
@@ -342,7 +373,8 @@ router.get('/users', asyncHandler(async (req, res) => {
     following: user.following,
     postsCount: user.posts_count,
     isFollowing: user.is_following,
-    isCreator: user.role === 'creator',
+    isCreator: user.role === 'creator' || user.videos_count > 0,
+    videosCount: user.videos_count,
     isSeller: user.role === 'seller',
     isAdmin: user.role === 'admin',
     isVerified: user.is_verified,
@@ -359,6 +391,7 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
             (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id) AS posts_count,
+            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.type='video') AS videos_count,
             EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = $2 AND f.followed_id = u.clerk_user_id) AS is_following
        FROM user_profiles u WHERE u.clerk_user_id = $1`,
     [userId, viewerId(req)],
@@ -380,7 +413,8 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
     following: user.following,
     postsCount: user.posts_count,
     isFollowing: user.is_following,
-    isCreator: user.role === 'creator',
+    isCreator: user.role === 'creator' || user.videos_count > 0,
+    videosCount: user.videos_count,
     isSeller: user.role === 'seller',
     isAdmin: user.role === 'admin',
     isVerified: user.is_verified,

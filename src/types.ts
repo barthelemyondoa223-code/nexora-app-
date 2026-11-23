@@ -16,7 +16,8 @@ export type Page =
   | 'settings'
   | 'shop'
   | 'command-center'
-  | 'creator-studio';
+  | 'creator-studio'
+  | 'local-product';
 
 export interface User {
   id: string;
@@ -75,6 +76,7 @@ export interface VideoPost {
 }
 
 export interface ProductRef {
+  source?: 'local' | 'shopify';
   id: string;
   name: string;
   price: number;

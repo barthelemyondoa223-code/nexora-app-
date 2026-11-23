@@ -4,6 +4,7 @@ import { getAccountAccess, internalTestEnabled, requireEntitlement } from './ent
 import { syncUserProfile } from './profiles.js';
 import { createLocalMission } from './aiSimulation.js';
 import { featuredVideoSql } from './creatorVideoPolicy.js';
+import { createVideoProductsRouter, readVideoProducts } from './videoProducts.js';
 
 const router = Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -49,7 +50,8 @@ router.get('/mine', wrap(async (req, res) => {
      ON CONFLICT (post_id) DO NOTHING`, [req.authUserId],
   );
   const videos = await pool.query('SELECT * FROM creator_videos WHERE owner_id = $1 ORDER BY created_at DESC', [req.authUserId]);
-  res.json({ videos: videos.rows, canFeature: canFeature(account), canSimulate: account.access.commandCenter, localSimulationAvailable: internalTestEnabled });
+  const products = await readVideoProducts(videos.rows.map(row => row.id));
+  res.json({ videos: videos.rows.map(row => ({ ...row, product: products.get(row.id) ?? null })), canFeature: canFeature(account), canSimulate: account.access.commandCenter, localSimulationAvailable: internalTestEnabled });
 }));
 router.get('/catalog', wrap(async (_req, res) => {
   const videos = await pool.query(
@@ -58,8 +60,10 @@ router.get('/catalog', wrap(async (_req, res) => {
      JOIN social_posts p ON p.id = cv.post_id
      ORDER BY ${featuredVideoSql} DESC, p.created_at DESC LIMIT 100`,
   );
-  res.json({ videos: videos.rows });
+  const products = await readVideoProducts(videos.rows.map(row => row.id));
+  res.json({ videos: videos.rows.map(row => ({ ...row, product: products.get(row.id) ?? null })) });
 }));
+router.use(createVideoProductsRouter());
 router.post('/', wrap(async (req, res) => {
   const input = parseVideo(req.body);
   if (!input) { res.status(400).json({ error: 'Titre (160 caractères), légende (2 000 caractères) et lien vidéo HTTPS sont requis. Champs inconnus interdits.' }); return; }

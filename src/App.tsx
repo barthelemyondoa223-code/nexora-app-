@@ -22,6 +22,7 @@ import Settings from '@/pages/Settings';
 import Shop from '@/pages/Shop';
 import LocalSellerStudio from '@/components/LocalSellerStudio';
 import CreatorStudio from '@/pages/CreatorStudio';
+import LocalProductDetail from '@/pages/LocalProductDetail';
 
 function AppContent() {
   const { currentUser, page, profileLoading, profileError, retryProfile, navigate, subscription } = useApp();
@@ -82,6 +83,7 @@ function AppContent() {
       case 'discover': return <Discover />;
       case 'marketplace': return <Marketplace />;
       case 'product': return <ProductDetail />;
+      case 'local-product': return <LocalProductDetail />;
       case 'cart': return <Cart />;
       case 'publish': return <Publish />;
       case 'profile': return <Profile />;
@@ -101,17 +103,19 @@ function AppContent() {
   };
 
   return (
-    <div className="min-h-screen bg-ink-900">
+      <div className="h-[100dvh] bg-ink-900">
       {import.meta.env.DEV && (
         <div className="border-b border-accent-orange/20 bg-accent-orange/10 px-4 py-2 text-center text-[11px] text-ink-100">
           Aperçu de développement — les publications viennent de votre base et la boutique de Shopify. Les abonnements payants et le solde NexWallet sont désactivés.
         </div>
       )}
-      <div className="flex min-h-screen">
+      <div className={`flex ${import.meta.env.DEV ? 'h-[calc(100dvh-38px)]' : 'h-[100dvh]'}`}>
         <Sidebar />
         <div className="flex flex-1 flex-col min-w-0">
           {showTopBar && <TopBar />}
-          <main className="flex-1">
+          <main
+            className={`${page === 'home' ? `min-h-0 flex-none overflow-hidden ${import.meta.env.DEV ? 'h-[calc(100dvh-108px)] lg:h-[calc(100dvh-38px)]' : 'h-[calc(100dvh-70px)] lg:h-[100dvh]'}` : 'min-h-0 flex-1'}`}
+          >
             {renderPage()}
           </main>
         </div>

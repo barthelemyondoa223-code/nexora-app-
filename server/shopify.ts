@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { ReplitConnectors } from '@replit/connectors-sdk';
 import { requireAuthenticatedUser, requireRole } from './auth.js';
 import { getShopifyStorefrontConfig, shopifyStorefrontRequest } from './shopifyStorefront.js';
+import { previewCheckoutGuard } from './previewCheckout.js';
 
 const router = Router();
 const SHOPIFY_ADMIN_API_PATH = '/admin/api/2026-04/graphql.json';
@@ -150,7 +151,7 @@ function normalizeProduct(product: ShopifyProduct, storeName: string) {
   };
 }
 
-async function getCatalog(): Promise<CatalogData> {
+export async function getCatalog(): Promise<CatalogData> {
   if (catalogCache && Date.now() < catalogCache.expiresAt) return catalogCache.data;
   const result = await shopifyStorefrontRequest<{
     shop: { name: string; primaryDomain: { url: string } };
@@ -205,7 +206,7 @@ router.get('/product', asyncHandler(async (req, res) => {
   res.json({ store: catalog.store, product: normalizeProduct(result.product, catalog.store.name) });
 }));
 
-router.post('/checkout', requireAuthenticatedUser, asyncHandler(async (req, res) => {
+router.post('/checkout', requireAuthenticatedUser, previewCheckoutGuard, asyncHandler(async (req, res) => {
   const lines = req.body?.lines;
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > 50) {
     res.status(400).json({ error: 'Le panier ne contient aucun produit valide.' });

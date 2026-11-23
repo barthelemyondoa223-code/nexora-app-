@@ -102,6 +102,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSubscriptionError(null);
   }, []);
   useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+    try {
+      const postId = window.sessionStorage.getItem('nexora.pending-social-post');
+      if (postId) {
+        setPage('home');
+        setPageData({ postId });
+        window.sessionStorage.removeItem('nexora.pending-social-post');
+      }
+    } catch { /* Keep authentication independent from optional deep-link storage. */ }
+  }, [isLoaded, isSignedIn]);
+
+  useEffect(() => {
     const controller = new AbortController();
     setSubscription(null);
     setSubscriptionError(null);

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
+import VideoProductPicker from '@/components/VideoProductPicker';
 import {
   createCreatorVideo, deleteCreatorVideo, getCreatorVideoCatalog, getMyCreatorVideos,
   publishCreatorVideo, updateCreatorVideo, type CreatorVideo, type CreatorVideoInput,
+  type VideoProductRef,
 } from '@/lib/creatorVideosApi';
 import { ArrowUpRight, Clapperboard, ExternalLink, LoaderCircle, Pencil, Plus, RefreshCw, Save, Star, Trash2, Video, X } from 'lucide-react';
 
@@ -147,6 +149,7 @@ export default function CreatorStudio() {
               {!video.post_id && <button onClick={() => void publish(video)} disabled={pendingId === video.id} className="inline-flex items-center gap-1.5 rounded-lg bg-accent-green/10 px-3 py-2 text-xs font-semibold text-accent-green disabled:opacity-50">{pendingId === video.id ? <LoaderCircle size={13} className="animate-spin" /> : <ArrowUpRight size={13} />} Publier</button>}
               <button onClick={() => setDeleteId(deleteId === video.id ? null : video.id)} disabled={pendingId === video.id} className="inline-flex items-center gap-1.5 rounded-lg border border-accent-red/15 px-3 py-2 text-xs text-red-200 disabled:opacity-50"><Trash2 size={13} /> Supprimer</button>
             </div>
+            <VideoProductPicker video={video} onLinked={(videoId, product: VideoProductRef | null) => setVideos(items => items.map(item => item.id === videoId ? { ...item, product } : item))} />
             {deleteId === video.id && <div className="mt-3 rounded-xl border border-accent-red/20 bg-accent-red/5 p-3" role="alert">
               <p className="text-xs font-semibold text-red-100">Confirmer la suppression de « {video.title} » ?</p>
               <p className="mt-1 text-[11px] leading-relaxed text-ink-200">La vidéo, la publication sociale associée et ses réactions seront également supprimées. Les instantanés de mission et journaux déjà conservés seront maintenus. Cette action est irréversible.</p>

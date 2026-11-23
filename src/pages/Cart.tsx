@@ -11,9 +11,14 @@ export default function Cart() {
   const currency = cart[0]?.product.variants?.find(variant => variant.id === cart[0].variantId)?.currency
     ?? cart[0]?.product.currency
     ?? 'USD';
+  const preview = import.meta.env.DEV;
 
   const handleCheckout = async () => {
     setError('');
+    if (preview) {
+      setError('Le paiement est désactivé dans l’aperçu de développement.');
+      return;
+    }
     if (cart.some(item => !item.variantId)) {
       setError('Une ligne du panier ne correspond pas à une variante Shopify. Supprimez-la et ajoutez à nouveau le produit depuis le catalogue.');
       return;
@@ -78,10 +83,11 @@ export default function Cart() {
           <p className="mt-3 border-t border-nexora-500/10 pt-3 text-xs leading-relaxed text-ink-400">
             Taxes et livraison calculées par Shopify selon l’adresse de livraison.
           </p>
+          {preview && <p className="mt-4 rounded-xl border border-accent-orange/20 bg-accent-orange/5 p-3 text-xs leading-relaxed text-ink-100">Aperçu sans paiement : le passage en caisse est désactivé ici.</p>}
           {error && <p role="alert" className="mt-4 rounded-xl border border-red-400/20 p-3 text-sm text-red-200">{error}</p>}
-          <button onClick={() => void handleCheckout()} disabled={checkingOut || cart.some(item => item.variantId && !item.product.variants?.find(variant => variant.id === item.variantId)?.availableForSale)}
+          <button onClick={() => void handleCheckout()} disabled={preview || checkingOut || cart.some(item => item.variantId && !item.product.variants?.find(variant => variant.id === item.variantId)?.availableForSale)}
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-accent py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-            <ShoppingBag size={17} /> {checkingOut ? 'Ouverture de Shopify…' : 'Continuer sur Shopify'}
+            <ShoppingBag size={17} /> {preview ? 'Paiement désactivé en aperçu' : checkingOut ? 'Ouverture de Shopify…' : 'Continuer sur Shopify'}
           </button>
           <p className="mt-3 text-center text-[11px] leading-relaxed text-ink-400">Aucun paiement n’est traité par Nexora. Le paiement est sécurisé par Shopify et n’est débité qu’après votre confirmation sur sa page.</p>
         </aside>
