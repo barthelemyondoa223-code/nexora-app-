@@ -46,7 +46,19 @@ Les tableaux de bord et données Shopify du projet restent réservés aux rôles
 
 ## IA et Command Center
 
-Les appels vont réellement à xAI via le connecteur sécurisé. Les crédits et la disponibilité du fournisseur restent indispensables. Un refus du fournisseur remonte comme une erreur; aucune réponse simulée n’est générée.
+Les missions réelles appellent xAI via le connecteur sécurisé. Les crédits et la disponibilité du fournisseur restent indispensables. Un refus du fournisseur remonte comme une erreur; il n’est jamais masqué par une réponse simulée.
+
+Dans le Command Center de développement, un mode **Simulation locale** explicite permet de tester les missions sans génération xAI. Il est disponible même si xAI répond 403 ou manque de crédits; l’avertissement sur l’état réel de xAI reste visible.
+
+- Le bouton **Lancer une mission de test locale** ouvre une mission préremplie, avec choix de l’agent (Creator, Executive, etc.).
+- Le mode d’exécution doit être choisi explicitement; le mode réel reste distinct. Une erreur réelle ne convertit pas automatiquement une mission en simulation.
+- Le résultat est un texte déterministe étiqueté « SIMULATION LOCALE — PAS UNE RÉPONSE xAI ». Ce n’est pas du contenu produit par un modèle.
+- La mission et son mode sont conservés en PostgreSQL; les journaux et approbations portent aussi l’étiquette de simulation.
+- La case **Tester aussi le parcours d’approbation humaine** met la mission en revue. Une consigne sensible le fait également. Approuver termine uniquement la simulation; rejeter la bloque. Les décisions sont persistantes et non rejouables.
+- Aucun catalogue, outil externe, paiement, publication ni génération xAI n’est exécuté. Les compteurs de jetons restent à zéro, sans entrée de consommation xAI.
+- La vérification du statut réel peut toujours consulter la liste des modèles du fournisseur; elle n’effectue aucune génération.
+- La simulation respecte le droit Command Center existant (Business Studio ou rôle admin indépendant), la propriété des missions et les agents en pause. Elle ne modifie ni rôle ni palier.
+- La création de simulations est désactivée en production. Une limite de 10 missions locales par minute et par compte évite les créations accidentelles en boucle.
 
 - Le chat propose Creator/Support pour Créateur Pro et tous les agents pour Business.
 - Le serveur refuse un agent avancé sans les droits Business.
@@ -59,5 +71,7 @@ Les appels vont réellement à xAI via le connecteur sécurisé. Les crédits et
 ## Vérifications côté code
 
 `npx tsx --test server/subscriptions*.test.ts` vérifie les tarifs, droits, absence d’escalade administrateur, désactivation en production, changements de palier et isolation des boutiques. Le test d’intégration utilise un serveur isolé, deux profils synthétiques en base de développement puis les supprime; il ne modifie pas l’authentification de l’application et ne contacte pas xAI.
+
+`npx tsx --test server/aiSimulation.test.ts` vérifie les missions Creator/Executive, les décisions acceptées/rejetées, le refus d’une décision d’un autre compte et la persistance. Tout appel HTTP sortant accidentel fait échouer le test; les profils synthétiques sont supprimés à la fin.
 
 Les tests interactifs avec les comptes réels restent confiés à l’utilisateur.

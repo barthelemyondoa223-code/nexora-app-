@@ -4,7 +4,10 @@ import { pool } from './db.js';
 import { requireAuthenticatedUser } from './auth.js';
 import { syncUserProfile } from './profiles.js';
 import { aiAgentDefinitions } from '../shared/aiAgents.js';
-import { getAccountAccess, requireEntitlement } from './entitlements.js';
+import { getAccountAccess, internalTestEnabled, requireEntitlement } from './entitlements.js';
+import { createLocalMission } from './aiSimulation.js';
+import { decideMissionApproval } from './aiApprovals.js';
+import { isSensitiveAction } from '../shared/aiMissionPolicy.js';
 
 const router = Router();
 const modelsCacheMs = 60_000;
@@ -251,6 +254,7 @@ function serializeMission(row: Record<string, unknown>) {
     description: row.description,
     priority: row.priority,
     status: row.status,
+    executionMode: row.execution_mode ?? 'xai',
     result: row.result,
     errorMessage: row.error_message,
     toolsUsed: row.tools_used ?? [],
@@ -283,13 +287,10 @@ function serializeApproval(row: Record<string, unknown>) {
     detail: row.detail,
     risk: row.risk,
     status: row.status,
+    executionMode: row.execution_mode ?? 'xai',
     requestedAt: toIso(row.requested_at as Date | string | null),
     decidedAt: toIso(row.decided_at as Date | string | null),
   };
-}
-
-function isSensitiveAction(text: string) {
-  return /\b(publication|publier|poster|envoyer|supprimer|effacer|bannir|payer|virement|rembourser|modifier|changer|éditer|désactiver|créer\s+(?:une|un)\s+(?:commande|campagne|produit)|lancer\s+(?:une|un)\s+campagne|acheter)\b/i.test(text);
 }
 
 router.use(requireAuthenticatedUser);
@@ -372,7 +373,7 @@ router.get('/command-center', requireEntitlement('commandCenter'), asyncHandler(
   const [settings, missions, logs, approvals, usage] = await Promise.all([
     pool.query('SELECT agent_id, status FROM ai_agent_settings WHERE owner_id = $1', [owner]),
     pool.query(
-      `SELECT id, agent_id, title, description, priority, status, result, error_message, tools_used,
+      `SELECT id, agent_id, title, description, priority, status, execution_mode, result, error_message, tools_used,
               prompt_tokens, completion_tokens, created_at, started_at, completed_at
          FROM ai_missions WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 50`,
       [owner],
@@ -384,7 +385,7 @@ router.get('/command-center', requireEntitlement('commandCenter'), asyncHandler(
     ),
     pool.query(
       `SELECT a.id, a.mission_id, a.action, a.detail, a.risk, a.status, a.requested_at, a.decided_at,
-              m.title AS mission_title, m.agent_id
+              m.title AS mission_title, m.agent_id, m.execution_mode
          FROM ai_approvals a JOIN ai_missions m ON m.id = a.mission_id
         WHERE a.owner_id = $1 ORDER BY a.requested_at DESC LIMIT 50`,
       [owner],
@@ -418,6 +419,7 @@ router.get('/command-center', requireEntitlement('commandCenter'), asyncHandler(
       };
     }),
     model,
+    localSimulationAvailable: internalTestEnabled,
     missions: missions.rows.map(serializeMission),
     logs: logs.rows.map(serializeLog),
     approvals: approvals.rows.map(serializeApproval),
@@ -451,11 +453,36 @@ router.patch('/agents/:agentId', requireEntitlement('commandCenter'), asyncHandl
 }));
 
 router.post('/missions', requireEntitlement('commandCenter'), asyncHandler(async (req, res) => {
+  const executionMode = req.body?.executionMode ?? 'xai';
+  if (executionMode !== 'xai' && executionMode !== 'local_test') {
+    res.status(400).json({ error: 'Mode d’exécution invalide.' }); return;
+  }
   const agentId = typeof req.body?.agentId === 'string' ? req.body.agentId : '';
   const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
   const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
   const priority = req.body?.priority;
   const useShopifyData = req.body?.useShopifyData === true;
+  if (executionMode === 'local_test') {
+    if (!internalTestEnabled) { res.status(403).json({ error: 'Le test local est désactivé en production.' }); return; }
+    if (!aiAgentDefinitions.some(agent => agent.id === agentId) || !title || title.length > 160 ||
+      !description || description.length > 4000 || !['low', 'medium', 'high'].includes(priority) ||
+      useShopifyData || (req.body?.requireApproval !== undefined && typeof req.body.requireApproval !== 'boolean')) {
+      res.status(400).json({ error: 'Mission locale invalide. Aucun outil Shopify ne peut être utilisé en simulation.' }); return;
+    }
+    try {
+      const output = await createLocalMission({
+        ownerId: userId(req), agentId, title, description, priority,
+        requireApproval: req.body?.requireApproval === true,
+      });
+      res.status(201).json({ mission: serializeMission(output.mission), ...(output.approval ? { approval: serializeApproval(output.approval) } : {}) });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Le test local a échoué.';
+      if (message.includes('en pause')) { res.status(409).json({ error: message }); return; }
+      if (message.includes('Limite de test')) { res.status(429).json({ error: message }); return; }
+      throw error;
+    }
+    return;
+  }
   if (useShopifyData) {
     const account = await getAccountAccess(userId(req));
     if (!['seller', 'admin'].includes(account.role)) {
@@ -603,44 +630,9 @@ router.post('/approvals/:approvalId', requireEntitlement('commandCenter'), async
     return;
   }
   const owner = userId(req);
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const updated = await client.query(
-      `UPDATE ai_approvals SET status = $3, reviewed_by = $2, decided_at = now()
-        WHERE id = $1 AND owner_id = $2 AND status = 'pending'
-        RETURNING id, mission_id, action, detail, risk, status, requested_at, decided_at`,
-      [approvalId, owner, decision],
-    );
-    if (!updated.rowCount) {
-      await client.query('ROLLBACK');
-      res.status(404).json({ error: 'Cette approbation est introuvable ou déjà traitée.' });
-      return;
-    }
-    const approval = updated.rows[0];
-  const message = decision === 'approved'
-    ? 'Approbation enregistrée. Aucun outil d’écriture n’est disponible pour réaliser l’action.'
-    : 'Demande rejetée par un administrateur.';
-    const mission = await client.query(
-      `UPDATE ai_missions SET status = $3, result = $4, completed_at = now(), updated_at = now()
-        WHERE id = $1 AND owner_id = $2 RETURNING agent_id`,
-      [approval.mission_id, owner, decision === 'approved' ? 'review' : 'blocked', message],
-    );
-    if (mission.rowCount) {
-      await client.query(
-      `INSERT INTO ai_mission_logs (owner_id, mission_id, agent_id, kind, action)
-       VALUES ($1, $2, $3, $4, $5)`,
-        [owner, approval.mission_id, mission.rows[0].agent_id, decision === 'approved' ? 'warning' : 'info', message],
-      );
-    }
-    await client.query('COMMIT');
-    res.json({ approval: serializeApproval(approval), message });
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
+  const output = await decideMissionApproval(owner, approvalId, decision);
+  if (!output) { res.status(404).json({ error: 'Cette approbation est introuvable ou déjà traitée.' }); return; }
+  res.json({ approval: serializeApproval(output.approval), message: output.message });
 }));
 
 export default router;

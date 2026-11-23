@@ -1,2 +1,3 @@
 - [Clerk setup after ZIP import](clerk-zip-name.md) — Rename ZIP-imported Repls to a valid product name before provisioning managed Clerk.
 - [Abonnements en test interne](subscription-preparation.md) — Droits réels sans Stripe/Whop ni rôle admin automatique; tests interactifs laissés à l’utilisateur.
+- [Simulation IA locale](ai-local-simulation.md) — Tests explicites sans crédits, étiquetés et persistants; jamais de repli simulé silencieux sur une erreur xAI.

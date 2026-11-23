@@ -54,6 +54,8 @@ export default function CommandCenter() {
   const [missionDescription, setMissionDescription] = useState('');
   const [missionPriority, setMissionPriority] = useState<MissionPriority>('medium');
   const [useShopifyData, setUseShopifyData] = useState(false);
+  const [executionMode, setExecutionMode] = useState<'xai' | 'local_test'>('xai');
+  const [testApproval, setTestApproval] = useState(false);
   const [submittingMission, setSubmittingMission] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
 
@@ -106,11 +108,15 @@ export default function CommandCenter() {
         description: missionDescription.trim(),
         priority: missionPriority,
         useShopifyData,
+        executionMode,
+        requireApproval: executionMode === 'local_test' && testApproval,
       });
       setShowNewMission(false);
       setMissionTitle('');
       setMissionDescription('');
-      showToast(result.approval ? 'Mission mise en attente d’approbation humaine.' : 'Mission envoyée à xAI.');
+      showToast(result.approval
+        ? result.mission.executionMode === 'local_test' ? 'Simulation locale en attente d’approbation de test.' : 'Mission mise en attente d’approbation humaine.'
+        : result.mission.executionMode === 'local_test' ? 'Simulation locale terminée, sans appel xAI.' : 'Mission envoyée à xAI.');
     } catch (failure) {
       setActionError(failure instanceof Error ? failure.message : 'La mission n’a pas pu être exécutée.');
     } finally {
@@ -170,6 +176,16 @@ export default function CommandCenter() {
       </div>
 
       {dashboard?.model.error && <div role="status" className="mb-5 flex items-start gap-2 rounded-2xl border border-accent-orange/20 bg-accent-orange/5 p-4 text-sm text-ink-100"><AlertTriangle size={17} className="mt-0.5 shrink-0 text-accent-orange" /><div><strong>{modelStatusLabel}</strong><p className="mt-1 text-xs leading-relaxed text-ink-200">{dashboard.model.error}</p></div></div>}
+      {dashboard?.localSimulationAvailable && <section className="mb-5 rounded-2xl border border-accent-purple/30 bg-accent-purple/5 p-4">
+        <h2 className="text-sm font-semibold text-white">Test local des missions · sans crédits xAI</h2>
+        <p className="mt-2 text-xs leading-relaxed text-ink-200">Ce mode produit un résultat de test déterministe, pas une réponse IA réelle. Missions, journal et décisions sont enregistrés dans PostgreSQL. Aucun appel de génération xAI ni outil externe n’est exécuté. Le statut réel du fournisseur reste celui indiqué ci-dessus.</p>
+        <button onClick={() => {
+          setExecutionMode('local_test'); setUseShopifyData(false); setTestApproval(false);
+          setMissionAgentId('creator'); setMissionTitle('Vérifier une mission locale Creator');
+          setMissionDescription('Tester l’affichage du résultat et la persistance du journal sans utiliser xAI.');
+          setShowNewMission(true);
+        }} className="mt-3 rounded-xl glass px-4 py-2.5 text-sm text-white">Lancer une mission de test locale</button>
+      </section>}
       {actionError && <div role="alert" className="mb-5 rounded-xl border border-red-400/20 p-3 text-sm text-red-200">{actionError}</div>}
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -226,7 +242,7 @@ export default function CommandCenter() {
       {tab === 'missions' && (
         <section>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="text-sm font-semibold text-white">Missions persistantes</h2><p className="mt-1 text-xs text-ink-300">Les missions sûres appellent xAI; les demandes sensibles attendent une approbation.</p></div>
+            <div><h2 className="text-sm font-semibold text-white">Missions persistantes</h2><p className="mt-1 text-xs text-ink-300">Les missions xAI et les simulations locales sont distinctes et étiquetées. Les demandes sensibles attendent une approbation.</p></div>
             <button onClick={() => { setUseShopifyData(false); setShowNewMission(true); }} className="inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2.5 text-sm font-semibold text-white"><Plus size={16} /> Nouvelle mission</button>
           </div>
           {missions.length ? <div className="space-y-3">{missions.map(mission => <MissionCard key={mission.id} mission={mission} agent={agentsById.get(mission.agentId)} />)}</div> : <EmptyState text="Aucune mission n’a encore été exécutée." />}
@@ -242,7 +258,7 @@ export default function CommandCenter() {
 
       {tab === 'approvals' && (
         <section className="space-y-3">
-          <div className="mb-3"><h2 className="text-sm font-semibold text-white">Approbations humaines</h2><p className="mt-1 text-xs text-ink-300">Approuver enregistre votre décision; aucune action externe n’est exécutée sans outil autorisé.</p></div>
+          <div className="mb-3"><h2 className="text-sm font-semibold text-white">Approbations humaines</h2><p className="mt-1 text-xs text-ink-300">Pour une simulation locale, approuver termine le test et rejeter le bloque. Aucune décision ne déclenche d’action externe ou d’appel xAI.</p></div>
           {approvals.length ? approvals.map(approval => {
             const agent = agentsById.get(approval.agentId || '');
             return (
@@ -251,6 +267,7 @@ export default function CommandCenter() {
                   <div className="min-w-0 flex-1">
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-semibold text-white">{approval.action}</h3>
+                      {approval.executionMode === 'local_test' && <span className="rounded-full border border-accent-purple/30 px-2 py-1 text-[10px] text-ink-100">Simulation locale · sans xAI</span>}
                       <span className={`rounded-full px-2 py-1 text-[10px] ${statusClass(approval.status)}`}>{approval.status === 'pending' ? 'En attente' : approval.status === 'approved' ? 'Approuvée' : 'Rejetée'}</span>
                     </div>
                     <p className="text-xs text-ink-200">{approval.detail}</p>
@@ -281,16 +298,21 @@ export default function CommandCenter() {
       {showNewMission && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm md:items-center md:p-4" onClick={() => setShowNewMission(false)}>
           <form onSubmit={submitMission} className="glass-strong w-full max-w-lg space-y-3 rounded-t-3xl p-6 md:rounded-3xl" onClick={event => event.stopPropagation()}>
-            <div className="mb-1 flex items-center justify-between"><h2 className="text-lg font-bold text-white">Lancer une mission xAI</h2><button type="button" onClick={() => setShowNewMission(false)} aria-label="Fermer" className="text-ink-300"><XCircle size={21} /></button></div>
-            <p className="text-xs leading-relaxed text-ink-300">Les agents rédigent des réponses via xAI. Seul Commerce peut accéder en lecture au catalogue et aux commandes Shopify, si vous l’autorisez pour cette mission.</p>
+            <div className="mb-1 flex items-center justify-between"><h2 className="text-lg font-bold text-white">{executionMode === 'local_test' ? 'Mission de test locale' : 'Lancer une mission xAI'}</h2><button type="button" onClick={() => setShowNewMission(false)} aria-label="Fermer" className="text-ink-300"><XCircle size={21} /></button></div>
+            {dashboard?.localSimulationAvailable && <label className="block text-xs text-ink-200">Mode d’exécution<select value={executionMode} onChange={event => { setExecutionMode(event.target.value as 'xai' | 'local_test'); setUseShopifyData(false); }} className="mt-1.5 w-full rounded-xl border border-nexora-500/10 bg-ink-800 px-4 py-3 text-sm text-white">
+              <option value="xai">xAI réel · crédits du fournisseur requis</option>
+              <option value="local_test">Simulation locale · aucun crédit xAI</option>
+            </select></label>}
+            <p className="text-xs leading-relaxed text-ink-300">{executionMode === 'local_test' ? 'SIMULATION : résultat déterministe de test, sans génération IA, sans lecture de catalogue ni action externe. Le fournisseur xAI peut rester indisponible.' : 'Les agents rédigent des réponses via xAI. Le catalogue est lu uniquement par Commerce selon vos autorisations.'}</p>
+            {executionMode === 'local_test' && <label className="flex items-start gap-3 text-xs text-ink-200"><input type="checkbox" checked={testApproval} onChange={event => setTestApproval(event.target.checked)} /> Tester aussi le parcours d’approbation humaine avant de terminer la simulation</label>}
             <label className="block text-xs text-ink-200">Agent<select value={missionAgentId} onChange={event => { setMissionAgentId(event.target.value); setUseShopifyData(false); }} className="mt-1.5 w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white">
               {agents.map(agent => <option key={agent.id} value={agent.id} className="bg-ink-850">{agent.name} — {agent.role}</option>)}
             </select></label>
             <label className="block text-xs text-ink-200">Titre<input required maxLength={160} value={missionTitle} onChange={event => setMissionTitle(event.target.value)} placeholder="Ex. Préparer une fiche produit" className="mt-1.5 w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white placeholder:text-ink-400" /></label>
             <label className="block text-xs text-ink-200">Consigne<textarea required maxLength={4000} rows={4} value={missionDescription} onChange={event => setMissionDescription(event.target.value)} placeholder="Décrivez le résultat attendu et les informations disponibles…" className="mt-1.5 w-full resize-none rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white placeholder:text-ink-400" /></label>
             <label className="block text-xs text-ink-200">Priorité<select value={missionPriority} onChange={event => setMissionPriority(event.target.value as MissionPriority)} className="mt-1.5 w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white"><option value="low">Basse</option><option value="medium">Moyenne</option><option value="high">Haute</option></select></label>
-            {missionAgentId === 'commerce' && (currentUser?.isAdmin || currentUser?.isSeller) && <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-accent-blue/15 p-3 text-xs text-ink-200"><input type="checkbox" checked={useShopifyData} onChange={event => setUseShopifyData(event.target.checked)} className="mt-0.5 accent-blue-500" /><span>J’autorise cette mission à lire jusqu’à 20 produits et 20 commandes Shopify (sans nom, e-mail ni coordonnées client) et à transmettre ces données à xAI pour analyse.</span></label>}
-            {missionAgentId === 'commerce' && <p className="text-xs text-ink-300">Sans lecture Shopify, l’agent Commerce analyse uniquement votre catalogue vendeur Nexora. Ces données seront transmises à xAI pour cette mission.</p>}
+            {executionMode === 'xai' && missionAgentId === 'commerce' && (currentUser?.isAdmin || currentUser?.isSeller) && <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-accent-blue/15 p-3 text-xs text-ink-200"><input type="checkbox" checked={useShopifyData} onChange={event => setUseShopifyData(event.target.checked)} className="mt-0.5 accent-blue-500" /><span>J’autorise cette mission à lire jusqu’à 20 produits et 20 commandes Shopify (sans nom, e-mail ni coordonnées client) et à transmettre ces données à xAI pour analyse.</span></label>}
+            {executionMode === 'xai' && missionAgentId === 'commerce' && <p className="text-xs text-ink-300">Sans lecture Shopify, l’agent Commerce analyse uniquement votre catalogue vendeur Nexora. Ces données seront transmises à xAI pour cette mission.</p>}
             <div className="flex items-start gap-2 rounded-xl border border-accent-orange/15 p-3 text-xs text-ink-200"><AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent-orange" />Les demandes de publication, paiement, suppression, envoi ou modification sont mises en attente d’approbation; l’approbation n’exécute pas d’action externe.</div>
             <button type="submit" disabled={submittingMission || !missionTitle.trim() || !missionDescription.trim()} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-accent py-3.5 font-semibold text-white disabled:opacity-50">{submittingMission ? <><RefreshCw size={15} className="animate-spin" /> Exécution en cours…</> : <><Sparkles size={16} /> Exécuter la mission</>}</button>
           </form>
@@ -316,10 +338,11 @@ function MissionCard({ mission, agent }: { mission: AiMission; agent?: AiAgent }
         <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${agent?.color ?? 'from-ink-600 to-ink-700'}`}><Icon size={16} className="text-white" /></div>
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-white">{mission.title}</h3><span className={`rounded-full px-2 py-1 text-[10px] ${statusClass(mission.status)}`}>{missionLabels[mission.status]}</span><span className="rounded-full bg-ink-700/40 px-2 py-1 text-[10px] text-ink-300">Priorité {priorityLabels[mission.priority]}</span></div>
+          <span className={`mb-2 inline-flex rounded-full border px-2 py-1 text-[10px] ${mission.executionMode === 'local_test' ? 'border-accent-purple/40 text-ink-100' : 'border-accent-blue/30 text-accent-blue'}`}>{mission.executionMode === 'local_test' ? 'SIMULATION LOCALE · 0 jeton xAI' : 'Mission xAI réelle'}</span>
           <p className="text-xs text-ink-300">{mission.description}</p>
           <p className="mt-1 text-[10px] text-ink-400">{agent?.name ?? 'Agent'} · {dateLabel(mission.createdAt)}{mission.promptTokens + mission.completionTokens > 0 ? ` · ${mission.promptTokens + mission.completionTokens} tokens` : ''}</p>
           {mission.toolsUsed.length > 0 && <p className="mt-2 text-[10px] text-accent-blue">Outils utilisés : {mission.toolsUsed.map(tool => toolLabels[tool] ?? tool).join(' · ')}</p>}
-          {mission.result && <div className="mt-3 rounded-xl glass p-3 text-xs leading-relaxed text-ink-100">{mission.result}</div>}
+          {mission.result && <div className="mt-3 whitespace-pre-wrap rounded-xl glass p-3 text-xs leading-relaxed text-ink-100">{mission.result}</div>}
           {mission.errorMessage && <div role="alert" className="mt-3 rounded-xl border border-red-400/15 p-3 text-xs text-red-200">{mission.errorMessage}</div>}
         </div>
       </div>

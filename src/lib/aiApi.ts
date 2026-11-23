@@ -35,6 +35,7 @@ export interface AiMission {
   description: string;
   priority: MissionPriority;
   status: MissionStatus;
+  executionMode: 'xai' | 'local_test';
   result: string | null;
   errorMessage: string | null;
   toolsUsed: string[];
@@ -63,11 +64,13 @@ export interface AiApproval {
   detail: string;
   risk: 'low' | 'medium' | 'high';
   status: 'pending' | 'approved' | 'rejected';
+  executionMode: 'xai' | 'local_test';
   requestedAt: string;
   decidedAt: string | null;
 }
 
 export interface AiCommandCenter {
+  localSimulationAvailable: boolean;
   agents: AiAgent[];
   model: AiStatus;
   missions: AiMission[];
@@ -113,7 +116,7 @@ export function setAiAgentStatus(agentId: string, status: 'active' | 'paused') {
   });
 }
 
-export function createAiMission(input: { agentId: string; title: string; description: string; priority: MissionPriority; useShopifyData?: boolean }) {
+export function createAiMission(input: { agentId: string; title: string; description: string; priority: MissionPriority; useShopifyData?: boolean; executionMode?: 'xai' | 'local_test'; requireApproval?: boolean }) {
   return request<{ mission: AiMission; approval?: AiApproval; model?: string; usage?: { totalTokens: number } }>('/missions', {
     method: 'POST',
     body: JSON.stringify(input),

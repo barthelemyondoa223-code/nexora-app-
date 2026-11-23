@@ -157,6 +157,7 @@ export const aiMissions = pgTable('ai_missions', {
   description: text('description').notNull(),
   priority: aiMissionPriority('priority').notNull().default('medium'),
   status: aiMissionStatus('status').notNull().default('queued'),
+  executionMode: varchar('execution_mode', { length: 20 }).notNull().default('xai'),
   result: text('result'),
   errorMessage: varchar('error_message', { length: 1000 }),
   toolsUsed: text('tools_used').array().notNull().default([]),
