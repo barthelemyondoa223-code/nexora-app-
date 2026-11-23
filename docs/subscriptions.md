@@ -56,7 +56,7 @@ Dans le Command Center de développement, un mode **Simulation locale** explicit
 - La mission et son mode sont conservés en PostgreSQL; les journaux et approbations portent aussi l’étiquette de simulation.
 - La case **Tester aussi le parcours d’approbation humaine** met la mission en revue. Une consigne sensible le fait également. Approuver termine uniquement la simulation; rejeter la bloque. Les décisions sont persistantes et non rejouables.
 - Aucun catalogue, outil externe, paiement, publication ni génération xAI n’est exécuté. Les compteurs de jetons restent à zéro, sans entrée de consommation xAI.
-- La vérification du statut réel peut toujours consulter la liste des modèles du fournisseur; elle n’effectue aucune génération.
+- Le tableau de bord est désormais local par défaut : il ne contacte pas le fournisseur, même pour la liste des modèles, et indique que le statut réel est non vérifié. Les appels réels explicites restent distincts.
 - La simulation respecte le droit Command Center existant (Business Studio ou rôle admin indépendant), la propriété des missions et les agents en pause. Elle ne modifie ni rôle ni palier.
 - La création de simulations est désactivée en production. Une limite de 10 missions locales par minute et par compte évite les créations accidentelles en boucle.
 

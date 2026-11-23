@@ -17,16 +17,25 @@ export function localMissionResult(agentId: string, title: string, description: 
 
 export async function createLocalMission(input: {
   ownerId: string; agentId: string; title: string; description: string;
-  priority: 'low' | 'medium' | 'high'; requireApproval: boolean;
+  priority: 'low' | 'medium' | 'high'; requireApproval: boolean; creatorVideoId?: string;
 }) {
   if (!internalTestEnabled) throw new Error('La simulation locale est désactivée en production.');
-  const { ownerId, agentId, title, description, priority } = input;
-  const review = input.requireApproval || isSensitiveAction(`${title}\n${description}`);
+  const { ownerId, agentId, title, priority } = input;
+  let description = input.description;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     // Serializes simulation requests per owner, including parallel clicks.
     await client.query('SELECT clerk_user_id FROM user_profiles WHERE clerk_user_id = $1 FOR UPDATE', [ownerId]);
+    if (input.creatorVideoId) {
+      const video = (await client.query(
+        'SELECT id,title,caption,media_url,post_id FROM creator_videos WHERE id=$1 AND owner_id=$2 FOR SHARE',
+        [input.creatorVideoId, ownerId],
+      )).rows[0];
+      if (!video) throw new Error('Vidéo introuvable dans votre compte.');
+      description += `\n\nInstantané vidéo du compte propriétaire :\nIdentifiant : ${video.id}\nTitre : ${video.title}\nLégende : ${video.caption}\nLien (non consulté) : ${video.media_url}\nÉtat au lancement : ${video.post_id ? 'publiée' : 'brouillon'}.`;
+    }
+    const review = input.requireApproval || isSensitiveAction(`${title}\n${description}`);
     const setting = await client.query('SELECT status FROM ai_agent_settings WHERE owner_id = $1 AND agent_id = $2', [ownerId, agentId]);
     if (setting.rows[0]?.status === 'paused') throw new Error('Cet agent est en pause. Réactivez-le avant de lancer le test.');
     const recent = await client.query(
@@ -34,9 +43,9 @@ export async function createLocalMission(input: {
     );
     if (recent.rows[0].count >= 10) throw new Error('Limite de test local atteinte : 10 missions par minute.');
     const created = await client.query(
-      `INSERT INTO ai_missions (owner_id, agent_id, title, description, priority, status, execution_mode)
-       VALUES ($1, $2, $3, $4, $5, 'queued', 'local_test') RETURNING *`,
-      [ownerId, agentId, title, description, priority],
+      `INSERT INTO ai_missions (owner_id, agent_id, title, description, priority, status, execution_mode, creator_video_id)
+       VALUES ($1, $2, $3, $4, $5, 'queued', 'local_test', $6) RETURNING *`,
+      [ownerId, agentId, title, description, priority, input.creatorVideoId ?? null],
     );
     const id = created.rows[0].id;
     await client.query(

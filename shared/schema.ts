@@ -149,6 +149,19 @@ export const socialNotifications = pgTable('social_notifications', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('social_notifications_recipient_idx').on(table.recipientId, table.createdAt)]);
 
+export const creatorVideos = pgTable('creator_videos', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  title: varchar('title', { length: 160 }).notNull(),
+  caption: varchar('caption', { length: 2000 }).notNull(),
+  mediaUrl: text('media_url').notNull(),
+  posterUrl: text('poster_url'),
+  featured: boolean('featured').notNull().default(false),
+  postId: uuid('post_id').unique().references(() => socialPosts.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('creator_videos_owner_idx').on(table.ownerId)]);
+
 export const aiMissions = pgTable('ai_missions', {
   id: uuid('id').defaultRandom().primaryKey(),
   ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
@@ -158,6 +171,7 @@ export const aiMissions = pgTable('ai_missions', {
   priority: aiMissionPriority('priority').notNull().default('medium'),
   status: aiMissionStatus('status').notNull().default('queued'),
   executionMode: varchar('execution_mode', { length: 20 }).notNull().default('xai'),
+  creatorVideoId: uuid('creator_video_id').references(() => creatorVideos.id, { onDelete: 'set null' }),
   result: text('result'),
   errorMessage: varchar('error_message', { length: 1000 }),
   toolsUsed: text('tools_used').array().notNull().default([]),

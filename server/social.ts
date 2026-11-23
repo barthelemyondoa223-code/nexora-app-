@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { pool } from './db.js';
 import { syncUserProfile } from './profiles.js';
 import { internalTestEnabled } from './entitlements.js';
+import { featuredVideoSql } from './creatorVideoPolicy.js';
 
 const router = Router();
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -86,6 +87,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
   }
   const posts = await pool.query(
     `SELECT p.id, p.author_id, p.caption, p.type, p.media_url, p.hashtags, p.category,
+            cv.poster_url, COALESCE(${featuredVideoSql}, false) AS is_featured,
             p.location, p.music, p.created_at, u.username, u.display_name, u.avatar_url, u.country_code,
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_post_likes l WHERE l.post_id = p.id) AS likes,
@@ -96,8 +98,9 @@ router.get('/posts', asyncHandler(async (req, res) => {
             EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = $1 AND f.followed_id = p.author_id) AS is_following
        FROM social_posts p
        JOIN user_profiles u ON u.clerk_user_id = p.author_id
+       LEFT JOIN creator_videos cv ON cv.post_id = p.id
        ${where}
-       ORDER BY p.created_at DESC
+       ORDER BY COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC
        LIMIT 50`,
     params,
   );
@@ -141,7 +144,8 @@ router.get('/posts', asyncHandler(async (req, res) => {
       videoUrl: post.type === 'video' ? post.media_url ?? '' : '',
       mediaType: post.type,
       mediaUrl: post.media_url,
-      posterUrl: post.media_url ?? '/nexora.svg',
+      posterUrl: post.type === 'video' ? post.poster_url ?? undefined : post.media_url ?? '/nexora.svg',
+      isFeatured: post.is_featured,
       caption: post.caption,
       hashtags: post.hashtags,
       likes: post.likes,
@@ -186,13 +190,22 @@ router.post('/posts', asyncHandler(async (req, res) => {
   const category = typeof input.category === 'string' ? input.category.trim().slice(0, 80) || null : null;
   const location = typeof input.location === 'string' ? input.location.trim().slice(0, 120) || null : null;
   const music = typeof input.music === 'string' ? input.music.trim().slice(0, 160) || null : null;
-  const result = await pool.query(
-    `INSERT INTO social_posts (author_id, caption, type, media_url, hashtags, category, location, music)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     RETURNING id, created_at`,
-    [viewerId(req), caption, type, type === 'text' ? null : mediaUrl, hashtags, category, location, music],
-  );
-  res.status(201).json({ id: result.rows[0].id, createdAt: result.rows[0].created_at });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `INSERT INTO social_posts (author_id, caption, type, media_url, hashtags, category, location, music)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at`,
+      [viewerId(req), caption, type, type === 'text' ? null : mediaUrl, hashtags, category, location, music],
+    );
+    if (type === 'video') await client.query(
+      `INSERT INTO creator_videos (owner_id,title,caption,media_url,post_id) VALUES ($1,$2,$3,$4,$5)`,
+      [viewerId(req), caption.slice(0, 160), caption, mediaUrl, result.rows[0].id],
+    );
+    await client.query('COMMIT');
+    res.status(201).json({ id: result.rows[0].id, createdAt: result.rows[0].created_at });
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
 }));
 
 router.post('/posts/:postId/comments', asyncHandler(async (req, res) => {

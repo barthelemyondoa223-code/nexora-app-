@@ -10,6 +10,7 @@ import { clerkConfigured, requireAuthenticatedUser, requireRole } from './auth.j
 import { syncUserProfile, updateUserProfile } from './profiles.js';
 import socialRouter from './social.js';
 import aiRouter from './ai.js';
+import creatorVideosRouter from './creatorVideos.js';
 import shopifyRouter from './shopify.js';
 import preferencesRouter from './preferences.js';
 import adminRouter from './admin.js';
@@ -133,6 +134,7 @@ app.get('/api/admin/health', requireAuthenticatedUser, requireRole('admin'), (_r
 });
 
 app.use('/api/social', requireAuthenticatedUser, socialRouter);
+app.use('/api/creator-videos', requireAuthenticatedUser, creatorVideosRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/shopify', shopifyRouter);
 app.use('/api/preferences', requireAuthenticatedUser, preferencesRouter);

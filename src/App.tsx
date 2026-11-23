@@ -21,6 +21,7 @@ import CommandCenter from '@/pages/CommandCenter';
 import Settings from '@/pages/Settings';
 import Shop from '@/pages/Shop';
 import LocalSellerStudio from '@/components/LocalSellerStudio';
+import CreatorStudio from '@/pages/CreatorStudio';
 
 function AppContent() {
   const { currentUser, page, profileLoading, profileError, retryProfile, navigate, subscription } = useApp();
@@ -92,6 +93,7 @@ function AppContent() {
       case 'nexora-ai': return <NexoraAI />;
       case 'admin': return <Admin />;
       case 'command-center': return <CommandCenter />;
+      case 'creator-studio': return <CreatorStudio />;
       case 'settings': return <Settings />;
       case 'shop': return <Shop />;
       default: return <Home />;

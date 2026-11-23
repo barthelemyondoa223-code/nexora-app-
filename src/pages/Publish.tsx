@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { categories } from '@/data';
 import { createPost } from '@/lib/socialApi';
-import { Video, Image as ImageIcon, FileText, Hash, MapPin, Music2, Sparkles } from 'lucide-react';
+import { Video, Image as ImageIcon, FileText, Hash, MapPin, Music2, Sparkles, Clapperboard } from 'lucide-react';
 
 type PostType = 'video' | 'image' | 'text';
 
@@ -54,6 +54,10 @@ export default function Publish() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
       <h1 className="mb-6 font-display text-2xl font-bold text-gradient">Créer une publication</h1>
+      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-accent-blue/20 bg-accent-blue/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div><p className="text-sm font-semibold text-white">Votre espace vidéo</p><p className="mt-1 text-xs text-ink-300">Gérez vos brouillons et vos vidéos publiées.</p></div>
+        <button type="button" onClick={() => navigate('creator-studio')} className="inline-flex items-center justify-center gap-2 rounded-xl glass px-4 py-2.5 text-sm font-semibold text-white"><Clapperboard size={16} /> Ouvrir le Studio Créateur</button>
+      </div>
       <form onSubmit={handlePublish}>
         <div className="mb-6 grid grid-cols-3 gap-2">
           {postTypes.map(({ key, label, icon: Icon }) => (

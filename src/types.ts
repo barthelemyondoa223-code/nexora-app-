@@ -15,7 +15,8 @@ export type Page =
   | 'admin'
   | 'settings'
   | 'shop'
-  | 'command-center';
+  | 'command-center'
+  | 'creator-studio';
 
 export interface User {
   id: string;

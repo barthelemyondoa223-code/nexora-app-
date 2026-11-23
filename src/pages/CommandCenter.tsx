@@ -9,6 +9,7 @@ import {
   Flag, Headphones, Lightbulb, Megaphone, Pause, Play, Plus, RefreshCw,
   ShieldCheck, ShoppingBag, Sparkles, XCircle, Crown, Code2, DollarSign,
 } from 'lucide-react';
+import VideoCommandPanel from '@/components/VideoCommandPanel';
 
 type Tab = 'overview' | 'missions' | 'logs' | 'approvals' | 'models';
 
@@ -74,6 +75,9 @@ export default function CommandCenter() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (import.meta.env.DEV && dashboard?.localSimulationAvailable) setExecutionMode('local_test');
+  }, [dashboard?.localSimulationAvailable]);
 
   const agents = dashboard?.agents ?? [];
   const missions = dashboard?.missions ?? [];
@@ -159,7 +163,13 @@ export default function CommandCenter() {
   }
 
   const modelStatus = dashboard?.model.status ?? 'unavailable';
-  const modelStatusLabel = modelStatus === 'available' ? 'Disponible' : modelStatus === 'credits_required' ? 'Crédits/licence requis' : 'Indisponible';
+  const modelStatusLabel = modelStatus === 'local_only'
+    ? 'Mode local · xAI non vérifié'
+    : modelStatus === 'available'
+      ? 'Disponible'
+      : modelStatus === 'credits_required'
+        ? 'Crédits/licence requis'
+        : 'Indisponible';
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
@@ -176,6 +186,7 @@ export default function CommandCenter() {
       </div>
 
       {dashboard?.model.error && <div role="status" className="mb-5 flex items-start gap-2 rounded-2xl border border-accent-orange/20 bg-accent-orange/5 p-4 text-sm text-ink-100"><AlertTriangle size={17} className="mt-0.5 shrink-0 text-accent-orange" /><div><strong>{modelStatusLabel}</strong><p className="mt-1 text-xs leading-relaxed text-ink-200">{dashboard.model.error}</p></div></div>}
+      <VideoCommandPanel onMissionCreated={() => refresh(true)} />
       {dashboard?.localSimulationAvailable && <section className="mb-5 rounded-2xl border border-accent-purple/30 bg-accent-purple/5 p-4">
         <h2 className="text-sm font-semibold text-white">Test local des missions · sans crédits xAI</h2>
         <p className="mt-2 text-xs leading-relaxed text-ink-200">Ce mode produit un résultat de test déterministe, pas une réponse IA réelle. Missions, journal et décisions sont enregistrés dans PostgreSQL. Aucun appel de génération xAI ni outil externe n’est exécuté. Le statut réel du fournisseur reste celui indiqué ci-dessus.</p>
@@ -229,7 +240,7 @@ export default function CommandCenter() {
               <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold text-white">Connexion modèle</h2><span className={`rounded-full px-2 py-1 text-[10px] ${statusClass(modelStatus)}`}>{modelStatusLabel}</span></div>
               <p className="text-sm font-medium text-white">{dashboard?.model.provider}</p>
               {dashboard?.model.model && <p className="mt-1 text-xs text-ink-300">Modèle utilisé : {dashboard.model.model}</p>}
-              <p className="mt-2 text-xs text-ink-300">{modelStatus === 'available' ? `${dashboard?.model.models?.length ?? 0} modèle(s) détecté(s) via l’API xAI.` : dashboard?.model.error || 'Aucun modèle vérifié.'}</p>
+              <p className="mt-2 text-xs text-ink-300">{modelStatus === 'local_only' ? 'Mode local actif. Aucun modèle ni statut fournisseur n’a été vérifié.' : modelStatus === 'available' ? `${dashboard?.model.models?.length ?? 0} modèle(s) détecté(s) via l’API xAI.` : dashboard?.model.error || 'Aucun modèle vérifié.'}</p>
             </section>
             <section className="card rounded-2xl p-5">
               <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold text-white">Activité récente</h2><button onClick={() => setTab('logs')} className="text-xs text-accent-blue">Journal</button></div>
@@ -286,11 +297,11 @@ export default function CommandCenter() {
 
       {tab === 'models' && (
         <section className="card rounded-2xl p-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div><h2 className="text-sm font-semibold text-white">Modèles xAI détectés</h2><p className="mt-1 text-xs text-ink-300">La liste provient de l’API xAI; aucune connexion fictive n’est préremplie.</p></div>
+            <div className="mb-4 flex items-center justify-between gap-3">
+             <div><h2 className="text-sm font-semibold text-white">Modèles xAI détectés</h2><p className="mt-1 text-xs text-ink-300">{modelStatus === 'local_only' ? 'Aucune requête fournisseur n’est effectuée en mode local.' : 'La liste provient de l’API xAI; aucune connexion fictive n’est préremplie.'}</p></div>
             <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] ${statusClass(modelStatus)}`}>{modelStatusLabel}</span>
           </div>
-          {dashboard?.model.models?.length ? <div className="grid gap-3 sm:grid-cols-2">{dashboard.model.models.map(model => <div key={model} className="rounded-xl border border-nexora-500/10 p-4"><p className="text-sm font-medium text-white">{model}</p><p className="mt-1 text-xs text-ink-400">{model === dashboard.model.model ? 'Sélectionné automatiquement par le serveur' : 'Disponible via l’intégration'}</p></div>)}</div> : <div role="status" className="rounded-xl border border-accent-orange/15 p-4 text-sm text-ink-200">{dashboard?.model.error || 'Aucun modèle retourné par xAI.'}</div>}
+          {dashboard?.model.models?.length ? <div className="grid gap-3 sm:grid-cols-2">{dashboard.model.models.map(model => <div key={model} className="rounded-xl border border-nexora-500/10 p-4"><p className="text-sm font-medium text-white">{model}</p><p className="mt-1 text-xs text-ink-400">{model === dashboard.model.model ? 'Sélectionné automatiquement par le serveur' : 'Disponible via l’intégration'}</p></div>)}</div> : <div role="status" className="rounded-xl border border-accent-orange/15 p-4 text-sm text-ink-200">{modelStatus === 'local_only' ? 'Mode local actif : xAI n’a pas été contacté et aucun modèle n’a été vérifié.' : dashboard?.model.error || 'Aucun modèle retourné par xAI.'}</div>}
           <button onClick={() => void refresh(true)} disabled={refreshing} className="mt-4 inline-flex items-center gap-2 rounded-xl glass px-4 py-2 text-xs text-white disabled:opacity-50"><RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} /> Actualiser les modèles</button>
         </section>
       )}
@@ -339,6 +350,7 @@ function MissionCard({ mission, agent }: { mission: AiMission; agent?: AiAgent }
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-white">{mission.title}</h3><span className={`rounded-full px-2 py-1 text-[10px] ${statusClass(mission.status)}`}>{missionLabels[mission.status]}</span><span className="rounded-full bg-ink-700/40 px-2 py-1 text-[10px] text-ink-300">Priorité {priorityLabels[mission.priority]}</span></div>
           <span className={`mb-2 inline-flex rounded-full border px-2 py-1 text-[10px] ${mission.executionMode === 'local_test' ? 'border-accent-purple/40 text-ink-100' : 'border-accent-blue/30 text-accent-blue'}`}>{mission.executionMode === 'local_test' ? 'SIMULATION LOCALE · 0 jeton xAI' : 'Mission xAI réelle'}</span>
+          {mission.creatorVideoId && <span title={`Identifiant vidéo : ${mission.creatorVideoId}`} className="mb-2 ml-2 inline-flex rounded-full border border-accent-blue/20 bg-accent-blue/5 px-2 py-1 text-[10px] text-accent-blue">Vidéo liée · {mission.creatorVideoId.slice(-8)}</span>}
           <p className="text-xs text-ink-300">{mission.description}</p>
           <p className="mt-1 text-[10px] text-ink-400">{agent?.name ?? 'Agent'} · {dateLabel(mission.createdAt)}{mission.promptTokens + mission.completionTokens > 0 ? ` · ${mission.promptTokens + mission.completionTokens} tokens` : ''}</p>
           {mission.toolsUsed.length > 0 && <p className="mt-2 text-[10px] text-accent-blue">Outils utilisés : {mission.toolsUsed.map(tool => toolLabels[tool] ?? tool).join(' · ')}</p>}

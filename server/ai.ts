@@ -255,6 +255,7 @@ function serializeMission(row: Record<string, unknown>) {
     priority: row.priority,
     status: row.status,
     executionMode: row.execution_mode ?? 'xai',
+    creatorVideoId: row.creator_video_id ?? null,
     result: row.result,
     errorMessage: row.error_message,
     toolsUsed: row.tools_used ?? [],
@@ -373,7 +374,7 @@ router.get('/command-center', requireEntitlement('commandCenter'), asyncHandler(
   const [settings, missions, logs, approvals, usage] = await Promise.all([
     pool.query('SELECT agent_id, status FROM ai_agent_settings WHERE owner_id = $1', [owner]),
     pool.query(
-      `SELECT id, agent_id, title, description, priority, status, execution_mode, result, error_message, tools_used,
+      `SELECT id, agent_id, title, description, priority, status, execution_mode, creator_video_id, result, error_message, tools_used,
               prompt_tokens, completion_tokens, created_at, started_at, completed_at
          FROM ai_missions WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 50`,
       [owner],
@@ -398,13 +399,15 @@ router.get('/command-center', requireEntitlement('commandCenter'), asyncHandler(
     ),
   ]);
 
-  let model = { provider: 'xAI', status: 'unavailable', model: null as string | null, models: [] as string[], error: '' };
-  try {
-    const available = await getModels();
-    model = { provider: 'xAI', status: 'available', model: available.selectedModel, models: available.modelIds, error: '' };
-  } catch (error) {
-    model.error = error instanceof ProviderError ? error.message : 'Le statut xAI ne peut pas être vérifié.';
-    model.status = error instanceof ProviderError && error.code === 'xai_credits' ? 'credits_required' : 'unavailable';
+  let model = { provider: 'xAI', status: 'local_only', model: null as string | null, models: [] as string[], error: 'Mode local : aucun appel xAI, même pour vérifier les modèles. L’accès réel reste non vérifié; les erreurs 403 ou crédits ne sont pas résolues par la simulation.' };
+  if (req.query.localOnly === 'false') {
+    try {
+      const available = await getModels();
+      model = { provider: 'xAI', status: 'available', model: available.selectedModel, models: available.modelIds, error: '' };
+    } catch (error) {
+      model.error = error instanceof ProviderError ? error.message : 'Le statut xAI ne peut pas être vérifié.';
+      model.status = error instanceof ProviderError && error.code === 'xai_credits' ? 'credits_required' : 'unavailable';
+    }
   }
 
   const statuses = new Map<string, string>(settings.rows.map((row) => [row.agent_id, row.status]));

@@ -8,3 +8,9 @@ L’utilisateur souhaite pouvoir simuler explicitement une mission locale dans l
 **Why:** il a demandé un parcours de test utilisable malgré le blocage du fournisseur. Cela ne signifie pas qu’une simulation doit passer pour une véritable exécution IA.
 
 **How to apply:** conserver un avertissement clair sur xAI, étiqueter les sorties locales et les persister séparément des exécutions réelles. Ne jamais convertir silencieusement un échec xAI en faux succès. Garder la séparation Admin/paliers et la propriété des données.
+
+Pour l’espace vidéo, le parcours de test doit rester sans appel xAI, y compris les vérifications de modèles du Command Center local.
+
+**Why:** l’utilisateur a demandé de conserver une simulation vidéo locale « sans appel xAI ni crédit payant ».
+
+**How to apply:** indiquer un état fournisseur non vérifié plutôt que d’appeler xAI en arrière-plan ou de prétendre qu’un ancien blocage de crédits a disparu.

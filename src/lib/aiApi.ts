@@ -9,7 +9,7 @@ export interface AiMessage {
 
 export interface AiStatus {
   provider: 'xAI';
-  status: 'available' | 'credits_required' | 'unavailable';
+  status: 'available' | 'credits_required' | 'unavailable' | 'local_only';
   model?: string;
   models?: string[];
   error?: string;
@@ -29,6 +29,7 @@ export interface AiAgent {
 }
 
 export interface AiMission {
+  creatorVideoId?: string | null;
   id: string;
   agentId: string;
   title: string;

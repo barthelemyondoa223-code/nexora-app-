@@ -1,7 +1,7 @@
 import { useApp } from '@/context/AppContext';
 import type { Page } from '@/types';
 import { plans, statusLabels } from '../../shared/subscriptions';
-import { Home, Compass, PlusSquare, ShoppingBag, MessageCircle, User, Wallet, Store, Bot, Shield, Crown, Settings, Network } from 'lucide-react';
+import { Home, Compass, PlusSquare, ShoppingBag, MessageCircle, User, Wallet, Store, Bot, Shield, Crown, Settings, Network, Video } from 'lucide-react';
 
 interface NavItem {
   page: Page;
@@ -20,6 +20,7 @@ const navItems: NavItem[] = [
 ];
 
 const secondaryItems: NavItem[] = [
+  { page: 'creator-studio', label: 'Studio Créateur', icon: Video },
   { page: 'subscriptions', label: 'Abonnements', icon: Crown },
   { page: 'wallet', label: 'NexWallet', icon: Wallet },
   { page: 'seller-studio', label: 'Studio Vendeur', icon: Store },
