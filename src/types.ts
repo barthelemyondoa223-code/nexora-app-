@@ -87,6 +87,7 @@ export interface ProductRef {
 
 export interface Product {
   id: string;
+  source?: 'local' | 'shopify';
   name: string;
   description: string;
   price: number;

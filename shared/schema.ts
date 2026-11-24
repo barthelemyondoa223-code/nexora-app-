@@ -77,7 +77,7 @@ export const sandboxWalletLedger = pgTable('sandbox_wallet_ledger', {
   note: text('note').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [
-  uniqueIndex('sandbox_wallet_ledger_user_request_unique').on(table.userId, table.requestId),
+  uniqueIndex('sandbox_wallet_ledger_user_kind_request_unique').on(table.userId, table.kind, table.requestId),
   index('sandbox_wallet_ledger_user_created_idx').on(table.userId, table.createdAt),
 ]);
 

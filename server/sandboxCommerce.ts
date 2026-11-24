@@ -1,5 +1,4 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
-import { randomUUID } from 'node:crypto';
 import { pool } from './db.js';
 import { getCatalog } from './shopify.js';
 import { plans } from '../shared/subscriptions.js';
@@ -55,6 +54,7 @@ router.get('/wallet', wrap(async (req, res) => {
 }));
 
 router.post('/wallet/topups', wrap(async (req, res) => {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) { res.status(400).json({ error:'Recharge Sandbox invalide.' }); return; }
   const { amountCents, requestId } = req.body ?? {};
   if (Object.keys(req.body ?? {}).some(key => !['amountCents','requestId'].includes(key)) ||
       !Number.isSafeInteger(amountCents) || !TOPUP_OPTIONS.has(amountCents) || !validRequestId(requestId)) {
@@ -64,12 +64,17 @@ router.post('/wallet/topups', wrap(async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const previous = await client.query('SELECT balance_after_cents FROM sandbox_wallet_ledger WHERE user_id=$1 AND request_id=$2', [owner(req), requestId]);
+    const previous = await client.query(`SELECT balance_after_cents FROM sandbox_wallet_ledger WHERE user_id=$1 AND kind='test_topup' AND request_id=$2`, [owner(req), requestId]);
     if (previous.rowCount) {
       await client.query('COMMIT');
       res.json({ balanceCents: previous.rows[0].balance_after_cents, creditedCents: amountCents, idempotent: true }); return;
     }
     const wallet = await client.query('SELECT balance_cents FROM sandbox_wallets WHERE user_id=$1 FOR UPDATE', [owner(req)]);
+    const raced = await client.query(`SELECT balance_after_cents FROM sandbox_wallet_ledger WHERE user_id=$1 AND kind='test_topup' AND request_id=$2`, [owner(req),requestId]);
+    if (raced.rowCount) {
+      await client.query('COMMIT');
+      res.json({ balanceCents:raced.rows[0].balance_after_cents,creditedCents:amountCents,idempotent:true }); return;
+    }
     const used = await client.query(
       `SELECT COALESCE(sum(amount_cents),0)::int AS total FROM sandbox_wallet_ledger
        WHERE user_id=$1 AND kind='test_topup' AND created_at>=date_trunc('day',now())`, [owner(req)],
@@ -93,6 +98,7 @@ router.post('/wallet/topups', wrap(async (req, res) => {
 type PurchaseLine = { source: 'local' | 'shopify'; productId: string; variantId?: string; quantity: number };
 type PricedLine = PurchaseLine & { name: string; unitPriceCents: number; currency: string; imageUrl: string | null };
 router.post('/orders', wrap(async (req, res) => {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) { res.status(400).json({ error:'Panier sandbox invalide.' }); return; }
   const { requestId, lines } = req.body ?? {};
   if (Object.keys(req.body ?? {}).some(key => !['requestId','lines'].includes(key)) ||
       !validRequestId(requestId) || !Array.isArray(lines) || lines.length < 1 || lines.length > 20) {
@@ -162,7 +168,7 @@ router.post('/orders', wrap(async (req, res) => {
       priced.push({ ...line, name:item.name, unitPriceCents:item.price_cents, currency:'USD', imageUrl:item.image_url });
     }
     const totalCents = priced.reduce((sum, line) => sum + line.unitPriceCents * line.quantity, 0);
-    if (!Number.isSafeInteger(totalCents) || totalCents <= 0 || totalCents > 1_000_000_000) {
+    if (!Number.isSafeInteger(totalCents) || totalCents < 0 || totalCents > 1_000_000_000) {
       await client.query('ROLLBACK'); res.status(400).json({ error: 'Montant du panier hors limites.' }); return;
     }
     if (wallet.rows[0].balance_cents < totalCents) {
@@ -191,6 +197,7 @@ router.post('/orders', wrap(async (req, res) => {
 }));
 
 router.post('/subscriptions', wrap(async (req, res) => {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) { res.status(400).json({ error:'Demande d’abonnement invalide.' }); return; }
   const { planId,billingCycle,requestId } = req.body ?? {};
   if (Object.keys(req.body ?? {}).some(key => !['planId','billingCycle','requestId'].includes(key)) ||
       !['premium','pro'].includes(planId) || !['monthly','yearly'].includes(billingCycle) || !validRequestId(requestId)) {
@@ -205,7 +212,7 @@ router.post('/subscriptions', wrap(async (req, res) => {
     await client.query('BEGIN');
     const previous = await client.query(
       `SELECT l.reference_id,w.balance_cents FROM sandbox_wallet_ledger l JOIN sandbox_wallets w ON w.user_id=l.user_id
-       WHERE l.user_id=$1 AND l.request_id=$2`, [owner(req),requestId],
+       WHERE l.user_id=$1 AND l.kind='test_subscription' AND l.request_id=$2`, [owner(req),requestId],
     );
     if (previous.rowCount) {
       await client.query('COMMIT');
@@ -213,6 +220,15 @@ router.post('/subscriptions', wrap(async (req, res) => {
       res.json({ subscription: membership, balanceCents:previous.rows[0].balance_cents,idempotent:true }); return;
     }
     const wallet = await client.query('SELECT balance_cents FROM sandbox_wallets WHERE user_id=$1 FOR UPDATE', [owner(req)]);
+    const raced = await client.query(
+      `SELECT l.reference_id,w.balance_cents FROM sandbox_wallet_ledger l JOIN sandbox_wallets w ON w.user_id=l.user_id
+       WHERE l.user_id=$1 AND l.kind='test_subscription' AND l.request_id=$2`, [owner(req),requestId],
+    );
+    if (raced.rowCount) {
+      await client.query('COMMIT');
+      const membership=(await client.query('SELECT * FROM sandbox_subscriptions WHERE id=$1',[raced.rows[0].reference_id])).rows[0];
+      res.json({subscription:membership,balanceCents:raced.rows[0].balance_cents,idempotent:true}); return;
+    }
     if (wallet.rows[0].balance_cents < priceCents) {
       await client.query('ROLLBACK'); res.status(402).json({ error:'Crédits sandbox insuffisants. Ajoutez des crédits fictifs dans NexWallet pour continuer.' }); return;
     }
@@ -236,7 +252,7 @@ router.post('/subscriptions', wrap(async (req, res) => {
 }));
 
 router.post('/subscriptions/cancel', wrap(async (req, res) => {
-  if (req.body && Object.keys(req.body).length) { res.status(400).json({ error:'La requête d’annulation ne prend aucun paramètre.' }); return; }
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length) { res.status(400).json({ error:'La requête d’annulation ne prend aucun paramètre.' }); return; }
   const result = await pool.query(
     `UPDATE sandbox_subscriptions SET status='canceled',ends_at=now()
      WHERE id=(SELECT id FROM sandbox_subscriptions WHERE user_id=$1 AND status='active' AND ends_at>now() ORDER BY starts_at DESC LIMIT 1)
