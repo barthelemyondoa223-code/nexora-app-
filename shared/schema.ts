@@ -1,4 +1,5 @@
-import { pgEnum, pgTable, text, timestamp, varchar, uuid, boolean, uniqueIndex, index, integer, primaryKey } from 'drizzle-orm/pg-core';
+import { pgEnum, pgTable, text, timestamp, varchar, uuid, boolean, uniqueIndex, index, integer, primaryKey, check } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 export const userRole = pgEnum('user_role', ['member', 'creator', 'seller', 'admin']);
 
@@ -41,7 +42,7 @@ export const sandboxWallets = pgTable('sandbox_wallets', {
   userId: text('user_id').primaryKey().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
   balanceCents: integer('balance_cents').notNull().default(0),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, table => [check('sandbox_wallets_nonnegative_balance_check', sql`${table.balanceCents} >= 0`)]);
 
 export const sandboxOrders = pgTable('sandbox_orders', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -51,7 +52,10 @@ export const sandboxOrders = pgTable('sandbox_orders', {
   currency: varchar('currency', { length: 3 }).notNull().default('USD'),
   status: varchar('status', { length: 24 }).notNull().default('sandbox_paid'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, table => [uniqueIndex('sandbox_orders_user_request_unique').on(table.userId, table.idempotencyKey)]);
+}, table => [
+  uniqueIndex('sandbox_orders_user_request_unique').on(table.userId, table.idempotencyKey),
+  check('sandbox_orders_nonnegative_total_check', sql`${table.totalCents} >= 0`),
+]);
 
 export const sandboxOrderLines = pgTable('sandbox_order_lines', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -64,7 +68,10 @@ export const sandboxOrderLines = pgTable('sandbox_order_lines', {
   unitPriceCents: integer('unit_price_cents').notNull(),
   currency: varchar('currency', { length: 3 }).notNull().default('USD'),
   imageUrl: text('image_url'),
-});
+}, table => [
+  check('sandbox_order_lines_positive_quantity_check', sql`${table.quantity} > 0`),
+  check('sandbox_order_lines_nonnegative_price_check', sql`${table.unitPriceCents} >= 0`),
+]);
 
 export const sandboxWalletLedger = pgTable('sandbox_wallet_ledger', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -79,6 +86,7 @@ export const sandboxWalletLedger = pgTable('sandbox_wallet_ledger', {
 }, table => [
   uniqueIndex('sandbox_wallet_ledger_user_kind_request_unique').on(table.userId, table.kind, table.requestId),
   index('sandbox_wallet_ledger_user_created_idx').on(table.userId, table.createdAt),
+  check('sandbox_wallet_ledger_nonnegative_balance_check', sql`${table.balanceAfterCents} >= 0`),
 ]);
 
 export const sandboxSubscriptions = pgTable('sandbox_subscriptions', {
@@ -92,7 +100,11 @@ export const sandboxSubscriptions = pgTable('sandbox_subscriptions', {
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull().defaultNow(),
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, table => [index('sandbox_subscriptions_user_status_idx').on(table.userId, table.status, table.endsAt)]);
+}, table => [
+  index('sandbox_subscriptions_user_status_idx').on(table.userId, table.status, table.endsAt),
+  check('sandbox_subscriptions_nonnegative_price_check', sql`${table.priceCents} >= 0`),
+  check('sandbox_subscriptions_billing_cycle_check', sql`${table.billingCycle} IN ('monthly','yearly')`),
+]);
 
 export const subscriptionTestAudit = pgTable('subscription_test_audit', {
   id: uuid('id').defaultRandom().primaryKey(),

@@ -19,7 +19,7 @@ Dans **Paramètres → Abonnement / test interne**, chaque utilisateur authentif
 - Les droits sont recalculés côté serveur à chaque requête protégée. Le navigateur reçoit les mêmes droits pour afficher les liens.
 - Le sélecteur et les droits de test sont actifs uniquement hors `NODE_ENV=production`. En production, le sélecteur renvoie 404 et les paliers de test stockés sont ignorés.
 - Le déploiement normal utilise `npm start`, qui fixe `NODE_ENV=production`. Ne pas utiliser la commande de développement pour publier.
-- Aucun Stripe, Whop, essai automatique, débit, carte bancaire ni faux paiement n’est configuré.
+- Stripe et Whop ne sont pas connectés. Un parcours Sandbox interne distinct permet de tester achats et abonnements avec des crédits fictifs; il ne débite aucune carte et ne crée aucun paiement fournisseur. Voir `docs/sandbox-commerce.md`.
 - Aucun abonnement ne donne automatiquement un rôle administrateur. Les administrateurs validés conservent leurs droits indépendants.
 
 ## Accès effectifs
@@ -40,7 +40,7 @@ Les rôles vendeur/admin accordés indépendamment de l’abonnement sont conser
 
 Le Studio Vendeur permet d’ouvrir une boutique Nexora, puis de créer, modifier, publier/dépublier et supprimer ses produits en USD. Les données sont persistées dans PostgreSQL et chaque écriture est limitée au propriétaire de la boutique. La suppression d’un produit demande une confirmation.
 
-Les produits publiés apparaissent dans la boutique avec description, prix, stock et bouton de contact ouvrant une conversation réelle. Les vendeurs Business Studio sont classés avant les autres. **Ce catalogue ne traite pas de paiement en ligne.**
+Les produits publiés apparaissent dans la boutique avec description, prix, stock et bouton de contact ouvrant une conversation réelle. Les vendeurs Business Studio sont classés avant les autres. Le catalogue ne traite pas de paiement réel; l’achat Sandbox de développement est détaillé dans `docs/sandbox-commerce.md`.
 
 Les tableaux de bord et données Shopify du projet restent réservés aux rôles vendeur/admin déjà autorisés; un abonnement seul ne les expose pas. L’agent Commerce Business peut lire son propre catalogue Nexora, sans les produits privés ou commandes d’un autre compte.
 

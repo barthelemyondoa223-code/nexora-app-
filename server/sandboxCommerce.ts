@@ -12,7 +12,6 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const owner = (req: Request) => req.authUserId!;
 const MAX_DAILY_CREDITS_CENTS = 20_000;
 const TOPUP_OPTIONS = new Set([1_000, 2_500, 5_000]);
-const localProductVisibility = `(u.role IN ('seller','admin') OR (${internalTestEnabled ? 'true' : 'false'} AND sub.test_plan_id IN ('premium','pro')))`;
 
 function devOnly(_req: Request, res: Response, next: NextFunction) {
   if (!internalTestEnabled) { res.status(404).json({ error: 'Le commerce sandbox est désactivé en production.' }); return; }
@@ -64,14 +63,20 @@ router.post('/wallet/topups', wrap(async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const previous = await client.query(`SELECT balance_after_cents FROM sandbox_wallet_ledger WHERE user_id=$1 AND kind='test_topup' AND request_id=$2`, [owner(req), requestId]);
+    const previous = await client.query(`SELECT amount_cents,balance_after_cents FROM sandbox_wallet_ledger WHERE user_id=$1 AND kind='test_topup' AND request_id=$2`, [owner(req), requestId]);
     if (previous.rowCount) {
+      if (previous.rows[0].amount_cents !== amountCents) {
+        await client.query('ROLLBACK'); res.status(409).json({ error:'Cet identifiant de requête a déjà servi avec un autre montant.' }); return;
+      }
       await client.query('COMMIT');
       res.json({ balanceCents: previous.rows[0].balance_after_cents, creditedCents: amountCents, idempotent: true }); return;
     }
     const wallet = await client.query('SELECT balance_cents FROM sandbox_wallets WHERE user_id=$1 FOR UPDATE', [owner(req)]);
-    const raced = await client.query(`SELECT balance_after_cents FROM sandbox_wallet_ledger WHERE user_id=$1 AND kind='test_topup' AND request_id=$2`, [owner(req),requestId]);
+    const raced = await client.query(`SELECT amount_cents,balance_after_cents FROM sandbox_wallet_ledger WHERE user_id=$1 AND kind='test_topup' AND request_id=$2`, [owner(req),requestId]);
     if (raced.rowCount) {
+      if (raced.rows[0].amount_cents !== amountCents) {
+        await client.query('ROLLBACK'); res.status(409).json({ error:'Cet identifiant de requête a déjà servi avec un autre montant.' }); return;
+      }
       await client.query('COMMIT');
       res.json({ balanceCents:raced.rows[0].balance_after_cents,creditedCents:amountCents,idempotent:true }); return;
     }
@@ -155,12 +160,11 @@ router.post('/orders', wrap(async (req, res) => {
     const wallet = await client.query('SELECT balance_cents FROM sandbox_wallets WHERE user_id=$1 FOR UPDATE', [owner(req)]);
     for (const line of normalized.filter(item => item.source === 'local')) {
       const product = await client.query(
-        `SELECT p.*,s.name AS store_name ${`
-          FROM seller_products p JOIN seller_stores s ON s.id=p.store_id
-          JOIN user_profiles u ON u.clerk_user_id=s.owner_id
-          LEFT JOIN user_subscriptions sub ON sub.user_id=u.clerk_user_id
-          WHERE p.published=true AND ${localProductVisibility}
-        `} AND p.id=$1 FOR UPDATE OF p`,
+        `SELECT p.*,s.name AS store_name
+         FROM seller_products p JOIN seller_stores s ON s.id=p.store_id
+         JOIN user_profiles u ON u.clerk_user_id=s.owner_id
+         LEFT JOIN user_subscriptions sub ON sub.user_id=u.clerk_user_id
+         WHERE p.published=true AND ${sellerIsVisibleSql} AND p.id=$1 FOR UPDATE OF p`,
         [line.productId],
       );
       const item = product.rows[0];

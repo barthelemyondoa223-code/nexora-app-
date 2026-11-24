@@ -45,6 +45,7 @@ test('Sandbox credits, local purchases and paid tiers persist without payment pr
     const topupId=randomUUID();
     assert.equal((await request('/sandbox/wallet/topups','POST',{amountCents:5000,requestId:topupId})).status,201);
     assert.equal((await request('/sandbox/wallet/topups','POST',{amountCents:5000,requestId:topupId})).status,200);
+    assert.equal((await request('/sandbox/wallet/topups','POST',{amountCents:2500,requestId:topupId})).status,409);
     for(let i=0;i<3;i++) assert.equal((await request('/sandbox/wallet/topups','POST',{amountCents:5000,requestId:randomUUID()})).status,201);
     assert.equal((await request('/sandbox/wallet/topups','POST',{amountCents:1000,requestId:randomUUID()})).status,429);
     wallet=await json<{balanceCents:number;topUpOptionsCents:number[];ledger?:Array<unknown>;orders?:Array<unknown>}>(await request('/sandbox/wallet'));

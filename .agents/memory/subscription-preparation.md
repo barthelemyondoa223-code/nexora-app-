@@ -3,11 +3,11 @@ name: Abonnements en test interne
 description: Activation réelle des droits de test sans paiement ni rôle administrateur automatique
 ---
 
-L’utilisateur demande désormais l’activation réelle des avantages des paliers en mode test interne, avec un sélecteur permettant de basculer entre Basic, Créateur Pro et Business Studio, toujours sans Stripe ni Whop.
+L’utilisateur demande l’activation des avantages des paliers par sélecteur interne et par parcours de paiement Sandbox persistant en PostgreSQL, sans Stripe ni Whop. Les achats/abonnements de test emploient des crédits fictifs et ne doivent pas être confondus avec des paiements ou commandes réels.
 
-**Why:** il a explicitement remplacé la préparation sans droits activés par des fonctionnalités réellement accessibles en test.
+**Why:** il a explicitement demandé des achats de produits et abonnements testables en développement, tout en gardant le paiement réel désactivé.
 
-**How to apply:** ne pas remettre les avantages en simple liste préparatoire ni conditionner ces essais à un paiement. Les droits de test doivent rester distincts d’un abonnement payé et du rôle administrateur.
+**How to apply:** ne pas remettre les avantages en simple liste préparatoire ni conditionner les essais au paiement réel. Garder le sélecteur de droits distinct des débits Sandbox; isoler les commandes/crédits fictifs du Shopify réel, de l’inventaire et du rôle administrateur.
 
 L’utilisateur a défini l’accès complet au Command Center comme un avantage Business Studio, tout en maintenant qu’aucun palier ne donne automatiquement un rôle administrateur sans validation.
 

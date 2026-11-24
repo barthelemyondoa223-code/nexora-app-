@@ -50,7 +50,7 @@ export default function Subscriptions() {
       {subscriptionError && <p role="alert" className="mt-3 text-sm text-red-200">{subscriptionError} <button onClick={() => void refreshSubscription()} className="underline">Réessayer</button></p>}
       {subscription && <>
         <p className="mt-3 text-lg text-white">{currentPlan?.name}</p>
-        <p className="mt-1 text-sm text-ink-300">{subscription.testPlanId ? 'Accès accordé par le test interne, pas par un paiement.' : statusLabels[subscription.status]}</p>
+        <p className="mt-1 text-sm text-ink-300">{subscription.sandboxSubscription?.status==='active' ? 'Accès accordé par un abonnement Sandbox et des crédits fictifs.' : subscription.testPlanId ? 'Accès accordé par le test interne, pas par un paiement.' : statusLabels[subscription.status]}</p>
         <p className="mt-1 text-xs text-ink-400">Aucune facture ni prochaine échéance. Le rôle administrateur n’est jamais attribué par un palier.</p>
         {subscription.sandboxSubscription && <div className="mt-4 rounded-xl border border-accent-green/20 bg-accent-green/5 p-4">
           <p className="text-sm font-semibold text-white">Abonnement Sandbox · {subscription.sandboxSubscription.status==='active'?'actif':subscription.sandboxSubscription.status==='canceled'?'annulé':'expiré'}</p>
@@ -63,10 +63,11 @@ export default function Subscriptions() {
     {subscription?.internalTestEnabled && <section className="mb-6 rounded-2xl border border-accent-orange/30 p-5">
       <label htmlFor="test-plan" className="font-semibold text-white">Sélecteur de test interne</label>
       <p className="mb-3 mt-2 text-sm text-ink-300">Modifie uniquement votre compte connecté dans cet aperçu de développement. Le choix persiste en base et chaque changement est journalisé. Les droits de test sont ignorés en production.</p>
-      <select id="test-plan" value={subscription.effectivePlanId} disabled={saving} onChange={event => void changePlan(event.target.value as Exclude<PlanId, 'vip'>)}
+      <select id="test-plan" value={subscription.effectivePlanId} disabled={saving || subscription.sandboxSubscription?.status==='active'} onChange={event => void changePlan(event.target.value as Exclude<PlanId, 'vip'>)}
         className="w-full rounded-xl border border-nexora-500/20 bg-ink-800 p-3 text-white disabled:opacity-50">
         {plans.map(plan => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
       </select>
+      {subscription.sandboxSubscription?.status==='active' && <p className="mt-2 text-xs text-ink-400">Annulez d’abord l’abonnement Sandbox pour modifier le palier via le sélecteur interne.</p>}
       {saving && <p role="status" className="mt-2 text-sm text-ink-300">Application des droits…</p>}
     </section>}
     {feedback && <p role="status" className="mb-4 text-sm text-accent-green">{feedback}</p>}
@@ -105,7 +106,7 @@ export default function Subscriptions() {
         {plan.annualPriceCents !== null && <p className="mt-1 text-sm text-ink-200">ou {formatPlanPrice(plan.annualPriceCents)} / an</p>}
         <h3 className="mt-4 text-sm text-ink-200">Avantages du palier</h3>
         <ul className="my-3 list-inside list-disc space-y-2 text-sm text-ink-300">{[...plan.included, ...plan.planned].map(item => <li key={item}>{item}</li>)}</ul>
-        <p className="text-xs text-ink-400">{plan.id === 'basic' ? 'Accès gratuit conservé.' : 'Avantages principaux accessibles par le sélecteur interne; aucune souscription payante.'}</p>
+        <p className="text-xs text-ink-400">{plan.id === 'basic' ? 'Accès gratuit conservé.' : 'Avantages accessibles en test interne ou via un abonnement Sandbox avec crédits fictifs; aucun paiement réel.'}</p>
       </article>)}
     </div>
     <section className="card mt-6 rounded-2xl p-5">

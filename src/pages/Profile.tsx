@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { countries, formatNumber } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
-import { getSocialUser, openConversation, setUserFollow, type SocialUser, type SocialPost } from '@/lib/socialApi';
+import { getSocialUser, openConversation, setUserFollow, type SocialUser } from '@/lib/socialApi';
 import { ArrowLeft, Bookmark, CheckCircle2, Heart, MessageCircle, Settings, UserPlus, UserCheck, Video, Clapperboard } from 'lucide-react';
 
 type ProfileTab = 'posts' | 'videos' | 'liked' | 'saved';
