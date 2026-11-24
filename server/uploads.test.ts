@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { pool } from './db.js';
 import socialRouter from './social.js';
+import storesRouter from './stores.js';
 import { uploadApiRouter, uploadedMediaRouter } from './uploads.js';
 
 test('local uploads validate file signatures and respect social post visibility',async()=>{
@@ -20,6 +21,7 @@ test('local uploads validate file signatures and respect social post visibility'
   app.use('/api/upload',uploadApiRouter);
   app.use('/uploads',uploadedMediaRouter);
   app.use('/api/social',socialRouter);
+  app.use('/api/stores',storesRouter);
   app.use((error:unknown,_req:express.Request,res:express.Response,next:express.NextFunction)=>{
     void next;
     res.status(500).json({error:error instanceof Error?error.message:'Unexpected failure'});
@@ -34,8 +36,8 @@ test('local uploads validate file signatures and respect social post visibility'
   const filenames:string[]=[];
   try{
     await pool.query(
-      `INSERT INTO user_profiles(clerk_user_id,display_name,username) VALUES
-       ($1,'Upload owner','upload_owner_test'),($2,'Upload follower','upload_follower_test'),($3,'Upload stranger','upload_stranger_test')`,
+       `INSERT INTO user_profiles(clerk_user_id,display_name,username,role) VALUES
+        ($1,'Upload owner','upload_owner_test','seller'),($2,'Upload follower','upload_follower_test','member'),($3,'Upload stranger','upload_stranger_test','seller')`,
       [owner,follower,stranger],
     );
     await pool.query('INSERT INTO social_follows(follower_id,followed_id) VALUES($1,$2)',[follower,owner]);
@@ -76,6 +78,15 @@ test('local uploads validate file signatures and respect social post visibility'
     assert.match(anonymous.headers.get('content-type')||'',/image\/png/);
     assert.equal(anonymous.headers.get('x-content-type-options'),'nosniff');
     assert.equal((await request(`/api/social/posts?postId=${followerPost}`,stranger)).status,200);
+
+    assert.equal((await request('/api/stores/mine',owner,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Upload shop',description:''})})).status,200);
+    assert.equal((await request('/api/stores/mine',stranger,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Other shop',description:''})})).status,200);
+    const productBody={name:'Uploaded product',description:'Image import test',priceCents:1500,stock:2,imageUrl:media.url,published:true};
+    const productResponse=await request('/api/stores/products',owner,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(productBody)});
+    assert.equal(productResponse.status,201);
+    const product=await readJson<{product:{id:string;image_url:string}}>(productResponse);
+    assert.equal(product.product.image_url,media.url);
+    assert.equal((await request('/api/stores/products',stranger,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...productBody,name:'Unauthorized reuse'})})).status,400);
 
     const mp4=Buffer.alloc(24);
     mp4.writeUInt32BE(24,0);mp4.write('ftyp',4);mp4.write('isom',8);mp4.write('isom',16);mp4.write('mp42',20);

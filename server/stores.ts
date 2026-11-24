@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { pool } from './db.js';
 import { internalTestEnabled, requireEntitlement } from './entitlements.js';
 import { sellerIsVisibleSql } from './storeVisibility.js';
+import { ownsLocalUpload } from './uploads.js';
 
 const router = Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -65,14 +66,23 @@ function validProduct(input: Record<string, unknown> | undefined) {
     !Number.isSafeInteger(input.stock) || Number(input.stock) < 0 || Number(input.stock) > 1_000_000 ||
     typeof input.published !== 'boolean') return false;
   if (input.imageUrl) {
-    try { if (typeof input.imageUrl !== 'string' || input.imageUrl.length > 2000 || new URL(input.imageUrl).protocol !== 'https:') return false; }
-    catch { return false; }
+    if (typeof input.imageUrl !== 'string' || input.imageUrl.length > 2000) return false;
+    if (!input.imageUrl.startsWith('/uploads/')) {
+      try { if (new URL(input.imageUrl).protocol !== 'https:') return false; }
+      catch { return false; }
+    } else if (!/^\/uploads\/[0-9a-f-]{36}\.(?:jpe?g|png|webp|gif|avif)$/i.test(input.imageUrl)) return false;
   }
   return true;
 }
 
+async function ownsProductImage(ownerId: string, imageUrl: unknown) {
+  return typeof imageUrl !== 'string' || !imageUrl.startsWith('/uploads/') ||
+    await ownsLocalUpload(ownerId, imageUrl, 'image');
+}
+
 router.post('/products', wrap(async (req, res) => {
-  if (!validProduct(req.body)) { res.status(400).json({ error: 'Produit invalide : nom, prix USD, stock entier et image HTTPS attendus.' }); return; }
+  if (!validProduct(req.body)) { res.status(400).json({ error: 'Produit invalide : nom, prix USD, stock entier et image HTTPS ou import local attendus.' }); return; }
+  if (!(await ownsProductImage(req.authUserId!, req.body.imageUrl))) { res.status(400).json({ error: 'Cette image locale n’appartient pas à votre compte ou n’est pas une image valide.' }); return; }
   const { name, description, priceCents, stock, imageUrl, published } = req.body;
   const result = await pool.query(
     `INSERT INTO seller_products (store_id, name, description, price_cents, stock, image_url, published)
@@ -85,6 +95,7 @@ router.post('/products', wrap(async (req, res) => {
 
 router.put('/products/:id', wrap(async (req, res) => {
   if (!uuid.test(String(req.params.id)) || !validProduct(req.body)) { res.status(400).json({ error: 'Produit invalide.' }); return; }
+  if (!(await ownsProductImage(req.authUserId!, req.body.imageUrl))) { res.status(400).json({ error: 'Cette image locale n’appartient pas à votre compte ou n’est pas une image valide.' }); return; }
   const { name, description, priceCents, stock, imageUrl, published } = req.body;
   const result = await pool.query(
     `UPDATE seller_products p SET name = $3, description = $4, price_cents = $5, stock = $6, image_url = $7, published = $8

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { storeRequest, type ProductInput, type SellerProduct, type SellerStore } from '@/lib/storesApi';
 import { formatPlanPrice } from '../../shared/subscriptions';
 import { useApp } from '@/context/AppContext';
+import LocalMediaUpload from '@/components/LocalMediaUpload';
 
 const emptyProduct: ProductInput = { name: '', description: '', priceCents: 0, stock: 0, imageUrl: '', published: false };
 const inputClass = 'w-full rounded-xl border border-nexora-500/20 bg-ink-800 p-3 text-sm text-white';
@@ -65,7 +66,13 @@ export default function LocalSellerStudio() {
           <label className="text-sm text-ink-200">Prix ($ USD)<input required type="number" min="0" max="1000000" step="0.01" value={product.priceCents / 100} onChange={event => setProduct({ ...product, priceCents: Math.round(Number(event.target.value) * 100) })} className={inputClass} /></label>
           <label className="text-sm text-ink-200">Stock<input required type="number" min="0" max="1000000" step="1" value={product.stock} onChange={event => setProduct({ ...product, stock: Number(event.target.value) })} className={inputClass} /></label>
         </div>
-        <label className="block text-sm text-ink-200">Image HTTPS (facultative)<input type="url" maxLength={2000} value={product.imageUrl} onChange={event => setProduct({ ...product, imageUrl: event.target.value })} className={inputClass} /></label>
+         <div className="space-y-2">
+           <label className="block text-sm text-ink-200">Image du produit (facultative)
+             <input type="text" inputMode="url" maxLength={2000} value={product.imageUrl} onChange={event => setProduct({ ...product, imageUrl: event.target.value })} placeholder="https://… ou /uploads/…" className={inputClass} />
+           </label>
+           <LocalMediaUpload kind="image" accept="image/*" disabled={saving} onUploaded={media => setProduct(current => ({ ...current, imageUrl: media.url }))} />
+           {product.imageUrl&&<img src={product.imageUrl} alt="Aperçu de l’image du produit" className="max-h-48 max-w-full rounded-xl border border-white/10 object-contain" />}
+         </div>
         <label className="flex gap-2 text-sm text-ink-200"><input type="checkbox" checked={product.published} onChange={event => setProduct({ ...product, published: event.target.checked })} /> Publier dans la boutique Nexora</label>
         <button disabled={saving} className="rounded-xl bg-gradient-accent px-4 py-3 text-sm text-white disabled:opacity-50">Enregistrer le produit</button>
         {editing && <button type="button" onClick={() => { setEditing(null); setProduct(emptyProduct); }} className="ml-3 text-sm text-ink-200">Annuler la modification</button>}
