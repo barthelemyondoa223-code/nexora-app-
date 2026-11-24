@@ -16,15 +16,23 @@ function makeShareUrl(postId: string) {
 export default function Home() {
   const { pageData, navigate, showToast } = useApp();
   const requestedPostId = typeof pageData?.postId === 'string' ? pageData.postId : undefined;
+  const [feedMode,setFeedMode]=useState<'discover'|'following'>('discover');
   const { posts, setPosts, loading, error, refresh, toggleLike, toggleSave, comment } = useSocialPosts({
     postId: requestedPostId,
-    mediaType: requestedPostId ? undefined : 'video',
+    feed: requestedPostId ? undefined : feedMode,
+    mediaType: requestedPostId ? undefined : feedMode==='discover'?'video':undefined,
   });
   const [currentIndex, setCurrentIndex] = useState(0);
   const [muted, setMuted] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
   const followLocks = useRef(new Set<string>());
   const countedViews = useRef(new Set<string>());
+
+  useEffect(()=>{
+    setCurrentIndex(0);
+    countedViews.current.clear();
+    containerRef.current?.scrollTo({top:0,behavior:'instant'});
+  },[feedMode]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -114,21 +122,29 @@ export default function Home() {
     showToast(next?'Publication ajoutée à vos reposts.':'Repost retiré.');
   };
 
-  if (loading) return <div className="flex h-full items-center justify-center bg-ink-900 text-sm text-ink-200" role="status"><div className="w-full max-w-sm space-y-4 px-6"><div className="h-5 w-36 animate-pulse rounded bg-ink-700" /><div className="h-2 w-full animate-pulse rounded bg-ink-800" /><div className="h-4 w-3/4 animate-pulse rounded bg-ink-800" /></div></div>;
-  if (error) return <div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center"><p className="text-sm text-ink-200">{error}</p><button onClick={() => void refresh()} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm text-white">Réessayer</button></div>;
-  if (!posts.length) return <div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center text-white"><div className="rounded-2xl border border-accent-blue/20 bg-accent-blue/5 p-4 text-accent-blue"><Play size={22} /></div><h1 className="text-xl font-semibold">Le flux vidéo attend sa première publication</h1><p className="max-w-sm text-sm text-ink-200">Les vidéos publiées par la communauté apparaîtront ici, avec leurs liens vers de vrais articles.</p><button onClick={() => navigate('publish')} className="flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2 text-sm font-semibold"><Plus size={16} /> Publier</button></div>;
-
   return <div className="relative h-full min-h-0 overflow-hidden bg-black">
-    <div ref={containerRef} aria-label="Flux de vidéos" className="snap-y-feed h-full min-h-0">
-      {posts.map((post, index) => <VideoCard key={post.id} post={post} index={index} isActive={index === currentIndex} muted={muted}
-        onToggleMute={() => setMuted(value => !value)} onLike={() => toggleLike(post.id)} onSave={() => toggleSave(post.id)}
-        onFollow={() => handleFollow(post)} onComment={content => comment(post.id, content)}
-        onShareCount={count => updateShareCount(post.id, count)} onRepost={()=>toggleRepost(post)} showToast={showToast} />)}
+    <div className="absolute left-1/2 top-3 z-40 flex max-w-[calc(100%-1.25rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-white/10 bg-black/55 p-1 backdrop-blur-xl" role="tablist" aria-label="Choisir le flux">
+      <button role="tab" aria-selected={feedMode==='discover'} onClick={()=>setFeedMode('discover')} className={`whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-semibold transition sm:px-4 sm:text-xs ${feedMode==='discover'?'bg-white text-ink-900':'text-white/75 hover:text-white'}`}>Découverte / Pour toi</button>
+      <button role="tab" aria-selected={feedMode==='following'} onClick={()=>setFeedMode('following')} className={`whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-semibold transition sm:px-4 sm:text-xs ${feedMode==='following'?'bg-white text-ink-900':'text-white/75 hover:text-white'}`}>Suivis</button>
     </div>
-    <div className="absolute right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-2 md:flex">
-      <button onClick={() => moveTo(currentIndex - 1)} disabled={currentIndex === 0} aria-label="Vidéo précédente" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronUp size={20} /></button>
-      <button onClick={() => moveTo(currentIndex + 1)} disabled={currentIndex >= posts.length - 1} aria-label="Vidéo suivante" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronDown size={20} /></button>
-    </div>
+    {loading?<div className="flex h-full items-center justify-center bg-ink-900 text-sm text-ink-200" role="status"><div className="w-full max-w-sm space-y-4 px-6"><div className="h-5 w-36 animate-pulse rounded bg-ink-700" /><div className="h-2 w-full animate-pulse rounded bg-ink-800" /><div className="h-4 w-3/4 animate-pulse rounded bg-ink-800" /></div></div>:
+      error?<div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center"><p className="text-sm text-ink-200">{error}</p><button onClick={()=>void refresh()} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm text-white">Réessayer</button></div>:
+      !posts.length?<div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center text-white"><div className="rounded-2xl border border-accent-blue/20 bg-accent-blue/5 p-4 text-accent-blue"><Play size={22}/></div>
+        <h1 className="text-xl font-semibold">{feedMode==='discover'?'Le flux vidéo attend sa première publication':'Aucun contenu dans les comptes suivis'}</h1>
+        <p className="max-w-sm text-sm text-ink-200">{feedMode==='discover'?'Les vidéos publiques de la communauté apparaîtront ici.':'Suivez des créateurs pour retrouver leurs publications et vidéos dans cet onglet.'}</p>
+        {feedMode==='following'?<button onClick={()=>setFeedMode('discover')} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm font-semibold text-white">Explorer Découverte</button>:<button onClick={()=>navigate('publish')} className="flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2 text-sm font-semibold"><Plus size={16}/>Publier</button>}
+      </div>:<>
+        <div ref={containerRef} aria-label={feedMode==='discover'?'Flux vidéo Découverte':'Publications et vidéos des comptes suivis'} className="snap-y-feed h-full min-h-0">
+          {posts.map((post,index)=><VideoCard key={post.id} post={post} index={index} isActive={index===currentIndex} muted={muted}
+            onToggleMute={()=>setMuted(value=>!value)} onLike={()=>toggleLike(post.id)} onSave={()=>toggleSave(post.id)}
+            onFollow={()=>handleFollow(post)} onComment={content=>comment(post.id,content)}
+            onShareCount={count=>updateShareCount(post.id,count)} onRepost={()=>toggleRepost(post)} showToast={showToast}/>)}
+        </div>
+        <div className="absolute right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-2 md:flex">
+          <button onClick={()=>moveTo(currentIndex-1)} disabled={currentIndex===0} aria-label="Publication précédente" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronUp size={20}/></button>
+          <button onClick={()=>moveTo(currentIndex+1)} disabled={currentIndex>=posts.length-1} aria-label="Publication suivante" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronDown size={20}/></button>
+        </div>
+      </>}
   </div>;
 }
 

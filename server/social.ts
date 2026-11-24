@@ -81,10 +81,14 @@ router.get('/posts', asyncHandler(async (req, res) => {
   const authorId = typeof req.query.authorId === 'string' ? req.query.authorId : '';
   const postId = typeof req.query.postId === 'string' ? req.query.postId : '';
   const collection = typeof req.query.collection === 'string' ? req.query.collection : 'posts';
+  const feed = typeof req.query.feed === 'string' ? req.query.feed : '';
   const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   const mediaType = req.query.mediaType;
   if (!['posts','drafts','reposts'].includes(collection)) {
     res.status(400).json({ error: 'Collection de profil invalide.' }); return;
+  }
+  if(feed&&!['discover','following'].includes(feed)){
+    res.status(400).json({error:'Flux invalide.'});return;
   }
   if (collection === 'drafts' && authorId && authorId !== userId) {
     res.status(403).json({ error: 'Les brouillons et publications privées sont réservés à leur propriétaire.' }); return;
@@ -115,6 +119,12 @@ router.get('/posts', asyncHandler(async (req, res) => {
     filters.push(`(p.author_id=$1 OR (p.status='published' AND ${access}))`);
   } else if (mine) {
     filters.push('p.author_id=$1');
+  } else if(feed==='discover'){
+    filters.push(`p.status='published' AND p.visibility='public'`);
+  } else if(feed==='following'){
+    filters.push(`p.status='published' AND p.visibility IN ('public','followers')
+      AND EXISTS(SELECT 1 FROM social_follows feed_follow
+        WHERE feed_follow.follower_id=$1 AND feed_follow.followed_id=p.author_id)`);
   } else {
     filters.push(`p.status='published' AND ${access}`);
     if (authorId) {

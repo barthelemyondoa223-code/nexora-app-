@@ -51,7 +51,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video'; collection?: 'posts'|'drafts'|'reposts' } = {}) {
+export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video'; collection?: 'posts'|'drafts'|'reposts'; feed?:'discover'|'following' } = {}) {
   const params = new URLSearchParams();
   if (options.mine) params.set('mine', 'true');
   if (options.authorId) params.set('authorId', options.authorId);
@@ -60,6 +60,7 @@ export function getPosts(options: { mine?: boolean; authorId?: string; query?: s
   if (options.query?.trim()) params.set('q', options.query.trim());
   if (options.postId) params.set('postId', options.postId);
   if (options.mediaType) params.set('mediaType', options.mediaType);
+  if (options.feed) params.set('feed',options.feed);
   if (options.collection && options.collection !== 'posts') params.set('collection', options.collection);
   const suffix = params.size ? `?${params.toString()}` : '';
   return request<{ posts: SocialPost[] }>(`/posts${suffix}`);

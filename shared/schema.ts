@@ -162,6 +162,12 @@ export const socialPosts = pgTable('social_posts', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('social_posts_created_idx').on(table.createdAt), index('social_posts_author_idx').on(table.authorId)]);
 
+export const demoVideoSeeds = pgTable('demo_video_seeds', {
+  seedKey: varchar('seed_key', { length: 80 }).primaryKey(),
+  postId: uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const socialComments = pgTable('social_comments', {
   id: uuid('id').defaultRandom().primaryKey(),
   postId: uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),

@@ -18,6 +18,7 @@ import subscriptionsRouter from './subscriptions.js';
 import storesRouter from './stores.js';
 import sandboxCommerceRouter from './sandboxCommerce.js';
 import { uploadApiRouter, uploadedMediaRouter } from './uploads.js';
+import { seedDemoVideosIfNeeded } from './demoVideosSeed.js';
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 
 const app = express();
@@ -193,6 +194,9 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   if (res.headersSent) return;
   res.status(500).json({ error: 'The request could not be completed.' });
 });
+
+const seededVideos=await seedDemoVideosIfNeeded();
+if(seededVideos)console.log(`Ensured ${seededVideos} public demo videos.`);
 
 httpServer.listen(port, '0.0.0.0', () => {
   console.log(`NEXORA server listening on port ${port}`);
