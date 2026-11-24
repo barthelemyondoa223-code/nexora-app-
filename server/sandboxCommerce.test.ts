@@ -38,7 +38,7 @@ test('Sandbox credits, local purchases and paid tiers persist without payment pr
     const store=(await pool.query(`INSERT INTO seller_stores(owner_id,name) VALUES($1,'Temporary sandbox store') RETURNING id`,[seller])).rows[0].id;
     const product=(await pool.query(`INSERT INTO seller_products(store_id,name,price_cents,stock,published) VALUES($1,'Temporary sandbox product',2499,3,true) RETURNING id`,[store])).rows[0].id;
 
-    let wallet=await json<{balanceCents:number;topUpOptionsCents:number[]}>(await request('/sandbox/wallet'));
+    let wallet=await json<{balanceCents:number;topUpOptionsCents:number[];ledger?:Array<unknown>;orders?:Array<unknown>}>(await request('/sandbox/wallet'));
     assert.equal(wallet.balanceCents,0);
     assert.deepEqual(wallet.topUpOptionsCents,[1000,2500,5000]);
     assert.equal((await request('/sandbox/wallet/topups','POST',{amountCents:50000,requestId:randomUUID()})).status,400);
@@ -47,7 +47,7 @@ test('Sandbox credits, local purchases and paid tiers persist without payment pr
     assert.equal((await request('/sandbox/wallet/topups','POST',{amountCents:5000,requestId:topupId})).status,200);
     for(let i=0;i<3;i++) assert.equal((await request('/sandbox/wallet/topups','POST',{amountCents:5000,requestId:randomUUID()})).status,201);
     assert.equal((await request('/sandbox/wallet/topups','POST',{amountCents:1000,requestId:randomUUID()})).status,429);
-    wallet=await json<{balanceCents:number;topUpOptionsCents:number[]}>(await request('/sandbox/wallet'));
+    wallet=await json<{balanceCents:number;topUpOptionsCents:number[];ledger?:Array<unknown>;orders?:Array<unknown>}>(await request('/sandbox/wallet'));
     assert.equal(wallet.balanceCents,20000);
 
     assert.equal((await request('/sandbox/orders','POST',{requestId:randomUUID(),lines:[{source:'local',productId:product,quantity:1,price:1}]})).status,400);
@@ -91,10 +91,10 @@ test('Sandbox credits, local purchases and paid tiers persist without payment pr
     assert.equal((await pool.query('SELECT role FROM user_profiles WHERE clerk_user_id=$1',[buyer])).rows[0].role,'member');
     const cancelledView=await json<{subscription:{sandboxSubscription:{status:string}}}>(await request('/subscriptions'));
     assert.equal(cancelledView.subscription.sandboxSubscription.status,'canceled');
-    wallet=await json<{balanceCents:number;topUpOptionsCents:number[];ledger:Array<unknown>;orders:Array<unknown>}>(await request('/sandbox/wallet'));
+    wallet=await json<{balanceCents:number;topUpOptionsCents:number[];ledger?:Array<unknown>;orders?:Array<unknown>}>(await request('/sandbox/wallet'));
     assert.equal(wallet.balanceCents,15002);
-    assert.equal(wallet.orders.length,1);
-    assert.equal(wallet.ledger.length,6);
+    assert.equal(wallet.orders?.length,1);
+    assert.equal(wallet.ledger?.length,6);
     assert.equal(outsideRequests,0);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM ai_usage WHERE owner_id=ANY($1::text[])',[[buyer,seller]])).rows[0].n,0);
   } finally {

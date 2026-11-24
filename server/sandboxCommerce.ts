@@ -235,8 +235,8 @@ router.post('/subscriptions', wrap(async (req, res) => {
     await client.query(`UPDATE sandbox_subscriptions SET status='canceled',ends_at=now() WHERE user_id=$1 AND status='active'`, [owner(req)]);
     const created = await client.query(
       `INSERT INTO sandbox_subscriptions(user_id,plan_id,billing_cycle,price_cents,currency,status,ends_at)
-       VALUES($1,$2,$3,$4,'USD','active',now()+CASE WHEN $3='yearly' THEN interval '1 year' ELSE interval '1 month' END)
-       RETURNING *`, [owner(req),planId,billingCycle,priceCents],
+       VALUES($1,$2,$3,$4,'USD','active',now()+$5::interval)
+       RETURNING *`, [owner(req),planId,billingCycle,priceCents,billingCycle==='yearly'?'1 year':'1 month'],
     );
     const balance = wallet.rows[0].balance_cents-priceCents;
     await client.query('UPDATE sandbox_wallets SET balance_cents=$2,updated_at=now() WHERE user_id=$1',[owner(req),balance]);
