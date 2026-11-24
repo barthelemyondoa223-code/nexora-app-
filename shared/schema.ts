@@ -222,7 +222,6 @@ export const socialProfilePins = pgTable('social_profile_pins', {
 }, table => [
   uniqueIndex('social_profile_pins_post_unique').on(table.ownerId, table.postId),
   uniqueIndex('social_profile_pins_position_unique').on(table.ownerId, table.position),
-  index('social_profile_pins_owner_idx').on(table.ownerId, table.position),
 ]);
 
 export const socialFollows = pgTable('social_follows', {

@@ -21,8 +21,4 @@ export async function ensureProfileExperienceSchema() {
       CONSTRAINT social_profile_pins_position_unique UNIQUE (owner_id, position)
     )
   `);
-  await pool.query(`
-    CREATE INDEX IF NOT EXISTS social_profile_pins_owner_idx
-      ON social_profile_pins(owner_id, position)
-  `);
 }
