@@ -112,6 +112,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setPage('home');
         setPageData({ postId });
         window.sessionStorage.removeItem('nexora.pending-social-post');
+        return;
+      }
+      const profileId = new URLSearchParams(window.location.search).get('profile');
+      if (profileId) {
+        setPage('profile');
+        setPageData({ userId: profileId });
+        const url = new URL(window.location.href);
+        url.searchParams.delete('profile');
+        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
       }
     } catch { /* Keep authentication independent from optional deep-link storage. */ }
   }, [isLoaded, isSignedIn]);

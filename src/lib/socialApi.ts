@@ -76,7 +76,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video' | 'non-video'; collection?: 'posts'|'drafts'|'reposts'; feed?:'discover'|'following'; sort?:'recent'|'popular' } = {}) {
+export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video' | 'non-video'; collection?: 'posts'|'drafts'|'reposts'; feed?:'discover'|'following'; sort?:'recent'|'popular'|'for-you' } = {}) {
   const params = new URLSearchParams();
   if (options.mine) params.set('mine', 'true');
   if (options.authorId) params.set('authorId', options.authorId);

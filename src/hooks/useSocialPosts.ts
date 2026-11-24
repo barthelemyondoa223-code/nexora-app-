@@ -7,7 +7,7 @@ import {
   type SocialPost,
 } from '@/lib/socialApi';
 
-export function useSocialPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video' | 'non-video'; collection?:'posts'|'drafts'|'reposts'; feed?:'discover'|'following'; sort?:'recent'|'popular'; enabled?: boolean } = {}) {
+export function useSocialPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video' | 'non-video'; collection?:'posts'|'drafts'|'reposts'; feed?:'discover'|'following'; sort?:'recent'|'popular'|'for-you'; enabled?: boolean } = {}) {
   const { mine, authorId, query, saved, liked, postId, mediaType, collection, feed, sort, enabled = true } = options;
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);

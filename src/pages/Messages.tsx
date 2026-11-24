@@ -112,20 +112,21 @@ export default function Messages() {
           </div>
         )}
         {visibleConversations.map(conversation => (
-          <button key={conversation.id} onClick={() => setActiveId(conversation.id)}
-            className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors ${activeId === conversation.id ? 'bg-accent-blue/10' : 'hover:bg-ink-800/50'}`}>
-            <img src={conversation.avatar} alt="" className="h-12 w-12 rounded-full object-cover" />
-            <span className="min-w-0 flex-1">
+          <div key={conversation.id} className={`flex w-full items-center gap-3 px-4 py-3 transition-colors ${activeId === conversation.id ? 'bg-accent-blue/10' : 'hover:bg-ink-800/50'}`}>
+            <button onClick={()=>navigate('profile',{userId:conversation.userId})} aria-label={`Voir le profil de ${conversation.displayName||conversation.username}`} className="shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue">
+              <img src={conversation.avatar} alt="" className="h-12 w-12 rounded-full object-cover" />
+            </button>
+            <button onClick={() => setActiveId(conversation.id)} className="min-w-0 flex-1 text-left">
               <span className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium text-white">{conversation.displayName || conversation.username}</span>
+                <span className="truncate text-sm font-medium text-white hover:text-accent-blue">{conversation.displayName || conversation.username}</span>
                 <span className="shrink-0 text-[10px] text-ink-400">{displayTime(conversation.lastTime)}</span>
               </span>
               <span className="mt-1 flex items-center justify-between gap-2">
                 <span className="truncate text-xs text-ink-300">{conversation.lastMessage || 'Démarrer la conversation'}</span>
                 {conversation.unread > 0 && <span className="rounded-full bg-accent-blue px-2 py-0.5 text-[10px] text-white">{conversation.unread}</span>}
               </span>
-            </span>
-          </button>
+            </button>
+          </div>
         ))}
       </div>
     </div>

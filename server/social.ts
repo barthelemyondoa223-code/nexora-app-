@@ -92,7 +92,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
   if(feed&&!['discover','following'].includes(feed)){
     res.status(400).json({error:'Flux invalide.'});return;
   }
-  if(!['recent','popular'].includes(sort)||(sort==='popular'&&collection!=='posts')){
+  if(!['recent','popular','for-you'].includes(sort)||(sort!=='recent'&&collection!=='posts')){
     res.status(400).json({error:'Tri de publications invalide.'});return;
   }
   if (collection === 'drafts' && authorId && authorId !== userId) {
@@ -155,11 +155,24 @@ router.get('/posts', asyncHandler(async (req, res) => {
     }
   }
   const where = `WHERE ${filters.join(' AND ')}`;
-  const orderBy = sort === 'popular'
-    ? `(SELECT count(*) FROM social_post_likes l WHERE l.post_id=p.id) * 4
+  const engagementScore=`(SELECT count(*) FROM social_post_likes l WHERE l.post_id=p.id) * 4
        + (SELECT count(*) FROM social_comments c WHERE c.post_id=p.id) * 3
        + (SELECT count(*) FROM social_post_shares sh WHERE sh.post_id=p.id) * 2
-       + LEAST((SELECT count(*) FROM social_post_views v WHERE v.post_id=p.id),100) DESC,
+       + LEAST((SELECT count(*) FROM social_post_views v WHERE v.post_id=p.id),100)`;
+  const interestScore=`(SELECT count(*) FROM (
+        SELECT DISTINCT lower(tags.tag) AS tag
+          FROM social_posts interest_post
+          CROSS JOIN LATERAL unnest(interest_post.hashtags) AS tags(tag)
+         WHERE interest_post.status='published' AND interest_post.visibility='public'
+           AND (EXISTS(SELECT 1 FROM social_post_likes l WHERE l.post_id=interest_post.id AND l.user_id=$1)
+             OR EXISTS(SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=interest_post.author_id))
+       ) viewer_tags
+       WHERE EXISTS(SELECT 1 FROM unnest(p.hashtags) AS candidate(tag) WHERE lower(candidate.tag)=viewer_tags.tag))`;
+  const orderBy = sort === 'popular'
+    ? `${engagementScore} DESC,
+       COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC`
+    :sort==='for-you'
+    ? `${interestScore} DESC, ${engagementScore} DESC,
        COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC`
     : `COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC`;
   const posts = await pool.query(
@@ -681,7 +694,7 @@ router.post('/users/:userId/pins', asyncHandler(async(req,res)=>{
     }
     const position=existing.rowCount
       ?(await client.query('SELECT position FROM social_profile_pins WHERE owner_id=$1 AND post_id=$2',[profileId,postId])).rows[0].position
-      :count.rows[0].count;
+      :(await client.query('SELECT COALESCE(max(position)+1,0)::int AS position FROM social_profile_pins WHERE owner_id=$1',[profileId])).rows[0].position;
     await client.query(
       `INSERT INTO social_profile_pins(owner_id,post_id,position) VALUES($1,$2,$3)
        ON CONFLICT(owner_id,post_id) DO NOTHING`,[profileId,postId,position],

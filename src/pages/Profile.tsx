@@ -210,7 +210,7 @@ export default function Profile() {
   }
 
   async function togglePin(post:SocialPost){
-    if(!currentUser||post.authorId!==currentUser.id)return;
+    if(!currentUser||post.userId!==currentUser.id)return;
     const pinned=pins.some(item=>item.postId===post.id);
     setBusyPostId(post.id);
     try{
@@ -410,14 +410,24 @@ export default function Profile() {
       </div>}
 
       {tab==='moments'&&<div className="grid grid-cols-2 gap-3 pt-5 sm:grid-cols-3 lg:grid-cols-4">
-        {highlights.map(item=><button key={item.id} onClick={()=>navigate('home',{postId:item.postId})} className="group relative aspect-[4/5] overflow-hidden rounded-2xl border border-white/10 bg-ink-800 text-left">
-          {item.coverUrl?<img src={item.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/>:<div className="flex h-full items-center justify-center bg-gradient-to-br from-accent-blue/20 via-ink-800 to-accent-purple/20 p-5 text-center text-sm text-white">{item.caption}</div>}
-          <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-12"><span className="block text-sm font-semibold text-white">{item.title}</span><span className="mt-1 block line-clamp-2 text-xs text-white/75">{item.caption}</span></span>
-          {isMe&&<span onClick={event=>{event.stopPropagation();void removeHighlight(item);}} className="absolute right-2 top-2 rounded-full bg-black/60 p-2 text-white"><X size={13}/></span>}
-        </button>)}
+        {highlights.map(item=><article key={item.id} className="group relative aspect-[4/5] overflow-hidden rounded-2xl border border-white/10 bg-ink-800">
+          <button onClick={()=>navigate('home',{postId:item.postId})} className="absolute inset-0 text-left">
+            {item.coverUrl?<img src={item.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/>:<span className="flex h-full items-center justify-center bg-gradient-to-br from-accent-blue/20 via-ink-800 to-accent-purple/20 p-5 text-center text-sm text-white">{item.caption}</span>}
+            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-12"><span className="block text-sm font-semibold text-white">{item.title}</span><span className="mt-1 block line-clamp-2 text-xs text-white/75">{item.caption}</span></span>
+          </button>
+          {isMe&&<button onClick={()=>void removeHighlight(item)} aria-label={`Supprimer le moment ${item.title}`} className="absolute right-2 top-2 rounded-full bg-black/70 p-2 text-white"><X size={13}/></button>}
+        </article>)}
         {!highlights.length&&<div className="col-span-full rounded-2xl border border-dashed border-white/10 py-14 text-center text-sm text-ink-400">Aucun moment mis en avant.</div>}
       </div>}
     </section>
+
+    {collabOpen&&<div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 p-3 sm:items-center" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setCollabOpen(false);}}>
+      <form onSubmit={sendCollaborationRequest} role="dialog" aria-modal="true" aria-labelledby="collab-dialog-title" className="card w-full max-w-lg rounded-3xl p-5 shadow-2xl">
+        <div className="mb-4 flex items-start justify-between gap-3"><div><h2 id="collab-dialog-title" className="font-display text-lg font-semibold text-white">Proposer une collaboration</h2><p className="mt-1 text-xs text-ink-300">Votre proposition sera envoyée comme message à @{viewedUser.username}.</p></div><button type="button" onClick={()=>setCollabOpen(false)} aria-label="Fermer" className="rounded-full glass p-2 text-ink-200"><X size={16}/></button></div>
+        <label className="block text-xs text-ink-200">Votre proposition<textarea autoFocus value={collabMessage} onChange={event=>setCollabMessage(event.target.value)} maxLength={2000} rows={5} required placeholder="Présentez votre idée, le format et vos disponibilités…" className="mt-1.5 w-full resize-y rounded-xl border border-nexora-500/20 bg-ink-900 px-3 py-2.5 text-sm text-white outline-none focus:border-accent-blue/50"/></label>
+        <div className="mt-5 flex gap-2"><button type="button" onClick={()=>setCollabOpen(false)} className="flex-1 rounded-xl glass px-4 py-2.5 text-sm text-ink-100">Annuler</button><button type="submit" disabled={collabSending||!collabMessage.trim()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{collabSending?'Envoi…':'Envoyer la proposition'}<Send size={14}/></button></div>
+      </form>
+    </div>}
 
     {showHighlightForm&&<div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3 sm:items-center" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowHighlightForm(false);}}>
       <section role="dialog" aria-modal="true" aria-labelledby="highlight-dialog-title" className="card w-full max-w-md rounded-3xl p-5 shadow-2xl">
@@ -437,6 +447,7 @@ function Stat({value,label}:{value:number;label:string}){
 }
 
 function EmptyIcon({tab}:{tab:ProfileTab}){
+  if(tab==='videos')return <Video size={20}/>;
   if(tab==='saved')return <Bookmark size={20}/>;
   if(tab==='liked')return <Heart size={20}/>;
   if(tab==='reposts')return <Repeat size={20}/>;
@@ -444,6 +455,7 @@ function EmptyIcon({tab}:{tab:ProfileTab}){
 }
 
 function emptyCopy(tab:ProfileTab,isMe:boolean){
+  if(tab==='videos')return isMe?'Vos vidéos publiées apparaîtront ici.':'Aucune vidéo publique pour le moment.';
   if(tab==='drafts')return 'Vos brouillons et publications privées apparaîtront ici.';
   if(tab==='reposts')return 'Aucun repost pour le moment.';
   if(tab==='saved')return 'Vos favoris apparaîtront ici.';
