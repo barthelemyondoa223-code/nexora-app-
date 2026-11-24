@@ -45,7 +45,9 @@ export default function Discover() {
   },[]);
 
   const visiblePosts = tab === 'creators'||tab==='friends' ? [] : posts;
-  const visibleUsers = tab === 'posts' ? [] : tab==='creators'?users.filter(user=>user.isCreator):users;
+  const visibleUsers = tab === 'posts' ? [] : tab==='creators'?(query.trim()?users.filter(user=>user.isCreator):recommendedCreators):users;
+  const profilesLoading=tab==='creators'&&!query.trim()?recommendationsLoading:usersLoading;
+  const profilesError=tab==='creators'&&!query.trim()?recommendationsError:usersError;
   const hashtags = [...new Set(posts.flatMap(post => post.hashtags))].slice(0, 12);
 
   return (
@@ -146,9 +148,9 @@ export default function Discover() {
       {(tab === 'all' || tab === 'creators' || tab==='friends') && (
         <section>
           <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white"><Users size={16} className="text-accent-green" /> {tab==='friends'?'Comptes que vous suivez':tab==='creators'?'Créateurs vidéo':'Membres et créateurs'}</h2>
-          {usersError && <p role="alert" className="py-4 text-sm text-red-200">{usersError}</p>}
-          {usersLoading && <p className="py-8 text-center text-sm text-ink-300" role="status">Recherche des profils…</p>}
-          {!usersLoading && !usersError && visibleUsers.length === 0 && <p className="py-8 text-center text-sm text-ink-300">{tab==='friends'?'Vous ne suivez personne pour le moment.':tab==='creators'?'Aucun créateur trouvé.':'Aucun membre trouvé.'}</p>}
+          {profilesError && <p role="alert" className="py-4 text-sm text-red-200">{profilesError}</p>}
+          {profilesLoading && <p className="py-8 text-center text-sm text-ink-300" role="status">Recherche des profils…</p>}
+          {!profilesLoading && !profilesError && visibleUsers.length === 0 && <p className="py-8 text-center text-sm text-ink-300">{tab==='friends'?'Vous ne suivez personne pour le moment.':tab==='creators'?'Aucun créateur trouvé.':'Aucun membre trouvé.'}</p>}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
             {visibleUsers.map(user => (
               <button key={user.id} onClick={() => navigate('profile', { userId: user.id })} className="card card-hover rounded-2xl p-4 text-center">
