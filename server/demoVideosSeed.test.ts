@@ -1,27 +1,78 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import type { AddressInfo } from 'node:net';
 import { seedDemoVideosIfNeeded } from './demoVideosSeed.js';
 import { pool } from './db.js';
+import socialRouter from './social.js';
 
-test('four public demo videos seed additively and remain idempotent',async()=>{
+test('eleven public demo videos seed additively with varied themes and remain idempotent',async()=>{
   await seedDemoVideosIfNeeded();
   const first=await pool.query(
-    `SELECT d.seed_key,p.id,p.status,p.visibility,p.media_url,p.hashtags,cv.id AS video_id
+    `SELECT d.seed_key,p.id,p.status,p.visibility,p.media_url,p.hashtags,p.caption,cv.id AS video_id
        FROM demo_video_seeds d JOIN social_posts p ON p.id=d.post_id
        LEFT JOIN creator_videos cv ON cv.post_id=p.id
-      WHERE d.seed_key LIKE 'nexora-demo-video-%' ORDER BY d.seed_key`,
+      WHERE d.seed_key LIKE 'nexora-demo-%' ORDER BY d.seed_key`,
   );
   await seedDemoVideosIfNeeded();
   const second=await pool.query(
-    `SELECT count(*)::int AS count FROM demo_video_seeds WHERE seed_key LIKE 'nexora-demo-video-%'`,
+    `SELECT count(*)::int AS count FROM demo_video_seeds WHERE seed_key LIKE 'nexora-demo-%'`,
   );
-  assert.equal(first.rowCount,4);
-  assert.equal(second.rows[0].count,4);
+  const productLinks=await pool.query(
+    `SELECT count(*)::int AS count,count(*) FILTER(WHERE lower(l.name)='iphon 18')::int AS iphone
+       FROM creator_video_products l JOIN creator_videos cv ON cv.id=l.video_id
+       JOIN demo_video_seeds d ON d.post_id=cv.post_id
+      WHERE d.seed_key LIKE 'nexora-demo-%'`,
+  );
+  assert.equal(first.rowCount,11);
+  assert.equal(second.rows[0].count,11);
+  assert.equal(productLinks.rows[0].count,11);
+  assert.equal(productLinks.rows[0].iphone,11);
   for(const row of first.rows){
     assert.equal(row.status,'published');
     assert.equal(row.visibility,'public');
     assert.match(row.media_url,/^https:\/\/.+\.mp4$/);
     assert.ok(Array.isArray(row.hashtags)&&row.hashtags.length>0);
     assert.ok(row.video_id,'each seeded post is attributed to a creator video');
+  }
+  const history=first.rows.filter(row=>row.seed_key.includes('history'));
+  const origins=first.rows.filter(row=>row.seed_key.includes('origin'));
+  const studio=first.rows.filter(row=>row.seed_key.includes('studio'));
+  assert.equal(history.length,3);
+  assert.ok(history.every(row=>row.hashtags.includes('histoire')&&row.hashtags.includes('nexora')));
+  assert.equal(origins.length,2);
+  assert.ok(origins.every(row=>['origine','culture','decouverte','nexora'].every(tag=>row.hashtags.includes(tag))));
+  assert.equal(studio.length,2);
+  assert.ok(studio.every(row=>row.hashtags.includes('coulisses')&&row.hashtags.includes('createur')&&row.hashtags.includes('nexora')));
+  assert.ok(first.rows.find(row=>row.seed_key.endsWith('studio-shop'))?.caption.includes('Iphon 18'));
+});
+
+test('discovery returns all public seeded videos to a new account',async()=>{
+  await seedDemoVideosIfNeeded();
+  const viewer=`demo_feed_${randomUUID()}`;
+  const app=express();
+  app.use((req,_res,next)=>{req.authUserId=viewer;next();});
+  app.use('/social',socialRouter);
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise<void>(resolve=>server.once('listening',resolve));
+  const base=`http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try{
+    await pool.query(
+      `INSERT INTO user_profiles(clerk_user_id,username,display_name) VALUES($1,$2,$3)`,
+      [viewer,`feed_${randomUUID().replace(/-/g,'').slice(0,16)}`,'Demo feed test'],
+    );
+    const response=await fetch(`${base}/social/posts?feed=discover&mediaType=video`);
+    assert.equal(response.status,200);
+    const body=await response.json() as {posts:Array<{id:string}>};
+    const expected=await pool.query(
+      `SELECT p.id FROM social_posts p JOIN demo_video_seeds d ON d.post_id=p.id
+       WHERE d.seed_key LIKE 'nexora-demo-%' AND p.status='published' AND p.visibility='public'`,
+    );
+    assert.equal(expected.rowCount,11);
+    for(const row of expected.rows)assert.ok(body.posts.some(post=>post.id===row.id));
+  }finally{
+    await new Promise<void>(resolve=>server.close(()=>resolve()));
+    await pool.query('DELETE FROM user_profiles WHERE clerk_user_id=$1',[viewer]);
   }
 });
