@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
-import { seedDemoVideosIfNeeded } from './demoVideosSeed.js';
+import { seedDemoVideos, seedDemoVideosIfNeeded, type DemoVideoStyle } from './demoVideosSeed.js';
 import { pool } from './db.js';
 import socialRouter from './social.js';
 
@@ -40,12 +40,29 @@ test('eleven public demo videos seed additively with varied themes and remain id
   const origins=first.rows.filter(row=>row.seed_key.includes('origin'));
   const studio=first.rows.filter(row=>row.seed_key.includes('studio'));
   assert.equal(history.length,3);
-  assert.ok(history.every(row=>row.hashtags.includes('histoire')&&row.hashtags.includes('nexora')));
+  assert.ok(history.every(row=>['histoire','anecdote','nexora'].every(tag=>row.hashtags.includes(tag))));
   assert.equal(origins.length,2);
   assert.ok(origins.every(row=>['origine','culture','decouverte','nexora'].every(tag=>row.hashtags.includes(tag))));
   assert.equal(studio.length,2);
   assert.ok(studio.every(row=>row.hashtags.includes('coulisses')&&row.hashtags.includes('createur')&&row.hashtags.includes('nexora')));
   assert.ok(first.rows.find(row=>row.seed_key.endsWith('studio-shop'))?.caption.includes('Iphon 18'));
+});
+
+test('the video seed can ensure each style independently without duplicates',async()=>{
+  const styles:Array<[DemoVideoStyle,number]>=[
+    ['history',3],
+    ['origins-culture',4],
+    ['behind-scenes',3],
+    ['product-shop',1],
+  ];
+  for(const [style,count] of styles){
+    assert.equal(await seedDemoVideos([style]),count);
+    assert.equal(await seedDemoVideos([style]),count);
+  }
+  const rows=await pool.query(
+    `SELECT count(*)::int AS count FROM demo_video_seeds WHERE seed_key LIKE 'nexora-demo-%'`,
+  );
+  assert.equal(rows.rows[0].count,11);
 });
 
 test('discovery returns all public seeded videos to a new account',async()=>{

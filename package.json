@@ -8,6 +8,7 @@
     "start": "NODE_ENV=production node dist-server/server/index.js",
     "build": "vite build && tsc -p tsconfig.server.json",
     "db:push": "drizzle-kit push",
+    "seed:videos": "tsx scripts/seedDemoVideos.ts",
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json"

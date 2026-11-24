@@ -1,6 +1,12 @@
 import { pool } from './db.js';
 import { sellerIsVisibleSql } from './storeVisibility.js';
 
+export type DemoVideoStyle='history'|'origins-culture'|'behind-scenes'|'product-shop';
+type DemoVideoSeed={
+  key:string;creator:number;title:string;caption:string;url:string;hashtags:string[];
+  category:string;location:string;ageSeconds:number;style?:DemoVideoStyle;
+};
+
 const creators=[
   {id:'nexora_demo_creator_01',username:'nexora_demo_style',name:'Amina Studio',bio:'Créatrice mode · idées et inspirations du quotidien.',country:'CM'},
   {id:'nexora_demo_creator_02',username:'nexora_demo_travel',name:'Kofi en mouvement',bio:'Escapades, paysages et découvertes.',country:'GH'},
@@ -11,21 +17,49 @@ const creators=[
   {id:'nexora_demo_creator_07',username:'nexora_demo_studio',name:'Atelier Nexora',bio:'Création, coulisses et trouvailles de boutique.',country:'CM'},
 ];
 
-const demoVideos=[
-  {key:'nexora-demo-video-style',creator:0,title:'Couleurs du quotidien',caption:'Une parenthèse colorée et quelques idées à garder pour la semaine.',url:'https://media.w3.org/2010/05/sintel/trailer.mp4',hashtags:['style','inspiration','nexora'],category:'Mode',location:'Douala, Cameroun',ageSeconds:8},
-  {key:'nexora-demo-video-travel',creator:1,title:'Un voyage en images',caption:'Quelques instants de voyage pour découvrir de nouveaux horizons.',url:'https://media.w3.org/2010/05/bunny/trailer.mp4',hashtags:['voyage','découverte','communauté'],category:'Voyage',location:'Accra, Ghana',ageSeconds:9},
-  {key:'nexora-demo-video-cinema',creator:2,title:'Dans les coulisses',caption:'Un extrait de démonstration pour explorer le flux vidéo NEXORA.',url:'https://media.w3.org/2010/05/video/movie_300.mp4',hashtags:['création','vidéo','studio'],category:'Création',location:'Paris, France',ageSeconds:10},
-  {key:'nexora-demo-video-nature',creator:3,title:'Une pause nature',caption:'Une courte vidéo de démonstration, à regarder et à partager.',url:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',hashtags:['nature','pause','vidéo'],category:'Nature',location:'Dakar, Sénégal',ageSeconds:11},
-  {key:'nexora-demo-video-history-market',creator:4,title:'San Francisco avant le séisme de 1906',caption:'Anecdote historique : ces images d’époque montrent Market Street à San Francisco avant le séisme et l’incendie de 1906. Source : film d’archives.',url:'https://archive.org/download/TripDownMarketStreetrBeforeTheFire/TripDownMktStreet_clean_512kb.mp4',hashtags:['histoire','anecdote','nexora'],category:'Histoire',location:'San Francisco, États-Unis',ageSeconds:1},
-  {key:'nexora-demo-video-history-sms',creator:4,title:'Le premier SMS',caption:'Le premier SMS a été envoyé en 1992 : son texte disait « Merry Christmas ». Visuel animé d’illustration.',url:'https://media.w3.org/2010/05/video/movie_300.mp4',hashtags:['histoire','anecdote','nexora'],category:'Histoire',location:'Newbury, Royaume-Uni',ageSeconds:2},
-  {key:'nexora-demo-video-history-flight',creator:4,title:'Douze secondes qui ont changé l’aviation',caption:'En 1903, le premier vol motorisé des frères Wright dura 12 secondes et parcourut environ 36 mètres. Visuel animé d’illustration.',url:'https://media.w3.org/2010/05/sintel/trailer.mp4',hashtags:['histoire','tournant','nexora'],category:'Histoire',location:'Caroline du Nord, États-Unis',ageSeconds:3},
-  {key:'nexora-demo-video-origin-karaoke',creator:5,title:'D’où vient le mot karaoké ?',caption:'Le mot japonais karaoké associe kara (« vide ») et ōkesutora (« orchestre »). Visuel d’illustration.',url:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',hashtags:['origine','culture','decouverte','nexora'],category:'Culture',location:'Japon',ageSeconds:4},
-  {key:'nexora-demo-video-origin-safari',creator:5,title:'L’origine du mot safari',caption:'Safari vient du swahili safarī (« voyage »), lui-même issu de l’arabe safar. Visuel d’illustration.',url:'https://media.w3.org/2010/05/bunny/trailer.mp4',hashtags:['origine','culture','decouverte','nexora'],category:'Culture',location:'Afrique de l’Est',ageSeconds:5},
-  {key:'nexora-demo-video-studio-behind-scenes',creator:6,title:'Des coulisses à la création',caption:'Un aperçu du travail créatif : idée, essais, montage et détails de finition.',url:'https://media.w3.org/2010/05/sintel/trailer.mp4',hashtags:['coulisses','createur','nexora'],category:'Création',location:'Douala, Cameroun',ageSeconds:6},
-  {key:'nexora-demo-video-studio-shop',creator:6,title:'Coulisses de la boutique test',caption:'Découvre un aperçu de la boutique et ouvre directement la fiche Iphon 18.',url:'https://media.w3.org/2010/05/video/movie_300.mp4',hashtags:['coulisses','createur','boutique','nexora'],category:'Boutique',location:'Douala, Cameroun',ageSeconds:7},
+const demoVideos:DemoVideoSeed[]=[
+  {key:'nexora-demo-video-style',creator:0,title:'De l’idée à la création',caption:'Coulisses créateur : quelques étapes pour passer d’une première idée à une création finalisée. Visuel animé d’illustration.',url:'https://media.w3.org/2010/05/sintel/trailer.mp4',hashtags:['coulisses','createur','nexora'],category:'Création',location:'Douala, Cameroun',ageSeconds:8,style:'behind-scenes'},
+  {key:'nexora-demo-video-travel',creator:1,title:'Un voyage à travers les cultures',caption:'Une découverte visuelle des paysages, des cultures et des traditions. Visuel animé d’illustration.',url:'https://media.w3.org/2010/05/bunny/trailer.mp4',hashtags:['origine','culture','decouverte','nexora'],category:'Culture',location:'Accra, Ghana',ageSeconds:9,style:'origins-culture'},
+  {key:'nexora-demo-video-cinema',creator:2,title:'Création en coulisses',caption:'Du premier storyboard aux derniers détails : découvrez le travail derrière une création animée.',url:'https://media.w3.org/2010/05/video/movie_300.mp4',hashtags:['coulisses','createur','nexora'],category:'Création',location:'Paris, France',ageSeconds:10,style:'behind-scenes'},
+  {key:'nexora-demo-video-nature',creator:3,title:'Culture et symboles de la nature',caption:'Les fleurs sont des symboles importants dans de nombreuses cultures. Visuel d’illustration.',url:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',hashtags:['origine','culture','decouverte','nexora'],category:'Culture',location:'Dakar, Sénégal',ageSeconds:11,style:'origins-culture'},
+  {key:'nexora-demo-video-history-market',creator:4,title:'San Francisco avant le séisme de 1906',caption:'Anecdote historique : ces images d’époque montrent Market Street à San Francisco avant le séisme et l’incendie de 1906. Source : film d’archives.',url:'https://archive.org/download/TripDownMarketStreetrBeforeTheFire/TripDownMktStreet_clean_512kb.mp4',hashtags:['histoire','anecdote','nexora'],category:'Histoire',location:'San Francisco, États-Unis',ageSeconds:1,style:'history'},
+  {key:'nexora-demo-video-history-sms',creator:4,title:'Le premier SMS',caption:'Le premier SMS a été envoyé en 1992 : son texte disait « Merry Christmas ». Visuel animé d’illustration.',url:'https://media.w3.org/2010/05/video/movie_300.mp4',hashtags:['histoire','anecdote','nexora'],category:'Histoire',location:'Newbury, Royaume-Uni',ageSeconds:2,style:'history'},
+  {key:'nexora-demo-video-history-flight',creator:4,title:'Douze secondes qui ont changé l’aviation',caption:'En 1903, le premier vol motorisé des frères Wright dura 12 secondes et parcourut environ 36 mètres. Visuel animé d’illustration.',url:'https://media.w3.org/2010/05/sintel/trailer.mp4',hashtags:['histoire','anecdote','tournant','nexora'],category:'Histoire',location:'Caroline du Nord, États-Unis',ageSeconds:3,style:'history'},
+  {key:'nexora-demo-video-origin-karaoke',creator:5,title:'D’où vient le mot karaoké ?',caption:'Le mot japonais karaoké associe kara (« vide ») et ōkesutora (« orchestre »). Visuel d’illustration.',url:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',hashtags:['origine','culture','decouverte','nexora'],category:'Culture',location:'Japon',ageSeconds:4,style:'origins-culture'},
+  {key:'nexora-demo-video-origin-safari',creator:5,title:'L’origine du mot safari',caption:'Safari vient du swahili safarī (« voyage »), lui-même issu de l’arabe safar. Visuel d’illustration.',url:'https://media.w3.org/2010/05/bunny/trailer.mp4',hashtags:['origine','culture','decouverte','nexora'],category:'Culture',location:'Afrique de l’Est',ageSeconds:5,style:'origins-culture'},
+  {key:'nexora-demo-video-studio-behind-scenes',creator:6,title:'Des coulisses à la création',caption:'Un aperçu du travail créatif : idée, essais, montage et détails de finition.',url:'https://media.w3.org/2010/05/sintel/trailer.mp4',hashtags:['coulisses','createur','nexora'],category:'Création',location:'Douala, Cameroun',ageSeconds:6,style:'behind-scenes'},
+  {key:'nexora-demo-video-studio-shop',creator:6,title:'Coulisses de la boutique test',caption:'Découvre un aperçu de la boutique et ouvre directement la fiche Iphon 18.',url:'https://media.w3.org/2010/05/video/movie_300.mp4',hashtags:['coulisses','createur','boutique','produit','nexora'],category:'Boutique',location:'Douala, Cameroun',ageSeconds:7,style:'product-shop'},
 ];
 
-export async function seedDemoVideosIfNeeded(){
+const selectVideos=(styles?:readonly DemoVideoStyle[])=>styles?.length
+  ? demoVideos.filter(video=>video.style&&styles.includes(video.style))
+  : demoVideos;
+
+const requiredTags:Record<DemoVideoStyle,string[]>={
+  history:['histoire','anecdote','nexora'],
+  'origins-culture':['origine','culture','decouverte','nexora'],
+  'behind-scenes':['coulisses','createur','nexora'],
+  'product-shop':['boutique','produit','nexora'],
+};
+
+function validateSeeds(videos:DemoVideoSeed[]){
+  for(const video of videos){
+    const url=new URL(video.url);
+    if(url.protocol!=='https:'||!url.pathname.toLowerCase().endsWith('.mp4')){
+      throw new Error(`URL vidéo seed invalide : ${video.url}`);
+    }
+    const missing=video.style?requiredTags[video.style].filter(tag=>!video.hashtags.includes(tag)):[];
+    if(missing.length)throw new Error(`Hashtags manquants pour ${video.key} : ${missing.join(', ')}`);
+  }
+}
+
+export function getDemoVideoSources(styles?:readonly DemoVideoStyle[]){
+  return [...new Set(selectVideos(styles).map(video=>video.url))];
+}
+
+export async function seedDemoVideos(styles?:readonly DemoVideoStyle[]){
+  const selectedVideos=selectVideos(styles);
+  validateSeeds(selectedVideos);
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
@@ -46,7 +80,7 @@ export async function seedDemoVideosIfNeeded(){
         ORDER BY p.created_at DESC LIMIT 1`,
     )).rows[0] as {id:string;name:string;price_cents:number;image_url:string|null;store_name:string}|undefined;
     let inserted=0;
-    for(const item of demoVideos){
+    for(const item of selectedVideos){
       const creator=creators[item.creator];
       const existingSeed=(await client.query(
         'SELECT post_id FROM demo_video_seeds WHERE seed_key=$1 FOR UPDATE',[item.key],
@@ -91,4 +125,8 @@ export async function seedDemoVideosIfNeeded(){
     await client.query('ROLLBACK');
     throw error;
   }finally{client.release();}
+}
+
+export function seedDemoVideosIfNeeded(){
+  return seedDemoVideos();
 }
