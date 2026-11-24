@@ -56,10 +56,11 @@ test('profile collections, highlights, views, reposts, shop links and unread cou
        WHERE clerk_user_id=$1`,[owner],
     );
 
-    const publicProfile=await json<{user:{followers:number;following:number;likesCount:number;bannerUrl:string;creatorCategory:string;profileLinks:Array<{label:string;url:string}>;featuredProduct:{name:string;storeName:string}}}>(await request(`/social/users/${owner}`,'GET',undefined,stranger));
+    const publicProfile=await json<{user:{followers:number;following:number;likesCount:number;createdAt:string;bannerUrl:string;creatorCategory:string;profileLinks:Array<{label:string;url:string}>;featuredProduct:{name:string;storeName:string}}}>(await request(`/social/users/${owner}`,'GET',undefined,stranger));
     assert.equal(publicProfile.user.followers,1);
     assert.equal(publicProfile.user.featuredProduct.name,'Produit test réel');
     assert.equal(publicProfile.user.featuredProduct.storeName,'Boutique profile test');
+    assert.ok(Number.isFinite(new Date(publicProfile.user.createdAt).getTime()));
     assert.equal(publicProfile.user.bannerUrl,'https://images.example.test/cover.webp');
     assert.equal(publicProfile.user.creatorCategory,'Culture');
     assert.deepEqual(publicProfile.user.profileLinks,[{label:'Portfolio',url:'https://portfolio.example.test'}]);

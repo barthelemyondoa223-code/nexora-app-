@@ -570,7 +570,7 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
   const userId = routeParam(req, 'userId');
   const result = await pool.query(
     `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.banner_url, u.creator_category,
-            u.profile_links, u.bio, u.country_code, u.role,
+            u.profile_links, u.bio, u.country_code, u.role, u.created_at,
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
@@ -611,6 +611,7 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
     isSeller: user.role === 'seller',
     isAdmin: user.role === 'admin',
     isVerified: user.is_verified,
+    createdAt: user.created_at ? new Date(user.created_at).toISOString() : null,
     subscriptionTier: 'none',
   } });
 }));

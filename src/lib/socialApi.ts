@@ -21,6 +21,7 @@ export interface SocialUser extends User {
   isFollowing: boolean;
   postsCount?: number;
   likesCount?: number;
+  createdAt?: string | null;
   featuredProduct?: { id: string; name: string; storeName: string; imageUrl: string | null; priceCents: number } | null;
   recommendationReason?: 'Pour vous' | 'Tendance';
 }

@@ -15,12 +15,12 @@ const navItems: NavItem[] = [
   { page: 'home', label: 'Accueil', icon: Home },
   { page: 'discover', label: 'Amis', icon: Users },
   { page: 'publish', label: 'Créer', icon: Plus },
+  { page: 'marketplace', label: 'Boutique', icon: ShoppingBag },
   { page: 'messages', label: 'Messages', icon: MessageCircle },
   { page: 'profile', label: 'Profil', icon: User },
 ];
 
 const secondaryItems: NavItem[] = [
-  { page: 'marketplace', label: 'Boutique', icon: ShoppingBag },
   { page: 'creator-studio', label: 'Studio Créateur', icon: Video },
   { page: 'subscriptions', label: 'Abonnements', icon: Crown },
   { page: 'wallet', label: 'NexWallet', icon: Wallet },
@@ -62,17 +62,23 @@ export default function Sidebar() {
             <button
               key={item.page}
               onClick={() => navigate(item.page)}
-              className={`group flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${
+              aria-current={active ? 'page' : undefined}
+              className={`group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue ${
                 active
-                  ? 'bg-gradient-to-r from-nexora-500/20 to-transparent text-white'
-                  : 'text-ink-200 hover:bg-ink-700/40 hover:text-white'
+                  ? 'border-accent-blue/15 bg-gradient-to-r from-accent-blue/10 via-blue-600/5 to-transparent text-white shadow-[inset_0_0_22px_rgba(0,212,255,0.035)]'
+                  : 'border-transparent text-ink-200 hover:bg-ink-700/40 hover:text-white'
               }`}
             >
-              <div className={`relative ${active ? 'text-accent-blue' : ''}`}>
-                <Icon size={20} strokeWidth={active ? 2.5 : 2} />
+              <div className={`relative rounded-lg p-1 transition-all duration-300 group-hover:-translate-y-0.5 ${active ? 'bg-accent-blue/10 text-accent-blue shadow-[0_0_20px_rgba(0,212,255,0.12)]' : ''}`}>
+                <Icon size={19} strokeWidth={active ? 2.5 : 2} className="transition-transform duration-300 group-active:scale-90"/>
                 {item.page === 'messages' && unreadCount > 0 && (
                   <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-[9px] font-bold text-white">
                     {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+                {item.page === 'marketplace' && cartCount > 0 && (
+                  <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-[9px] font-bold text-white">
+                    {cartCount > 99 ? '99+' : cartCount}
                   </span>
                 )}
               </div>
@@ -93,19 +99,15 @@ export default function Sidebar() {
             <button
               key={item.page}
               onClick={() => navigate(item.page)}
-              className={`group flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${
+              aria-current={active ? 'page' : undefined}
+              className={`group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue ${
                 active
-                  ? 'bg-gradient-to-r from-nexora-500/20 to-transparent text-white'
-                  : 'text-ink-200 hover:bg-ink-700/40 hover:text-white'
+                  ? 'border-accent-blue/15 bg-gradient-to-r from-accent-blue/10 via-blue-600/5 to-transparent text-white'
+                  : 'border-transparent text-ink-200 hover:bg-ink-700/40 hover:text-white'
               }`}
             >
-              <div className={`relative ${active ? 'text-accent-purple' : ''}`}>
-                <Icon size={20} strokeWidth={active ? 2.5 : 2} />
-                {item.page === 'marketplace' && cartCount > 0 && (
-                  <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-[9px] font-bold text-white">
-                    {cartCount > 99 ? '99+' : cartCount}
-                  </span>
-                )}
+              <div className={`relative rounded-lg p-1 transition-all duration-300 group-hover:-translate-y-0.5 ${active ? 'bg-accent-blue/10 text-accent-blue shadow-[0_0_20px_rgba(0,212,255,0.12)]' : ''}`}>
+                <Icon size={19} strokeWidth={active ? 2.5 : 2} className="transition-transform duration-300 group-active:scale-90"/>
               </div>
               <span className="text-sm font-medium">{item.label}</span>
             </button>

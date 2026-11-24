@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
+import type { Product } from '@/types';
 import { countries, formatNumber, formatPrice } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import {
@@ -9,9 +10,10 @@ import {
   type ProfileHighlight, type ProfilePin, type ProfileProduct, type SocialPost, type SocialUser,
 } from '@/lib/socialApi';
 import {
-  ArrowLeft, AudioLines, Bookmark, CheckCircle2, Clapperboard, Eye, FileText,
-  Heart, Image as ImageIcon, LockKeyhole, MessageCircle, Pin, Plus, Repeat, Send,
-  Settings, ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink,
+  ArrowLeft, ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
+  Clapperboard, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
+  MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2,
+  ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink,
 } from 'lucide-react';
 
 type ProfileTab='videos'|'posts'|'shop'|'about'|'moments'|'drafts'|'reposts'|'saved'|'liked';
@@ -29,7 +31,7 @@ const tabItems:Array<{key:ProfileTab;label:string;icon:typeof FileText}>=[
 ];
 
 export default function Profile() {
-  const {pageData,navigate,showToast,currentUser}=useApp();
+  const {pageData,navigate,showToast,currentUser,addToCart}=useApp();
   const viewedUserId=pageData?.userId||currentUser?.id||'';
   const isMe=viewedUserId===currentUser?.id;
   const [viewedUser,setViewedUser]=useState<SocialUser|null>(null);
@@ -59,6 +61,7 @@ export default function Profile() {
   const reposts=useSocialPosts({collection:'reposts',authorId:viewedUserId});
   const likedPosts=useSocialPosts({liked:true,enabled:isMe});
   const savedPosts=useSocialPosts({saved:true,enabled:isMe});
+  const countryName=viewedUser?countries.find(item=>item.code===viewedUser.countryCode)?.nameFr||viewedUser.country||'':'';
 
   const refreshProfile=useCallback(async()=>{
     if(!viewedUserId)return;
@@ -134,6 +137,20 @@ export default function Profile() {
       if(failure instanceof Error&&failure.name==='AbortError')return;
       showToast('Le lien du profil n’a pas pu être partagé.','error');
     }
+  }
+
+  function addSandboxProduct(product:ProfileProduct){
+    if(product.stock<1){showToast('Cet article est en rupture de stock.','error');return;}
+    const cartProduct:Product={
+      id:product.id,source:'local',name:product.name,description:product.description,
+      price:product.priceCents/100,currency:product.currency||'USD',
+      images:product.imageUrl?[product.imageUrl]:[],category:'Boutique créateur',
+      shopId:product.storeId,shopName:product.storeName,shopAvatar:'/nexora.svg',
+      shopVerified:false,rating:0,reviewsCount:0,stock:product.stock,sold:0,
+      tags:[],country:countryName||'',
+    };
+    addToCart(cartProduct,1);
+    navigate('cart');
   }
 
   async function sendCollaborationRequest(event:FormEvent<HTMLFormElement>){
@@ -229,9 +246,8 @@ export default function Profile() {
   }
 
   if(loadingUser)return <div className="flex h-full items-center justify-center p-12 text-sm text-ink-200" role="status">Chargement du profil…</div>;
-  if(userError||!viewedUser)return <div className="mx-auto max-w-xl p-12 text-center text-ink-200"><p role="alert">{userError||'Profil introuvable.'}</p><button onClick={()=>navigate('home')} className="mt-4 underline">Retour au flux</button></div>;
+  if(userError||!viewedUser)return <div className="mx-auto max-w-xl p-12 text-center text-ink-200"><p role="alert">{userError||'Profil introuvable.'}</p><div className="mt-4 flex justify-center gap-3"><button onClick={()=>{setLoadingUser(true);void refreshProfile();}} className="rounded-xl border border-accent-blue/20 px-4 py-2 text-sm text-accent-blue transition hover:bg-accent-blue/10">Réessayer</button><button onClick={()=>navigate('home')} className="rounded-xl glass px-4 py-2 text-sm text-ink-100">Retour au flux</button></div></div>;
 
-  const countryName=countries.find(item=>item.code===viewedUser.countryCode)?.nameFr||viewedUser.country||'';
   const activeFeed=tab==='videos'?videos:tab==='posts'?publicationPosts:tab==='drafts'?drafts:tab==='reposts'?reposts:tab==='saved'?savedPosts:tab==='liked'?likedPosts:posts;
   const showingFeed=['videos','posts','drafts','reposts','saved','liked'].includes(tab);
   const sourcePosts=tab==='videos'?videos.posts:tab==='posts'?publicationPosts.posts:activeFeed.posts;
@@ -242,42 +258,55 @@ export default function Profile() {
   const highlightedPostIds=new Set(highlights.map(item=>item.postId));
   const availableForHighlight=posts.posts.filter(post=>post.visibility==='public'&&!highlightedPostIds.has(post.id));
   const pinnedPostIds=new Set(pins.map(item=>item.postId));
+  const joinedLabel=viewedUser.createdAt
+    ?new Date(viewedUser.createdAt).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})
+    :'';
 
-  return <div className="mx-auto max-w-6xl px-3 pb-28 pt-4 sm:px-5 lg:px-8 lg:pb-10">
+  return <div className="relative isolate mx-auto max-w-6xl px-3 pb-28 pt-4 animate-fade-in sm:px-5 lg:px-8 lg:pb-10">
+    <div aria-hidden="true" className="pointer-events-none absolute -top-20 left-1/2 -z-10 h-72 w-72 -translate-x-1/2 rounded-full bg-accent-blue/5 blur-3xl"/>
+    <div aria-hidden="true" className="pointer-events-none absolute right-0 top-[28rem] -z-10 h-64 w-64 rounded-full bg-accent-purple/5 blur-3xl"/>
     <div className="mb-3 flex items-center justify-between">
       {!isMe?<button onClick={()=>navigate('home')} className="inline-flex items-center gap-2 rounded-full glass px-3 py-2 text-xs text-ink-100"><ArrowLeft size={15}/>Retour</button>:<span className="text-xs font-semibold uppercase tracking-[.18em] text-ink-400">Votre espace créateur</span>}
-      {isMe&&<button onClick={()=>navigate('settings')} aria-label="Modifier les paramètres du profil" className="rounded-full glass p-2.5 text-ink-100"><Settings size={17}/></button>}
+      {isMe&&<div className="flex items-center gap-2">
+        <button onClick={()=>void shareProfile()} aria-label="Partager mon profil" title="Partager mon profil" className="rounded-full glass p-2.5 text-ink-100 transition hover:border-accent-blue/40 hover:text-white"><Share2 size={17}/></button>
+        <button onClick={()=>navigate('settings')} aria-label="Modifier les paramètres du profil" title="Paramètres du profil" className="rounded-full glass p-2.5 text-ink-100 transition hover:border-accent-blue/40 hover:text-white"><Settings size={17}/></button>
+      </div>}
     </div>
 
-    <section className="relative isolate overflow-hidden rounded-[2rem] border border-nexora-500/20 bg-gradient-to-br from-ink-800 via-ink-900 to-nexora-900 shadow-2xl shadow-black/20">
-      <div className="absolute inset-x-0 top-0 h-52 overflow-hidden">
-        {viewedUser.bannerUrl&&<img src={viewedUser.bannerUrl} alt="" className="h-full w-full object-cover opacity-55"/>}
-        <div className="absolute inset-0 bg-gradient-to-b from-ink-950/15 via-ink-900/65 to-ink-900"/>
-        <div className="absolute inset-0 bg-gradient-to-r from-accent-blue/15 via-transparent to-accent-purple/20 mix-blend-screen"/>
+    <section className="relative isolate overflow-hidden rounded-[2rem] border border-accent-blue/15 bg-gradient-to-br from-ink-850 via-ink-900 to-[#070d1b] shadow-[0_28px_90px_-42px_rgba(0,212,255,0.22)] animate-fade-in-up">
+      <div className="absolute inset-x-0 top-0 h-56 overflow-hidden sm:h-64">
+        {viewedUser.bannerUrl&&<img src={viewedUser.bannerUrl} alt="" loading="eager" className="h-full w-full object-cover opacity-60"/>}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#060b16]/15 via-[#080b14]/60 to-[#080b14]"/>
+        <div className="absolute inset-0 bg-gradient-to-r from-accent-blue/15 via-transparent to-[#2563eb]/15 mix-blend-screen"/>
+        <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-accent-blue/50 to-transparent"/>
+        <span className="absolute left-5 top-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.2em] text-white/80 backdrop-blur-xl sm:left-8">
+          <span className="h-1.5 w-1.5 rounded-full bg-accent-blue shadow-[0_0_12px_rgba(0,212,255,0.9)]"/>NEXORA CREATOR
+        </span>
       </div>
       <div className="relative p-5 pt-24 sm:p-8 sm:pt-28">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
           <div className="relative mx-auto shrink-0 sm:mx-0">
-            <div className="rounded-full bg-gradient-accent p-[3px] shadow-lg shadow-accent-blue/15">
-              <img src={viewedUser.avatar||'/nexora.svg'} alt={`${viewedUser.displayName}, avatar`} className="h-24 w-24 rounded-full border-4 border-ink-900 object-cover sm:h-28 sm:w-28"/>
+            <div className="relative rounded-full bg-gradient-to-br from-accent-blue via-[#2563eb] to-accent-purple p-[3px] shadow-[0_0_34px_rgba(0,212,255,0.32)]">
+              <span aria-hidden="true" className="absolute -inset-[5px] rounded-full border border-accent-blue/50 animate-pulse-glow motion-reduce:animate-none"/>
+              <img src={viewedUser.avatar||'/nexora.svg'} alt={`${viewedUser.displayName}, avatar`} className="relative h-28 w-28 rounded-full border-[5px] border-ink-900 object-cover sm:h-32 sm:w-32"/>
             </div>
-            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-accent-blue/25 bg-ink-800 px-2.5 py-1 text-[9px] font-semibold text-accent-blue shadow-lg">
+            <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-accent-blue/30 bg-[#08121f]/95 px-3 py-1 text-[9px] font-bold tracking-wide text-accent-blue shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-xl">
               {viewedUser.isCreator?'Créateur vidéo':viewedUser.isSeller?'Boutique active':'NEXORA'}
             </span>
           </div>
           <div className="min-w-0 flex-1 text-center sm:pt-1 sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-              <h1 className="max-w-full truncate font-display text-2xl font-bold text-white sm:text-3xl">{viewedUser.displayName}</h1>
-              {viewedUser.isVerified&&<span title="Badge vérifié NEXORA inclus dans le palier Créateur Pro" className="rounded-full bg-accent-blue/10 p-1 text-accent-blue"><CheckCircle2 size={17}/></span>}
-              {viewedUser.isCreator&&<span className="rounded-full border border-accent-purple/20 bg-accent-purple/10 px-2.5 py-1 text-[10px] font-semibold text-accent-purple">Créateur</span>}
+              <h1 className="max-w-full truncate font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">{viewedUser.displayName}</h1>
+              {viewedUser.isVerified&&<span title="Badge vérifié NEXORA inclus dans le palier Créateur Pro" className="rounded-full border border-accent-blue/25 bg-accent-blue/10 p-1 text-accent-blue shadow-[0_0_18px_rgba(0,212,255,0.22)]"><CheckCircle2 size={18}/></span>}
+              {viewedUser.isCreator&&<span className="rounded-full border border-accent-blue/20 bg-accent-blue/5 px-2.5 py-1 text-[10px] font-semibold text-accent-blue">Créateur de contenu</span>}
             </div>
-            <p className="mt-1 text-sm text-ink-300">@{viewedUser.username}</p>
-            {viewedUser.creatorCategory&&<p className="mt-2 text-xs font-semibold uppercase tracking-[.16em] text-accent-blue">{viewedUser.creatorCategory}</p>}
+            <p className="mt-1 text-sm font-medium text-ink-200">@{viewedUser.username}</p>
+            {viewedUser.creatorCategory&&<p className="mt-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-blue">{viewedUser.creatorCategory}</p>}
             {viewedUser.bio?<p className="mx-auto mt-4 max-w-2xl whitespace-pre-line text-sm leading-6 text-ink-100 sm:mx-0">{viewedUser.bio}</p>:
               isMe&&<button onClick={()=>navigate('settings')} className="mt-4 text-sm text-ink-300 underline decoration-dotted underline-offset-4">Ajoutez une bio pour présenter votre univers</button>}
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-ink-300 sm:justify-start">
-              {countryName&&<span>{countryName}</span>}
-              <span>Rejoint NEXORA</span>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-ink-300 sm:justify-start">
+              {countryName&&<span className="inline-flex items-center gap-1.5"><MapPin size={13} className="text-accent-blue"/>{countryName}</span>}
+              {joinedLabel&&<span className="inline-flex items-center gap-1.5"><CalendarDays size={13} className="text-accent-blue"/>Membre depuis {joinedLabel}</span>}
             </div>
             {!!viewedUser.profileLinks?.length&&<div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
               {viewedUser.profileLinks.map(link=><a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-ink-900/55 px-3 py-1.5 text-xs text-ink-100 transition hover:border-accent-blue/40 hover:text-white">{link.label}<ExternalLink size={12}/></a>)}
@@ -289,33 +318,34 @@ export default function Profile() {
             </button>}
           </div>
           {!isMe&&<div className="flex flex-wrap justify-center gap-2 sm:pt-1">
-            <button onClick={()=>void startConversation()} aria-label="Envoyer un message" className="rounded-xl glass p-3 text-white"><MessageCircle size={18}/></button>
-            <button onClick={()=>void shareProfile()} aria-label="Partager le profil" className="rounded-xl glass p-3 text-white"><Send size={17}/></button>
-            <button onClick={()=>setCollabOpen(true)} className="rounded-xl border border-accent-purple/30 bg-accent-purple/10 px-3 py-3 text-xs font-semibold text-white">Collaborer</button>
-            <button disabled={followPending} onClick={()=>void toggleFollowing()} className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-50 ${viewedUser.isFollowing?'glass text-white':'bg-gradient-accent text-white'}`}>
+            <button onClick={()=>void startConversation()} aria-label="Envoyer un message" title="Envoyer un message" className="rounded-xl glass p-3 text-white transition hover:border-accent-blue/45 hover:text-accent-blue"><MessageCircle size={18}/></button>
+            <button onClick={()=>void shareProfile()} aria-label="Partager le profil" title="Partager le profil" className="inline-flex items-center gap-2 rounded-xl glass px-3 py-3 text-xs font-semibold text-white transition hover:border-accent-blue/45 hover:text-accent-blue"><Share2 size={17}/><span className="hidden sm:inline">Partager</span></button>
+            <button onClick={()=>setCollabOpen(true)} className="rounded-xl border border-accent-blue/25 bg-accent-blue/5 px-3 py-3 text-xs font-semibold text-white transition hover:border-accent-blue/55 hover:bg-accent-blue/10">Collaborer</button>
+            <button disabled={followPending} onClick={()=>void toggleFollowing()} className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition hover:-translate-y-0.5 disabled:opacity-50 ${viewedUser.isFollowing?'glass text-white':'bg-gradient-blue text-ink-950 shadow-[0_10px_30px_rgba(0,212,255,0.2)]'}`}>
               {viewedUser.isFollowing?<UserCheck size={16}/>:<UserPlus size={16}/>}
-              {viewedUser.isFollowing?'Suivi':'Suivre'}
+              {viewedUser.isFollowing?'Se désabonner':'Suivre'}
             </button>
           </div>}
         </div>
 
-        <div className="mt-7 grid grid-cols-2 gap-y-4 divide-x divide-white/10 rounded-2xl border border-white/5 bg-black/10 py-4 text-center sm:grid-cols-4 sm:gap-y-0">
-          <Stat value={viewedUser.following} label="Suivis"/>
-          <Stat value={viewedUser.followers} label="Followers"/>
+        <div className="mt-7 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Stat value={viewedUser.following} label="Abonnements"/>
+          <Stat value={viewedUser.followers} label="Abonnés"/>
           <Stat value={viewedUser.likesCount??0} label="J’aime"/>
           <Stat value={viewedUser.postsCount??posts.posts.length} label="Publications"/>
         </div>
         {isMe&&<div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
-          <button onClick={()=>setTab('shop')} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white"><Store size={15}/>Voir la boutique</button>
-          <button onClick={()=>navigate('marketplace')} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-medium text-ink-100 hover:bg-white/5">Gérer les produits</button>
-          <button onClick={()=>navigate('settings')} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-medium text-ink-100 hover:bg-white/5">Modifier le profil</button>
-          <button onClick={()=>navigate('creator-studio')} className="inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2.5 text-xs font-semibold text-white"><Clapperboard size={15}/>Studio Créateur</button>
+          <button onClick={()=>void shareProfile()} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white transition hover:border-accent-blue/35 hover:text-accent-blue"><Share2 size={15}/>Partager le profil</button>
+          <button onClick={()=>setTab('shop')} className="inline-flex items-center gap-2 rounded-xl border border-accent-blue/20 bg-accent-blue/5 px-4 py-2.5 text-xs font-semibold text-white transition hover:-translate-y-0.5 hover:border-accent-blue/45"><Store size={15}/>Voir la boutique</button>
+          <button onClick={()=>navigate('marketplace')} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-medium text-ink-100 transition hover:-translate-y-0.5 hover:border-accent-blue/35 hover:bg-white/5">Gérer les produits</button>
+          <button onClick={()=>navigate('settings')} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-medium text-ink-100 transition hover:-translate-y-0.5 hover:border-accent-blue/35 hover:bg-white/5">Modifier le profil</button>
+          <button onClick={()=>navigate('creator-studio')} className="inline-flex items-center gap-2 rounded-xl bg-gradient-blue px-4 py-2.5 text-xs font-semibold text-ink-950 shadow-[0_10px_30px_rgba(0,212,255,0.16)] transition hover:-translate-y-0.5"><Clapperboard size={15}/>Studio Créateur</button>
         </div>}
         {!isMe&&(viewedUser.isSeller||viewedUser.featuredProduct)&&<button onClick={()=>setTab('shop')} className="mt-4 inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white"><Store size={15}/>Voir la boutique</button>}
       </div>
     </section>
 
-    <section className="mt-6" aria-label="Temps forts">
+    <section className="mt-6 animate-fade-in-up" aria-label="Temps forts">
       <div className="mb-3 flex items-center justify-between">
         <div><h2 className="font-display text-sm font-semibold text-white">Temps forts</h2><p className="mt-0.5 text-[11px] text-ink-400">Les moments à garder sur votre profil</p></div>
         {isMe&&<button onClick={()=>setShowHighlightForm(true)} disabled={highlights.length>=12||!availableForHighlight.length} className="inline-flex items-center gap-1.5 rounded-full border border-accent-blue/25 px-3 py-2 text-xs font-semibold text-accent-blue disabled:opacity-40"><Plus size={14}/>Ajouter</button>}
@@ -339,11 +369,11 @@ export default function Profile() {
     </section>
 
     <section className="mt-7">
-      <div className="flex gap-1 overflow-x-auto border-b border-white/10" role="tablist" aria-label="Contenus du profil">
+      <div className="flex gap-1 overflow-x-auto rounded-2xl border border-white/[.06] bg-ink-850/65 p-1.5 backdrop-blur-xl scrollbar-hide" role="tablist" aria-label="Contenus du profil">
         {tabItems.filter(item=>isMe||!['drafts','saved','liked'].includes(item.key)).map(item=>{
           const Icon=item.icon,selected=tab===item.key;
-          return <button key={item.key} role="tab" aria-selected={selected} onClick={()=>setTab(item.key)} className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-xs font-semibold transition sm:px-4 ${selected?'border-accent-blue text-white':'border-transparent text-ink-400 hover:text-ink-100'}`}>
-            <Icon size={15}/>{item.label}
+          return <button key={item.key} role="tab" aria-selected={selected} onClick={()=>setTab(item.key)} className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all duration-300 sm:px-4 ${selected?'bg-gradient-to-r from-accent-blue/15 to-blue-600/10 text-white shadow-[inset_0_0_0_1px_rgba(0,212,255,0.12)]':'text-ink-400 hover:bg-white/[.04] hover:text-ink-100'}`}>
+            <Icon size={15} className={selected?'text-accent-blue':'text-current'}/>{item.label}
             {item.key==='posts'&&<span className="rounded-full bg-white/5 px-1.5 py-0.5 text-[9px]">{formatNumber(viewedUser.postsCount??posts.posts.length)}</span>}
           </button>;
         })}
@@ -357,8 +387,8 @@ export default function Profile() {
         {isMe&&(tab==='posts'||tab==='videos')&&<button onClick={()=>navigate('publish')} className="mt-4 rounded-xl bg-gradient-accent px-4 py-2.5 text-xs font-semibold text-white"><Plus size={14} className="mr-1 inline"/>Créer une publication</button>}
       </div>}
 
-      {showingFeed&&<div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-4">
-        {selectedPosts.map(post=><article key={post.id} className="group relative overflow-hidden rounded-2xl border border-white/5 bg-ink-800/70">
+      {showingFeed&&<div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+        {selectedPosts.map(post=><article key={post.id} className="group relative overflow-hidden rounded-2xl border border-white/[.07] bg-ink-850/80 shadow-[0_12px_40px_-30px_rgba(0,0,0,0.9)] transition-all duration-300 hover:-translate-y-1 hover:border-accent-blue/25 hover:shadow-[0_18px_42px_-24px_rgba(0,212,255,0.2)]">
           <button onClick={()=>void openPost(post)} aria-label={`Ouvrir la publication : ${post.caption.slice(0,80)}`} className="relative block aspect-[4/5] w-full overflow-hidden text-left">
             {post.mediaUrl?post.mediaType==='video'?<video src={post.mediaUrl} poster={post.posterUrl||undefined} className="h-full w-full bg-black object-cover" muted preload="metadata"/>:<img src={post.mediaUrl} alt="" className="h-full w-full object-cover"/>:
               <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-ink-700 via-ink-800 to-nexora-900 p-4 text-center text-xs leading-relaxed text-white">{post.caption}</div>}
@@ -366,6 +396,8 @@ export default function Profile() {
               <p className="line-clamp-2 text-xs font-medium text-white">{post.caption}</p>
               <div className="mt-2 flex items-center gap-3 text-[10px] text-white/80">
                 <span><Heart size={12} className="mr-1 inline"/>{formatNumber(post.likes)}</span>
+                <span><MessageCircle size={12} className="mr-1 inline"/>{formatNumber(post.commentsCount)}</span>
+                <span><Share2 size={12} className="mr-1 inline"/>{formatNumber(post.shares)}</span>
                 <span><Eye size={12} className="mr-1 inline"/>{formatNumber(post.views)}</span>
               </div>
             </div>
@@ -389,19 +421,32 @@ export default function Profile() {
 
       {tab==='shop'&&<div className="pt-5">
         <div className="mb-4 flex items-end justify-between gap-3">
-          <div><h2 className="font-display text-lg font-semibold text-white">Boutique du créateur</h2><p className="mt-1 text-xs text-ink-400">Produits publiés, prix affichés en USD.</p></div>
-          {isMe&&<button onClick={()=>navigate('marketplace')} className="rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-ink-100 hover:bg-white/5">Gérer les produits</button>}
+          <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-accent-blue">{viewedUser.displayName}</p><h2 className="mt-1 font-display text-xl font-semibold text-white">Boutique du créateur</h2><p className="mt-1 text-xs text-ink-400">Articles réellement publiés · prix en USD</p></div>
+          {isMe&&<button onClick={()=>navigate('marketplace')} className="rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-ink-100 transition hover:border-accent-blue/35 hover:bg-white/5">Gérer les produits</button>}
         </div>
+        {import.meta.env.DEV&&<p className="mb-4 rounded-xl border border-accent-blue/10 bg-accent-blue/[.04] px-3 py-2 text-[11px] text-ink-300">Les boutons d’achat ajoutent au panier Sandbox de développement. Aucun paiement réel n’est déclenché.</p>}
         {productsLoading?<p className="py-10 text-center text-sm text-ink-300" role="status">Chargement de la boutique…</p>:
           productsError?<p className="py-8 text-center text-sm text-red-300" role="alert">{productsError}</p>:
-          products.length?<div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">{products.map(product=><article key={product.id} className="overflow-hidden rounded-2xl border border-white/10 bg-ink-800/70">
+          products.length?<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{products.map(product=><article key={product.id} className="group overflow-hidden rounded-3xl border border-white/[.07] bg-gradient-to-b from-ink-800/90 to-ink-900/95 shadow-[0_20px_55px_-42px_rgba(0,212,255,0.32)] transition-all duration-300 hover:-translate-y-1 hover:border-accent-blue/25">
             <button onClick={()=>navigate('local-product',{productId:product.id})} className="block w-full text-left">
-              {product.imageUrl?<img src={product.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover"/>:<div className="flex aspect-square items-center justify-center bg-gradient-to-br from-accent-blue/15 to-accent-purple/20 text-accent-blue"><ShoppingBag size={30}/></div>}
-              <div className="p-3"><p className="line-clamp-1 text-sm font-semibold text-white">{product.name}</p><p className="mt-1 line-clamp-2 min-h-8 text-xs text-ink-300">{product.description}</p><p className="mt-3 font-display text-sm font-bold text-accent-blue">{formatPrice(product.priceCents/100,'USD')}</p></div>
+              <div className="relative aspect-[16/10] overflow-hidden bg-ink-800">
+                {product.imageUrl?<img src={product.imageUrl} alt={product.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"/>:<div className="flex h-full items-center justify-center bg-gradient-to-br from-accent-blue/10 via-ink-800 to-blue-950/50 text-accent-blue"><ShoppingBag size={32}/></div>}
+                <div className="absolute inset-0 bg-gradient-to-t from-ink-950/90 via-transparent to-transparent"/>
+                <span className="absolute bottom-3 left-3 rounded-full border border-white/15 bg-black/45 px-3 py-1 text-[10px] font-semibold text-white backdrop-blur-md">{product.storeName}</span>
+                <span className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[9px] font-bold ${product.stock>0?'border border-accent-blue/25 bg-ink-950/65 text-accent-blue':'border border-white/10 bg-ink-950/70 text-ink-300'}`}>{product.stock>0?'Disponible':'Rupture de stock'}</span>
+              </div>
+              <div className="p-4">
+                <div className="flex items-start justify-between gap-3"><h3 className="line-clamp-1 font-display text-base font-semibold text-white">{product.name}</h3><span className="shrink-0 font-display text-sm font-bold text-accent-blue">{formatPrice(product.priceCents/100,product.currency||'USD')}</span></div>
+                <p className="mt-2 line-clamp-2 min-h-10 text-xs leading-5 text-ink-300">{product.description?.trim()||'Description non renseignée.'}</p>
+              </div>
             </button>
-            {!isMe&&<button onClick={()=>void openConversation(product.ownerId).then(({id})=>navigate('messages',{conversationId:id})).catch(failure=>showToast(failure instanceof Error?failure.message:'Conversation impossible à ouvrir.','error'))} className="mx-3 mb-3 inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-[11px] font-semibold text-ink-100 hover:border-accent-blue/40">Contacter le vendeur<MessageCircle size={13}/></button>}
+            <div className="flex flex-wrap gap-2 px-4 pb-4">
+              <button onClick={()=>navigate('local-product',{productId:product.id})} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 px-3 py-2.5 text-xs font-semibold text-ink-100 transition hover:border-accent-blue/35 hover:text-white">Voir le produit<ArrowRight size={14}/></button>
+              {import.meta.env.DEV&&<button disabled={product.stock<1} onClick={()=>addSandboxProduct(product)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-blue px-3 py-2.5 text-xs font-bold text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"><ShoppingBag size={14}/>Acheter</button>}
+              {!isMe&&<button onClick={()=>void openConversation(product.ownerId).then(({id})=>navigate('messages',{conversationId:id})).catch(failure=>showToast(failure instanceof Error?failure.message:'Conversation impossible à ouvrir.','error'))} aria-label={`Contacter ${product.storeName}`} className="rounded-xl border border-white/10 px-3 py-2.5 text-xs text-ink-200 transition hover:border-accent-blue/35 hover:text-white"><MessageCircle size={15}/></button>}
+            </div>
           </article>)}</div>:
-          <div className="rounded-2xl border border-dashed border-white/10 py-14 text-center"><Store size={24} className="mx-auto text-ink-400"/><p className="mt-3 text-sm text-ink-200">Aucun produit publié pour le moment.</p>{isMe&&<button onClick={()=>navigate('marketplace')} className="mt-3 text-xs font-semibold text-accent-blue">Ouvrir la gestion de boutique</button>}</div>}
+          <div className="rounded-3xl border border-dashed border-white/10 bg-ink-900/35 py-14 text-center"><Store size={24} className="mx-auto text-ink-400"/><p className="mt-3 text-sm text-ink-200">Aucun produit publié pour le moment.</p>{isMe&&<button onClick={()=>navigate('marketplace')} className="mt-3 text-xs font-semibold text-accent-blue">Ouvrir la gestion de boutique</button>}</div>}
       </div>}
 
       {tab==='about'&&<div className="grid gap-4 pt-5 md:grid-cols-2">
@@ -443,7 +488,10 @@ export default function Profile() {
 }
 
 function Stat({value,label}:{value:number;label:string}){
-  return <div><p className="font-display text-lg font-bold text-white">{formatNumber(value)}</p><p className="mt-0.5 text-[10px] uppercase tracking-wider text-ink-400 sm:text-xs">{label}</p></div>;
+  return <div className="rounded-2xl border border-white/[.06] bg-gradient-to-b from-white/[.035] to-transparent px-3 py-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-colors hover:border-accent-blue/15">
+    <p className="font-display text-xl font-bold tracking-tight text-gradient-blue sm:text-2xl">{formatNumber(value)}</p>
+    <p className="mt-1 text-[9px] font-semibold uppercase tracking-[.16em] text-ink-300 sm:text-[10px]">{label}</p>
+  </div>;
 }
 
 function EmptyIcon({tab}:{tab:ProfileTab}){
