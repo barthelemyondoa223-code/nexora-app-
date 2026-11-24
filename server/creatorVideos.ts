@@ -46,19 +46,24 @@ router.get('/mine', wrap(async (req, res) => {
   await pool.query(
     `INSERT INTO creator_videos (owner_id,title,caption,media_url,post_id,created_at)
      SELECT author_id,left(caption,160),caption,media_url,id,created_at FROM social_posts
-     WHERE author_id=$1 AND type='video' AND media_url IS NOT NULL
+     WHERE author_id=$1 AND type='video' AND media_url IS NOT NULL AND status='published'
      ON CONFLICT (post_id) DO NOTHING`, [req.authUserId],
   );
   const videos = await pool.query('SELECT * FROM creator_videos WHERE owner_id = $1 ORDER BY created_at DESC', [req.authUserId]);
   const products = await readVideoProducts(videos.rows.map(row => row.id));
   res.json({ videos: videos.rows.map(row => ({ ...row, product: products.get(row.id) ?? null })), canFeature: canFeature(account), canSimulate: account.access.commandCenter, localSimulationAvailable: internalTestEnabled });
 }));
-router.get('/catalog', wrap(async (_req, res) => {
+router.get('/catalog', wrap(async (req, res) => {
   const videos = await pool.query(
     `SELECT cv.*, u.display_name AS author_name, u.username, ${featuredVideoSql} AS effective_featured
      FROM creator_videos cv JOIN user_profiles u ON u.clerk_user_id = cv.owner_id
      JOIN social_posts p ON p.id = cv.post_id
+     WHERE p.status='published' AND
+       (p.author_id=$1 OR p.visibility='public' OR (p.visibility='followers' AND EXISTS(
+         SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=p.author_id
+       )))
      ORDER BY ${featuredVideoSql} DESC, p.created_at DESC LIMIT 100`,
+    [req.authUserId],
   );
   const products = await readVideoProducts(videos.rows.map(row => row.id));
   res.json({ videos: videos.rows.map(row => ({ ...row, product: products.get(row.id) ?? null })) });

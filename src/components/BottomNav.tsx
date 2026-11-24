@@ -1,18 +1,19 @@
 import { useApp } from '@/context/AppContext';
+import { useUnreadMessageCount } from '@/hooks/useUnreadMessageCount';
 import type { Page } from '@/types';
-import { Home, Compass, PlusSquare, ShoppingBag, User, MessageCircle } from 'lucide-react';
+import { Home, Users, Plus, User, MessageCircle } from 'lucide-react';
 
 const items: { page: Page; label: string; icon: typeof Home }[] = [
   { page: 'home', label: 'Accueil', icon: Home },
-  { page: 'discover', label: 'Découvrir', icon: Compass },
-  { page: 'publish', label: 'Publier', icon: PlusSquare },
-  { page: 'marketplace', label: 'Boutique', icon: ShoppingBag },
-  { page: 'messages', label: 'Chat', icon: MessageCircle },
+  { page: 'discover', label: 'Amis', icon: Users },
+  { page: 'publish', label: 'Créer', icon: Plus },
+  { page: 'messages', label: 'Messages', icon: MessageCircle },
   { page: 'profile', label: 'Profil', icon: User },
 ];
 
 export default function BottomNav() {
-  const { page, navigate, cartCount } = useApp();
+  const { page, navigate } = useApp();
+  const unreadCount=useUnreadMessageCount();
 
   return (
     <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 glass-strong border-t border-nexora-500/20">
@@ -29,7 +30,7 @@ export default function BottomNav() {
                 onClick={() => navigate(item.page)}
                 className="flex flex-col items-center justify-center -mt-5"
               >
-                <div className="w-12 h-12 rounded-2xl bg-gradient-accent flex items-center justify-center shadow-lg glow-blue">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-accent shadow-lg glow-blue">
                   <Icon size={22} className="text-white" strokeWidth={2.5} />
                 </div>
                 <span className="text-[9px] text-ink-300 mt-1 font-medium">{item.label}</span>
@@ -49,9 +50,9 @@ export default function BottomNav() {
                   strokeWidth={active ? 2.5 : 2}
                   className={active ? 'text-accent-blue' : 'text-ink-300'}
                 />
-                {item.page === 'marketplace' && cartCount > 0 && (
-                  <span className="absolute -top-1.5 -right-2 bg-accent-pink text-white text-[8px] font-bold rounded-full min-w-[15px] h-[15px] flex items-center justify-center px-0.5">
-                    {cartCount}
+                {item.page === 'messages' && unreadCount > 0 && (
+                  <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-[8px] font-bold text-white">
+                    {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
               </div>

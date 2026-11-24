@@ -1,7 +1,8 @@
 import { useApp } from '@/context/AppContext';
 import type { Page } from '@/types';
 import { plans, statusLabels } from '../../shared/subscriptions';
-import { Home, Compass, PlusSquare, ShoppingBag, MessageCircle, User, Wallet, Store, Bot, Shield, Crown, Settings, Network, Video } from 'lucide-react';
+import { useUnreadMessageCount } from '@/hooks/useUnreadMessageCount';
+import { Home, Users, Plus, ShoppingBag, MessageCircle, User, Wallet, Store, Bot, Shield, Crown, Settings, Network, Video } from 'lucide-react';
 
 interface NavItem {
   page: Page;
@@ -12,14 +13,14 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { page: 'home', label: 'Accueil', icon: Home },
-  { page: 'discover', label: 'Découvrir', icon: Compass },
-  { page: 'publish', label: 'Publier', icon: PlusSquare },
-  { page: 'marketplace', label: 'Boutique', icon: ShoppingBag },
+  { page: 'discover', label: 'Amis', icon: Users },
+  { page: 'publish', label: 'Créer', icon: Plus },
   { page: 'messages', label: 'Messages', icon: MessageCircle },
   { page: 'profile', label: 'Profil', icon: User },
 ];
 
 const secondaryItems: NavItem[] = [
+  { page: 'marketplace', label: 'Boutique', icon: ShoppingBag },
   { page: 'creator-studio', label: 'Studio Créateur', icon: Video },
   { page: 'subscriptions', label: 'Abonnements', icon: Crown },
   { page: 'wallet', label: 'NexWallet', icon: Wallet },
@@ -32,6 +33,7 @@ const secondaryItems: NavItem[] = [
 
 export default function Sidebar() {
   const { page, navigate, cartCount, currentUser, subscription, subscriptionLoading } = useApp();
+  const unreadCount=useUnreadMessageCount();
   const isActive = (p: Page) => page === p;
   const visibleSecondaryItems = secondaryItems.filter((item) => {
     if (item.page === 'admin') return currentUser?.isAdmin;
@@ -68,9 +70,9 @@ export default function Sidebar() {
             >
               <div className={`relative ${active ? 'text-accent-blue' : ''}`}>
                 <Icon size={20} strokeWidth={active ? 2.5 : 2} />
-                {item.page === 'marketplace' && cartCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 bg-accent-pink text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">
-                    {cartCount}
+                {item.page === 'messages' && unreadCount > 0 && (
+                  <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-[9px] font-bold text-white">
+                    {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
               </div>
@@ -97,8 +99,13 @@ export default function Sidebar() {
                   : 'text-ink-200 hover:bg-ink-700/40 hover:text-white'
               }`}
             >
-              <div className={active ? 'text-accent-purple' : ''}>
+              <div className={`relative ${active ? 'text-accent-purple' : ''}`}>
                 <Icon size={20} strokeWidth={active ? 2.5 : 2} />
+                {item.page === 'marketplace' && cartCount > 0 && (
+                  <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-[9px] font-bold text-white">
+                    {cartCount > 99 ? '99+' : cartCount}
+                  </span>
+                )}
               </div>
               <span className="text-sm font-medium">{item.label}</span>
             </button>

@@ -6,11 +6,25 @@ export interface SocialPost extends VideoPost {
   createdAt: string;
   isFollowing: boolean;
   commentsCount: number;
+  status: 'published' | 'draft';
+  visibility: 'public' | 'followers' | 'private';
+  reposted: boolean;
 }
 
 export interface SocialUser extends User {
   isFollowing: boolean;
   postsCount?: number;
+  likesCount?: number;
+  featuredProduct?: { id: string; name: string; storeName: string; imageUrl: string | null; priceCents: number } | null;
+}
+
+export interface ProfileHighlight {
+  id: string;
+  title: string;
+  postId: string;
+  mediaType: 'text' | 'image' | 'video';
+  coverUrl: string | null;
+  caption: string;
 }
 
 export interface SocialMessage extends Message {
@@ -37,7 +51,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video' } = {}) {
+export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video'; collection?: 'posts'|'drafts'|'reposts' } = {}) {
   const params = new URLSearchParams();
   if (options.mine) params.set('mine', 'true');
   if (options.authorId) params.set('authorId', options.authorId);
@@ -46,6 +60,7 @@ export function getPosts(options: { mine?: boolean; authorId?: string; query?: s
   if (options.query?.trim()) params.set('q', options.query.trim());
   if (options.postId) params.set('postId', options.postId);
   if (options.mediaType) params.set('mediaType', options.mediaType);
+  if (options.collection && options.collection !== 'posts') params.set('collection', options.collection);
   const suffix = params.size ? `?${params.toString()}` : '';
   return request<{ posts: SocialPost[] }>(`/posts${suffix}`);
 }
@@ -62,11 +77,37 @@ export function createPost(input: {
   category?: string;
   location?: string;
   music?: string;
+  status?: 'published'|'draft';
+  visibility?: 'public'|'followers'|'private';
 }) {
   return request<{ id: string; createdAt: string }>('/posts', {
     method: 'POST',
     body: JSON.stringify(input),
   });
+}
+
+export function publishDraft(postId:string,visibility:'public'|'followers'|'private'='public'){
+  return request<{id:string;status:'published';visibility:string}>(`/posts/${encodeURIComponent(postId)}/publish`,{method:'POST',body:JSON.stringify({visibility})});
+}
+
+export function setRepost(postId:string,reposted:boolean){
+  return request<{reposted:boolean}>(`/posts/${encodeURIComponent(postId)}/repost`,{method:'PUT',body:JSON.stringify({reposted})});
+}
+
+export function recordPostView(postId:string){
+  return request<{views:number}>(`/posts/${encodeURIComponent(postId)}/view`,{method:'POST'});
+}
+
+export function getProfileHighlights(userId:string){
+  return request<{highlights:ProfileHighlight[]}>(`/users/${encodeURIComponent(userId)}/highlights`);
+}
+
+export function addProfileHighlight(userId:string,input:{postId:string;title:string}){
+  return request<{highlight:ProfileHighlight}>(`/users/${encodeURIComponent(userId)}/highlights`,{method:'POST',body:JSON.stringify(input)});
+}
+
+export function deleteProfileHighlight(userId:string,highlightId:string){
+  return request<void>(`/users/${encodeURIComponent(userId)}/highlights/${encodeURIComponent(highlightId)}`,{method:'DELETE'});
 }
 
 export function addComment(postId: string, content: string) {
@@ -90,8 +131,11 @@ export function setPostSave(postId: string, saved: boolean) {
   });
 }
 
-export function getSocialUsers(query = '') {
-  const suffix = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+export function getSocialUsers(query = '', followingOnly = false) {
+  const params=new URLSearchParams();
+  if(query.trim())params.set('q',query.trim());
+  if(followingOnly)params.set('following','true');
+  const suffix=params.size?`?${params.toString()}`:'';
   return request<{ users: SocialUser[] }>(`/users${suffix}`);
 }
 
@@ -108,6 +152,10 @@ export function setUserFollow(userId: string, following: boolean) {
 
 export function getConversations() {
   return request<{ conversations: Conversation[] }>('/conversations');
+}
+
+export function getUnreadMessageCount(){
+  return request<{count:number}>('/messages/unread-count');
 }
 
 export function openConversation(userId: string) {

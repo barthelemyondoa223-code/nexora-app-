@@ -47,6 +47,21 @@ function validMediaUrl(value: string) {
   }
 }
 
+async function userCanViewPost(postId:string,userId:string){
+  const result=await pool.query(
+    `SELECT 1 FROM social_posts p WHERE p.id=$1 AND (
+       (p.author_id=$2) OR
+       (p.status='published' AND (p.visibility='public' OR
+         (p.visibility='followers' AND EXISTS(
+           SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
+         ))
+       ))
+     )`,
+    [postId,userId],
+  );
+  return Boolean(result.rowCount);
+}
+
 router.use(asyncHandler(async (req, _res, next) => {
   const profile = await pool.query('SELECT 1 FROM user_profiles WHERE clerk_user_id = $1', [viewerId(req)]);
   if (!profile.rowCount) await syncUserProfile(viewerId(req));
@@ -60,8 +75,15 @@ router.get('/posts', asyncHandler(async (req, res) => {
   const liked = req.query.liked === 'true';
   const authorId = typeof req.query.authorId === 'string' ? req.query.authorId : '';
   const postId = typeof req.query.postId === 'string' ? req.query.postId : '';
+  const collection = typeof req.query.collection === 'string' ? req.query.collection : 'posts';
   const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   const mediaType = req.query.mediaType;
+  if (!['posts','drafts','reposts'].includes(collection)) {
+    res.status(400).json({ error: 'Collection de profil invalide.' }); return;
+  }
+  if (collection === 'drafts' && authorId && authorId !== userId) {
+    res.status(403).json({ error: 'Les brouillons et publications privées sont réservés à leur propriétaire.' }); return;
+  }
   if (mediaType !== undefined && (typeof mediaType !== 'string' || !['text','image','video'].includes(mediaType))) {
     res.status(400).json({ error: 'Filtre de média invalide.' }); return;
   }
@@ -70,41 +92,60 @@ router.get('/posts', asyncHandler(async (req, res) => {
     return;
   }
   const params: unknown[] = [userId];
-  let where = '';
-  if (postId) {
+  const filters: string[] = [];
+  const access = `(p.author_id=$1 OR p.visibility='public' OR
+    (p.visibility='followers' AND EXISTS (
+      SELECT 1 FROM social_follows access_follow
+      WHERE access_follow.follower_id=$1 AND access_follow.followed_id=p.author_id
+    )))`;
+  if (collection === 'drafts') {
+    filters.push(`p.author_id=$1 AND (p.status='draft' OR p.visibility='private')`);
+  } else if (collection === 'reposts') {
+    params.push(authorId || userId);
+    filters.push(`EXISTS (SELECT 1 FROM social_post_reposts r WHERE r.post_id=p.id AND r.user_id=$${params.length})`);
+    filters.push(`p.status='published' AND ${access}`);
+  } else if (postId) {
     params.push(postId);
-    where = `WHERE p.id = $${params.length}`;
+    filters.push(`p.id=$${params.length}`);
+    filters.push(`(p.author_id=$1 OR (p.status='published' AND ${access}))`);
   } else if (mine) {
-    params.push(userId);
-    where = `WHERE p.author_id = $${params.length}`;
-  } else if (authorId) {
-    params.push(authorId);
-    where = `WHERE p.author_id = $${params.length}`;
-  } else if (saved) {
-    where = 'WHERE EXISTS (SELECT 1 FROM social_post_saves s WHERE s.post_id = p.id AND s.user_id = $1)';
-  } else if (liked) {
-    where = 'WHERE EXISTS (SELECT 1 FROM social_post_likes l WHERE l.post_id = p.id AND l.user_id = $1)';
-  } else if (search) {
+    filters.push('p.author_id=$1');
+  } else {
+    filters.push(`p.status='published' AND ${access}`);
+    if (authorId) {
+      params.push(authorId);
+      filters.push(`p.author_id=$${params.length}`);
+    } else if (saved) {
+      filters.push('EXISTS (SELECT 1 FROM social_post_saves s WHERE s.post_id=p.id AND s.user_id=$1)');
+    } else if (liked) {
+      filters.push('EXISTS (SELECT 1 FROM social_post_likes l WHERE l.post_id=p.id AND l.user_id=$1)');
+    }
+  }
+  if (search) {
     params.push(`%${search.replace(/[%_]/g, '\\$&')}%`);
-    where = `WHERE p.caption ILIKE $${params.length} OR EXISTS (
+    filters.push(`(p.caption ILIKE $${params.length} OR EXISTS (
       SELECT 1 FROM unnest(p.hashtags) tag WHERE tag ILIKE $${params.length}
-    )`;
+    ))`);
   }
   if (mediaType) {
     params.push(mediaType);
-    where = where ? `WHERE (${where.slice(6)}) AND p.type = $${params.length}` : `WHERE p.type = $${params.length}`;
+    filters.push(`p.type=$${params.length}`);
   }
+  const where = `WHERE ${filters.join(' AND ')}`;
   const posts = await pool.query(
     `SELECT p.id, p.author_id, p.caption, p.type, p.media_url, p.hashtags, p.category,
+            p.status, p.visibility,
             cv.id AS creator_video_id, cv.poster_url, COALESCE(${featuredVideoSql}, false) AS is_featured,
             p.location, p.music, p.created_at, u.username, u.display_name, u.avatar_url, u.country_code,
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_post_likes l WHERE l.post_id = p.id) AS likes,
             (SELECT count(*)::int FROM social_post_saves s WHERE s.post_id = p.id) AS saves,
             (SELECT count(*)::int FROM social_post_shares sh WHERE sh.post_id = p.id) AS shares_count,
+            (SELECT count(*)::int FROM social_post_views v WHERE v.post_id=p.id) AS views_count,
             (SELECT count(*)::int FROM social_comments c WHERE c.post_id = p.id) AS comments_count,
             EXISTS (SELECT 1 FROM social_post_likes l WHERE l.post_id = p.id AND l.user_id = $1) AS liked,
             EXISTS (SELECT 1 FROM social_post_saves s WHERE s.post_id = p.id AND s.user_id = $1) AS saved,
+            EXISTS (SELECT 1 FROM social_post_reposts r WHERE r.post_id=p.id AND r.user_id=$1) AS reposted,
             EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = $1 AND f.followed_id = p.author_id) AS is_following
        FROM social_posts p
        JOIN user_profiles u ON u.clerk_user_id = p.author_id
@@ -167,9 +208,12 @@ router.get('/posts', asyncHandler(async (req, res) => {
       liked: post.liked,
       saved: post.saved,
       isFollowing: post.is_following,
+      status: post.status,
+      visibility: post.visibility,
+      reposted: post.reposted,
       products: products.has(post.creator_video_id) ? [products.get(post.creator_video_id)] : [],
       music: post.music ?? '',
-      views: 0,
+      views: post.views_count,
       country: post.country_code ?? '',
       createdAt: new Date(post.created_at).toISOString(),
     })),
@@ -201,33 +245,111 @@ router.post('/posts', asyncHandler(async (req, res) => {
   const category = typeof input.category === 'string' ? input.category.trim().slice(0, 80) || null : null;
   const location = typeof input.location === 'string' ? input.location.trim().slice(0, 120) || null : null;
   const music = typeof input.music === 'string' ? input.music.trim().slice(0, 160) || null : null;
+  const status = input.status === undefined ? 'published' : input.status;
+  const visibility = input.visibility === undefined ? 'public' : input.visibility;
+  if (!['published','draft'].includes(String(status)) || !['public','followers','private'].includes(String(visibility))) {
+    res.status(400).json({ error: 'État ou visibilité de publication invalide.' }); return;
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const result = await client.query(
-      `INSERT INTO social_posts (author_id, caption, type, media_url, hashtags, category, location, music)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at`,
-      [viewerId(req), caption, type, type === 'text' ? null : mediaUrl, hashtags, category, location, music],
+      `INSERT INTO social_posts (author_id, caption, type, media_url, hashtags, category, location, music,status,visibility)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8,$9,$10) RETURNING id, created_at`,
+      [viewerId(req), caption, type, type === 'text' ? null : mediaUrl, hashtags, category, location, music,status,visibility],
     );
-    if (type === 'video') await client.query(
+    if (type === 'video' && status === 'published') await client.query(
       `INSERT INTO creator_videos (owner_id,title,caption,media_url,post_id) VALUES ($1,$2,$3,$4,$5)`,
       [viewerId(req), caption.slice(0, 160), caption, mediaUrl, result.rows[0].id],
     );
     await client.query('COMMIT');
-    res.status(201).json({ id: result.rows[0].id, createdAt: result.rows[0].created_at });
+    res.status(201).json({ id: result.rows[0].id, createdAt: result.rows[0].created_at,status,visibility });
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }));
 
+router.post('/posts/:postId/publish', asyncHandler(async(req,res)=>{
+  const postId=routeParam(req,'postId');
+  if(!validUuid(postId)){res.status(400).json({error:'Publication invalide.'});return;}
+  const visibility=req.body?.visibility??'public';
+  if(!['public','followers','private'].includes(visibility)){res.status(400).json({error:'Visibilité invalide.'});return;}
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const post=await client.query(
+      `UPDATE social_posts SET status='published',visibility=$3,updated_at=now()
+        WHERE id=$1 AND author_id=$2 RETURNING id,type,caption,media_url`,
+      [postId,viewerId(req),visibility],
+    );
+    if(!post.rowCount){await client.query('ROLLBACK');res.status(404).json({error:'Brouillon introuvable.'});return;}
+    if(post.rows[0].type==='video')await client.query(
+      `INSERT INTO creator_videos(owner_id,title,caption,media_url,post_id)
+       VALUES($1,$2,$3,$4,$5) ON CONFLICT(post_id) DO NOTHING`,
+      [viewerId(req),post.rows[0].caption.slice(0,160),post.rows[0].caption,post.rows[0].media_url,postId],
+    );
+    await client.query('COMMIT');
+    res.json({id:postId,status:'published',visibility});
+  }catch(error){await client.query('ROLLBACK');throw error;}
+  finally{client.release();}
+}));
+
 // Records use of the native-share / copy-link action, not a claim that another
 // platform published the video. Count each account only once per publication.
+router.post('/posts/:postId/view', asyncHandler(async(req,res)=>{
+  const postId=routeParam(req,'postId');
+  if(!validUuid(postId)){res.status(400).json({error:'Publication invalide.'});return;}
+  const visible=await pool.query(
+    `SELECT p.id,p.author_id FROM social_posts p WHERE p.id=$1 AND p.status='published'
+      AND (p.author_id=$2 OR p.visibility='public' OR (p.visibility='followers' AND EXISTS (
+        SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
+      )))`,
+    [postId,viewerId(req)],
+  );
+  if(!visible.rowCount){res.status(404).json({error:'Publication introuvable.'});return;}
+  if(visible.rows[0].author_id!==viewerId(req))await pool.query(
+    `INSERT INTO social_post_views(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,
+    [postId,viewerId(req)],
+  );
+  const count=await pool.query('SELECT count(*)::int AS count FROM social_post_views WHERE post_id=$1',[postId]);
+  res.json({views:count.rows[0].count});
+}));
+
+router.put('/posts/:postId/repost', asyncHandler(async(req,res)=>{
+  const postId=routeParam(req,'postId'),reposted=req.body?.reposted;
+  if(!validUuid(postId)||typeof reposted!=='boolean'){res.status(400).json({error:'Repost invalide.'});return;}
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const accessible=await client.query(
+      `SELECT id FROM social_posts p WHERE p.id=$1 AND p.author_id<>$2 AND p.status='published'
+        AND (p.visibility='public' OR (p.visibility='followers' AND EXISTS (
+          SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
+        ))) FOR KEY SHARE`,
+      [postId,viewerId(req)],
+    );
+    if(!accessible.rowCount){await client.query('ROLLBACK');res.status(404).json({error:'Publication introuvable ou non partageable.'});return;}
+    if(reposted)await client.query(
+      'INSERT INTO social_post_reposts(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[postId,viewerId(req)],
+    );
+    else await client.query('DELETE FROM social_post_reposts WHERE post_id=$1 AND user_id=$2',[postId,viewerId(req)]);
+    await client.query('COMMIT');
+    res.json({reposted});
+  }catch(error){await client.query('ROLLBACK');throw error;}
+  finally{client.release();}
+}));
+
 router.post('/posts/:postId/share', asyncHandler(async (req, res) => {
   const id = routeParam(req, 'postId');
   if (!validUuid(id)) { res.status(400).json({ error: 'Publication invalide.' }); return; }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    if (!(await client.query('SELECT id FROM social_posts WHERE id=$1 FOR KEY SHARE', [id])).rowCount) {
+    if (!(await client.query(
+      `SELECT p.id FROM social_posts p WHERE p.id=$1 AND p.status='published'
+        AND (p.author_id=$2 OR p.visibility='public' OR (p.visibility='followers' AND EXISTS(
+          SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
+        ))) FOR KEY SHARE`,[id,viewerId(req)],
+    )).rowCount) {
       await client.query('ROLLBACK'); res.status(404).json({ error: 'Cette publication n’existe plus.' }); return;
     }
     await client.query('INSERT INTO social_post_shares(post_id,user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, viewerId(req)]);
@@ -248,6 +370,9 @@ router.post('/posts/:postId/comments', asyncHandler(async (req, res) => {
   if (!content || content.length > 1000) {
     res.status(400).json({ error: 'Le commentaire doit contenir entre 1 et 1 000 caractères.' });
     return;
+  }
+  if(!(await userCanViewPost(postId,viewerId(req)))){
+    res.status(404).json({error:'Cette publication n’existe pas ou n’est pas accessible.'});return;
   }
   const created = await pool.query(
     `INSERT INTO social_comments (post_id, author_id, content)
@@ -291,9 +416,8 @@ router.put('/posts/:postId/like', asyncHandler(async (req, res) => {
     res.status(400).json({ error: 'Requête de réaction invalide.' });
     return;
   }
-  const exists = await pool.query('SELECT 1 FROM social_posts WHERE id = $1', [postId]);
-  if (!exists.rowCount) {
-    res.status(404).json({ error: 'Cette publication n’existe plus.' });
+  if (!(await userCanViewPost(postId,viewerId(req)))) {
+    res.status(404).json({ error: 'Cette publication n’existe pas ou n’est pas accessible.' });
     return;
   }
   if (liked) {
@@ -326,9 +450,8 @@ router.put('/posts/:postId/save', asyncHandler(async (req, res) => {
     res.status(400).json({ error: 'Requête de favori invalide.' });
     return;
   }
-  const exists = await pool.query('SELECT 1 FROM social_posts WHERE id = $1', [postId]);
-  if (!exists.rowCount) {
-    res.status(404).json({ error: 'Cette publication n’existe plus.' });
+  if (!(await userCanViewPost(postId,viewerId(req)))) {
+    res.status(404).json({ error: 'Cette publication n’existe pas ou n’est pas accessible.' });
     return;
   }
   if (saved) {
@@ -348,19 +471,27 @@ router.put('/posts/:postId/save', asyncHandler(async (req, res) => {
 router.get('/users', asyncHandler(async (req, res) => {
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   const search = query ? `%${query.replace(/[%_]/g, '\\$&')}%` : '%';
+  const followingOnly=req.query.following==='true';
   const result = await pool.query(
     `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.bio, u.country_code, u.role,
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
-            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id) AS posts_count,
-            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.type='video') AS videos_count,
+            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.status='published' AND p.visibility='public') AS posts_count,
+            (SELECT count(*)::int FROM social_post_likes l JOIN social_posts p ON p.id=l.post_id WHERE p.author_id=u.clerk_user_id AND p.status='published' AND p.visibility='public') AS likes_count,
+            (SELECT jsonb_build_object('id',p.id,'name',p.name,'storeName',s.name,'imageUrl',p.image_url,'priceCents',p.price_cents)
+               FROM seller_stores s JOIN seller_products p ON p.store_id=s.id
+              WHERE s.owner_id=u.clerk_user_id AND p.published=true ORDER BY p.created_at DESC LIMIT 1) AS featured_product,
+            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.type='video' AND p.status='published' AND p.visibility='public') AS videos_count,
             EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = $1 AND f.followed_id = u.clerk_user_id) AS is_following
        FROM user_profiles u
       WHERE u.clerk_user_id <> $1
         AND ($2 = '%' OR u.username ILIKE $2 OR u.display_name ILIKE $2)
+        AND (NOT $3::boolean OR EXISTS (
+          SELECT 1 FROM social_follows followed WHERE followed.follower_id=$1 AND followed.followed_id=u.clerk_user_id
+        ))
       ORDER BY u.created_at DESC LIMIT 50`,
-    [viewerId(req), search],
+    [viewerId(req), search, followingOnly],
   );
   res.json({ users: result.rows.map((user) => ({
     id: user.clerk_user_id,
@@ -372,6 +503,8 @@ router.get('/users', asyncHandler(async (req, res) => {
     followers: user.followers,
     following: user.following,
     postsCount: user.posts_count,
+    likesCount: user.likes_count,
+    featuredProduct: user.featured_product,
     isFollowing: user.is_following,
     isCreator: user.role === 'creator' || user.videos_count > 0,
     videosCount: user.videos_count,
@@ -390,8 +523,12 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
-            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id) AS posts_count,
-            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.type='video') AS videos_count,
+            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.status='published' AND p.visibility='public') AS posts_count,
+            (SELECT count(*)::int FROM social_post_likes l JOIN social_posts p ON p.id=l.post_id WHERE p.author_id=u.clerk_user_id AND p.status='published' AND p.visibility='public') AS likes_count,
+            (SELECT jsonb_build_object('id',p.id,'name',p.name,'storeName',s.name,'imageUrl',p.image_url,'priceCents',p.price_cents)
+               FROM seller_stores s JOIN seller_products p ON p.store_id=s.id
+              WHERE s.owner_id=u.clerk_user_id AND p.published=true ORDER BY p.created_at DESC LIMIT 1) AS featured_product,
+            (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.type='video' AND p.status='published' AND p.visibility='public') AS videos_count,
             EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = $2 AND f.followed_id = u.clerk_user_id) AS is_following
        FROM user_profiles u WHERE u.clerk_user_id = $1`,
     [userId, viewerId(req)],
@@ -412,6 +549,8 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
     followers: user.followers,
     following: user.following,
     postsCount: user.posts_count,
+    likesCount: user.likes_count,
+    featuredProduct: user.featured_product,
     isFollowing: user.is_following,
     isCreator: user.role === 'creator' || user.videos_count > 0,
     videosCount: user.videos_count,
@@ -420,6 +559,50 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
     isVerified: user.is_verified,
     subscriptionTier: 'none',
   } });
+}));
+
+router.get('/users/:userId/highlights', asyncHandler(async (req, res) => {
+  const profileId=routeParam(req,'userId');
+  const result=await pool.query(
+    `SELECT h.id,h.title,h.post_id,p.type,p.media_url,cv.poster_url,p.caption
+       FROM social_profile_highlights h
+       JOIN social_posts p ON p.id=h.post_id
+       LEFT JOIN creator_videos cv ON cv.post_id=p.id
+      WHERE h.owner_id=$1 AND p.status='published' AND p.visibility='public'
+      ORDER BY h.created_at DESC LIMIT 12`,[profileId],
+  );
+  res.json({highlights:result.rows.map(row=>({
+    id:row.id,title:row.title,postId:row.post_id,mediaType:row.type,
+    coverUrl:row.poster_url??row.media_url??null,caption:row.caption,
+  }))});
+}));
+
+router.post('/users/:userId/highlights', asyncHandler(async (req,res)=>{
+  const profileId=routeParam(req,'userId');
+  const title=typeof req.body?.title==='string'?req.body.title.trim():'';
+  const postId=typeof req.body?.postId==='string'?req.body.postId:'';
+  if(profileId!==viewerId(req)){res.status(403).json({error:'Vous ne pouvez modifier que vos propres temps forts.'});return;}
+  if(!validUuid(postId)||!title||title.length>32){res.status(400).json({error:'Choisissez une publication publique et un titre de 1 à 32 caractères.'});return;}
+  const count=await pool.query('SELECT count(*)::int AS count FROM social_profile_highlights WHERE owner_id=$1',[viewerId(req)]);
+  if(count.rows[0].count>=12){res.status(409).json({error:'Vous avez atteint la limite de 12 temps forts.'});return;}
+  const result=await pool.query(
+    `INSERT INTO social_profile_highlights(owner_id,post_id,title)
+     SELECT p.author_id,p.id,$3 FROM social_posts p
+      WHERE p.id=$2 AND p.author_id=$1 AND p.status='published' AND p.visibility='public'
+     ON CONFLICT(owner_id,post_id) DO UPDATE SET title=EXCLUDED.title
+     RETURNING id,title,post_id,created_at`,
+    [viewerId(req),postId,title],
+  );
+  if(!result.rowCount){res.status(404).json({error:'Publication publique introuvable.'});return;}
+  res.status(201).json({highlight:result.rows[0]});
+}));
+
+router.delete('/users/:userId/highlights/:highlightId', asyncHandler(async(req,res)=>{
+  const profileId=routeParam(req,'userId'),highlightId=routeParam(req,'highlightId');
+  if(profileId!==viewerId(req)){res.status(403).json({error:'Vous ne pouvez supprimer que vos propres temps forts.'});return;}
+  if(!validUuid(highlightId)){res.status(400).json({error:'Temps fort invalide.'});return;}
+  await pool.query('DELETE FROM social_profile_highlights WHERE id=$1 AND owner_id=$2',[highlightId,viewerId(req)]);
+  res.status(204).end();
 }));
 
 router.put('/users/:userId/follow', asyncHandler(async (req, res) => {
@@ -487,6 +670,17 @@ router.get('/conversations', asyncHandler(async (req, res) => {
     isSeller: row.role === 'seller',
     isVerified: false,
   })) });
+}));
+
+router.get('/messages/unread-count', asyncHandler(async(req,res)=>{
+  const result=await pool.query(
+    `SELECT count(*)::int AS count FROM social_messages m
+      JOIN social_conversations c ON c.id=m.conversation_id
+     WHERE m.sender_id<>$1 AND m.read_at IS NULL
+       AND (c.participant_a_id=$1 OR c.participant_b_id=$1)`,
+    [viewerId(req)],
+  );
+  res.json({count:result.rows[0].count});
 }));
 
 router.post('/conversations', asyncHandler(async (req, res) => {

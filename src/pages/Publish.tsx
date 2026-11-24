@@ -21,12 +21,19 @@ export default function Publish() {
   const [mediaUrl, setMediaUrl] = useState('');
   const [location, setLocation] = useState('');
   const [music, setMusic] = useState('');
+  const [visibility,setVisibility]=useState<'public'|'followers'|'private'>('public');
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState('');
 
-  async function handlePublish(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function savePost(status:'published'|'draft') {
     setError('');
+    if(!caption.trim()){setError('Ajoutez un texte avant d’enregistrer.');return;}
+    if(type!=='text'){
+      try {
+        const url=new URL(mediaUrl);
+        if(url.protocol!=='https:'||url.username||url.password)throw new Error();
+      }catch{setError('Ajoutez un lien HTTPS public valide pour le média.');return;}
+    }
     setPublishing(true);
     try {
       await createPost({
@@ -37,9 +44,11 @@ export default function Publish() {
         category: category || undefined,
         location: location || undefined,
         music: music || undefined,
+        status,
+        visibility,
       });
-      showToast('Publication enregistrée');
-      navigate('home');
+      showToast(status==='draft'?'Brouillon enregistré':'Publication enregistrée');
+      navigate(status==='draft'?'profile':'home');
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'La publication n’a pas pu être enregistrée.';
       setError(message);
@@ -47,6 +56,11 @@ export default function Publish() {
     } finally {
       setPublishing(false);
     }
+  }
+
+  function handlePublish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void savePost('published');
   }
 
   const fieldClass = 'w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white placeholder:text-ink-300 outline-none focus:border-accent-blue/40';
@@ -110,11 +124,23 @@ export default function Publish() {
               <input value={music} onChange={event => setMusic(event.target.value)} maxLength={160} className={fieldClass} />
             </label>
           )}
+
+          <label className="block text-sm text-ink-200">Qui peut voir cette publication ?
+            <select value={visibility} onChange={event=>setVisibility(event.target.value as typeof visibility)} className={`${fieldClass} mt-2`}>
+              <option value="public">Tout le monde</option>
+              <option value="followers">Mes abonnés</option>
+              <option value="private">Privé · moi uniquement</option>
+            </select>
+          </label>
         </div>
 
         {error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <button type="button" onClick={() => navigate('home')} className="rounded-2xl glass px-6 py-3.5 font-semibold text-ink-100">Annuler</button>
+          <button type="button" onClick={()=>void savePost('draft')} disabled={publishing || !caption.trim()}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-nexora-500/20 px-4 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none">
+            <FileText size={16}/>{publishing ? 'Enregistrement…' : 'Enregistrer en brouillon'}
+          </button>
           <button type="submit" disabled={publishing || !caption.trim()}
             className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-accent py-3.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
             <Sparkles size={18} /> {publishing ? 'Enregistrement…' : 'Publier'}

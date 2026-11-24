@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { formatNumber } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
-import { recordPostShare, setUserFollow, type SocialPost } from '@/lib/socialApi';
-import { Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, Plus, MapPin, RotateCw } from 'lucide-react';
+import { recordPostShare, recordPostView, setRepost, setUserFollow, type SocialPost } from '@/lib/socialApi';
+import { Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, Plus, MapPin, RotateCw, Repeat } from 'lucide-react';
 
 function makeShareUrl(postId: string) {
   const base = import.meta.env.BASE_URL || '/';
@@ -24,6 +24,7 @@ export default function Home() {
   const [muted, setMuted] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
   const followLocks = useRef(new Set<string>());
+  const countedViews = useRef(new Set<string>());
 
   useEffect(() => {
     const container = containerRef.current;
@@ -45,6 +46,15 @@ export default function Home() {
     updateActive();
     return () => container.removeEventListener('scroll', updateActive);
   }, [loading, posts.length]);
+
+  useEffect(()=>{
+    const active=posts[currentIndex];
+    if(!active||countedViews.current.has(active.id))return;
+    countedViews.current.add(active.id);
+    void recordPostView(active.id).then(result=>{
+      setPosts(items=>items.map(item=>item.id===active.id?{...item,views:result.views}:item));
+    }).catch(()=>{countedViews.current.delete(active.id);});
+  },[currentIndex,posts,setPosts]);
 
   useEffect(() => {
     if (!requestedPostId || loading) return;
@@ -96,6 +106,13 @@ export default function Home() {
   };
 
   const updateShareCount = (postId: string, count: number) => setPosts(items => items.map(item => item.id === postId ? { ...item, shares: count } : item));
+  const toggleRepost = async (post:SocialPost) => {
+    const next=!post.reposted;
+    const result=await setRepost(post.id,next);
+    setPosts(items=>items.map(item=>item.id===post.id?{...item,reposted:result.reposted}:item));
+    window.dispatchEvent(new Event('nexora:profile-updated'));
+    showToast(next?'Publication ajoutée à vos reposts.':'Repost retiré.');
+  };
 
   if (loading) return <div className="flex h-full items-center justify-center bg-ink-900 text-sm text-ink-200" role="status"><div className="w-full max-w-sm space-y-4 px-6"><div className="h-5 w-36 animate-pulse rounded bg-ink-700" /><div className="h-2 w-full animate-pulse rounded bg-ink-800" /><div className="h-4 w-3/4 animate-pulse rounded bg-ink-800" /></div></div>;
   if (error) return <div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center"><p className="text-sm text-ink-200">{error}</p><button onClick={() => void refresh()} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm text-white">Réessayer</button></div>;
@@ -106,7 +123,7 @@ export default function Home() {
       {posts.map((post, index) => <VideoCard key={post.id} post={post} index={index} isActive={index === currentIndex} muted={muted}
         onToggleMute={() => setMuted(value => !value)} onLike={() => toggleLike(post.id)} onSave={() => toggleSave(post.id)}
         onFollow={() => handleFollow(post)} onComment={content => comment(post.id, content)}
-        onShareCount={count => updateShareCount(post.id, count)} showToast={showToast} />)}
+        onShareCount={count => updateShareCount(post.id, count)} onRepost={()=>toggleRepost(post)} showToast={showToast} />)}
     </div>
     <div className="absolute right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-2 md:flex">
       <button onClick={() => moveTo(currentIndex - 1)} disabled={currentIndex === 0} aria-label="Vidéo précédente" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronUp size={20} /></button>
@@ -115,10 +132,11 @@ export default function Home() {
   </div>;
 }
 
-function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave, onFollow, onComment, onShareCount, showToast }: {
+function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave, onFollow, onComment, onShareCount, onRepost, showToast }: {
   post: SocialPost; index: number; isActive: boolean; muted: boolean; onToggleMute: () => void;
   onLike: () => Promise<void>; onSave: () => Promise<void>; onFollow: () => Promise<void>;
   onComment: (content: string) => Promise<void>; onShareCount: (shares: number) => void;
+  onRepost:()=>Promise<void>;
   showToast: (message: string, type?: 'success' | 'info' | 'error') => void;
 }) {
   const { navigate, currentUser } = useApp();
@@ -246,6 +264,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
         </button>
         <button onClick={() => setShowComments(true)} aria-label={`Commentaires, ${post.commentsCount}`} className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong"><MessageCircle size={22} /></span><span className="text-[10px] font-semibold">{formatNumber(post.commentsCount)}</span></button>
         <button onClick={() => void runSerialized('save', onSave, 'Favori impossible.')} aria-label={post.saved ? 'Retirer des favoris' : 'Enregistrer cette vidéo'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.saved ? 'bg-accent-blue/25' : 'glass-strong'}`}><Bookmark size={21} className={post.saved ? 'text-accent-blue' : 'text-white'} fill={post.saved ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold">{formatNumber(post.saves)}</span></button>
+        {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('repost', onRepost, 'Repost impossible.')} aria-label={post.reposted?'Retirer le repost':'Reposter cette vidéo'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.reposted?'bg-accent-green/25':'glass-strong'}`}><Repeat size={20} className={post.reposted?'text-accent-green':'text-white'}/></span><span className="text-[10px] font-semibold">Repost</span></button>}
         <button onClick={() => void runSerialized('share', share, 'Partage impossible.')} aria-label="Partager cette vidéo" className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong"><Share2 size={21} /></span><span className="text-[10px] font-semibold">{formatNumber(post.shares)}</span></button>
       </div>
 

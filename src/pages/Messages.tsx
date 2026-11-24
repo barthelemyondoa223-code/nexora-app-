@@ -62,6 +62,7 @@ export default function Messages() {
         if (!cancelled) {
           setLoadingMessages(false);
           void refreshConversations();
+          window.dispatchEvent(new Event('nexora:messages-updated'));
         }
       });
     return () => { cancelled = true; };

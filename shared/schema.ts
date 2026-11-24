@@ -135,6 +135,8 @@ export const sellerProducts = pgTable('seller_products', {
 });
 
 export const socialPostType = pgEnum('social_post_type', ['text', 'image', 'video']);
+export const socialPostStatus = pgEnum('social_post_status', ['published', 'draft']);
+export const socialPostVisibility = pgEnum('social_post_visibility', ['public', 'followers', 'private']);
 export const socialNotificationType = pgEnum('social_notification_type', ['like', 'comment', 'follow', 'message']);
 export const aiMissionStatus = pgEnum('ai_mission_status', ['queued', 'running', 'review', 'done', 'blocked']);
 export const aiMissionPriority = pgEnum('ai_mission_priority', ['low', 'medium', 'high']);
@@ -154,6 +156,8 @@ export const socialPosts = pgTable('social_posts', {
   category: varchar('category', { length: 80 }),
   location: varchar('location', { length: 120 }),
   music: varchar('music', { length: 160 }),
+  status: socialPostStatus('status').notNull().default('published'),
+  visibility: socialPostVisibility('visibility').notNull().default('public'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('social_posts_created_idx').on(table.createdAt), index('social_posts_author_idx').on(table.authorId)]);
@@ -177,6 +181,29 @@ export const socialPostSaves = pgTable('social_post_saves', {
   userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex('social_post_saves_unique').on(table.postId, table.userId)]);
+
+export const socialPostReposts = pgTable('social_post_reposts', {
+  postId: uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [uniqueIndex('social_post_reposts_unique').on(table.postId, table.userId)]);
+
+export const socialPostViews = pgTable('social_post_views', {
+  postId: uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [uniqueIndex('social_post_views_unique').on(table.postId, table.userId)]);
+
+export const socialProfileHighlights = pgTable('social_profile_highlights', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  postId: uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),
+  title: varchar('title', { length: 32 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  uniqueIndex('social_profile_highlights_post_unique').on(table.ownerId, table.postId),
+  index('social_profile_highlights_owner_idx').on(table.ownerId, table.createdAt),
+]);
 
 export const socialFollows = pgTable('social_follows', {
   followerId: text('follower_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),

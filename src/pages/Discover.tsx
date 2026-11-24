@@ -6,12 +6,12 @@ import { Search, Users, Video, Heart, MessageCircle, CheckCircle2 } from 'lucide
 import { formatNumber, formatPrice } from '@/data';
 import type { Product } from '@/types';
 
-type Tab = 'all' | 'posts' | 'creators';
+type Tab = 'all' | 'friends' | 'posts' | 'creators';
 
 export default function Discover() {
   const { navigate } = useApp();
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<Tab>('all');
+  const [tab, setTab] = useState<Tab>('friends');
   const [users, setUsers] = useState<SocialUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState('');
@@ -22,20 +22,21 @@ export default function Discover() {
     const timer = window.setTimeout(() => {
       setUsersLoading(true);
       setUsersError('');
-      void getSocialUsers(query)
+      void getSocialUsers(query,tab==='friends')
         .then(result => { if (!controller.signal.aborted) setUsers(result.users); })
         .catch(error => { if (!controller.signal.aborted) setUsersError(error instanceof Error ? error.message : 'Les profils ne peuvent pas être chargés.'); })
         .finally(() => { if (!controller.signal.aborted) setUsersLoading(false); });
     }, 180);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [query]);
+  }, [query,tab]);
 
-  const visiblePosts = tab === 'creators' ? [] : posts;
-  const visibleUsers = tab === 'posts' ? [] : users;
+  const visiblePosts = tab === 'creators'||tab==='friends' ? [] : posts;
+  const visibleUsers = tab === 'posts' ? [] : tab==='creators'?users.filter(user=>user.isCreator):users;
   const hashtags = [...new Set(posts.flatMap(post => post.hashtags))].slice(0, 12);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
+      <div className="mb-5"><h1 className="font-display text-2xl font-bold text-white">{tab==='friends'?'Amis':tab==='creators'?'Créateurs':'Découvrir'}</h1><p className="mt-1 text-sm text-ink-300">{tab==='friends'?'Retrouvez les comptes que vous suivez.':'Explorez les membres, créateurs et publications de NEXORA.'}</p></div>
       <div className="relative mb-5">
         <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-300" />
         <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Rechercher des publications ou des créateurs"
@@ -43,12 +44,12 @@ export default function Discover() {
       </div>
 
       <div className="mb-5 flex gap-2">
-        {([{ key: 'all', label: 'Tout' }, { key: 'posts', label: 'Publications' }, { key: 'creators', label: 'Créateurs' }] as { key: Tab; label: string }[]).map(item => (
+        {([{ key: 'friends', label: 'Amis' }, { key: 'all', label: 'Tout' }, { key: 'posts', label: 'Publications' }, { key: 'creators', label: 'Créateurs' }] as { key: Tab; label: string }[]).map(item => (
           <button key={item.key} onClick={() => setTab(item.key)} className={`rounded-full px-4 py-2 text-sm ${tab === item.key ? 'bg-gradient-accent text-white' : 'glass text-ink-200'}`}>{item.label}</button>
         ))}
       </div>
 
-      {hashtags.length > 0 && tab !== 'creators' && (
+      {hashtags.length > 0 && tab !== 'creators' && tab !== 'friends' && (
         <div className="mb-6 flex flex-wrap gap-2">
           {hashtags.map(tag => <button key={tag} onClick={() => setQuery(tag)} className="rounded-full bg-ink-800 px-3 py-1.5 text-xs text-accent-blue">#{tag}</button>)}
         </div>
@@ -82,12 +83,12 @@ export default function Discover() {
         </section>
       )}
 
-      {(tab === 'all' || tab === 'creators') && (
+      {(tab === 'all' || tab === 'creators' || tab==='friends') && (
         <section>
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white"><Users size={16} className="text-accent-green" /> Membres et créateurs</h2>
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white"><Users size={16} className="text-accent-green" /> {tab==='friends'?'Comptes que vous suivez':tab==='creators'?'Créateurs vidéo':'Membres et créateurs'}</h2>
           {usersError && <p role="alert" className="py-4 text-sm text-red-200">{usersError}</p>}
           {usersLoading && <p className="py-8 text-center text-sm text-ink-300" role="status">Recherche des profils…</p>}
-          {!usersLoading && !usersError && visibleUsers.length === 0 && <p className="py-8 text-center text-sm text-ink-300">Aucun créateur trouvé.</p>}
+          {!usersLoading && !usersError && visibleUsers.length === 0 && <p className="py-8 text-center text-sm text-ink-300">{tab==='friends'?'Vous ne suivez personne pour le moment.':tab==='creators'?'Aucun créateur trouvé.':'Aucun membre trouvé.'}</p>}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
             {visibleUsers.map(user => (
               <button key={user.id} onClick={() => navigate('profile', { userId: user.id })} className="card card-hover rounded-2xl p-4 text-center">
