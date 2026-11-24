@@ -3,7 +3,7 @@ import { useApp } from '@/context/AppContext';
 import { formatNumber } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import { recordPostShare, recordPostView, setRepost, setUserFollow, type SocialPost } from '@/lib/socialApi';
-import { Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, Plus, MapPin, RotateCw, Repeat } from 'lucide-react';
+import { Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat } from 'lucide-react';
 
 function makeShareUrl(postId: string) {
   const base = import.meta.env.BASE_URL || '/';
@@ -14,7 +14,7 @@ function makeShareUrl(postId: string) {
 }
 
 export default function Home() {
-  const { pageData, navigate, showToast } = useApp();
+  const { pageData, navigate, showToast, cartCount } = useApp();
   const requestedPostId = typeof pageData?.postId === 'string' ? pageData.postId : undefined;
   const [feedMode,setFeedMode]=useState<'discover'|'following'>('discover');
   const { posts, setPosts, loading, error, refresh, toggleLike, toggleSave, comment } = useSocialPosts({
@@ -127,6 +127,10 @@ export default function Home() {
       <button role="tab" aria-selected={feedMode==='discover'} onClick={()=>setFeedMode('discover')} className={`whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-semibold transition sm:px-4 sm:text-xs ${feedMode==='discover'?'bg-white text-ink-900':'text-white/75 hover:text-white'}`}>Découverte / Pour toi</button>
       <button role="tab" aria-selected={feedMode==='following'} onClick={()=>setFeedMode('following')} className={`whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-semibold transition sm:px-4 sm:text-xs ${feedMode==='following'?'bg-white text-ink-900':'text-white/75 hover:text-white'}`}>Suivis</button>
     </div>
+    <button onClick={()=>navigate('cart')} aria-label={cartCount?`Ouvrir le panier, ${cartCount} article${cartCount>1?'s':''}`:'Ouvrir le panier'} title="Ouvrir le panier" className="absolute right-3 top-3 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/55 text-white backdrop-blur-xl transition hover:bg-black/75">
+      <ShoppingCart size={18}/>
+      {cartCount>0&&<span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-[9px] font-bold text-white">{cartCount>99?'99+':cartCount}</span>}
+    </button>
     {loading?<div className="flex h-full items-center justify-center bg-ink-900 text-sm text-ink-200" role="status"><div className="w-full max-w-sm space-y-4 px-6"><div className="h-5 w-36 animate-pulse rounded bg-ink-700" /><div className="h-2 w-full animate-pulse rounded bg-ink-800" /><div className="h-4 w-3/4 animate-pulse rounded bg-ink-800" /></div></div>:
       error?<div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center"><p className="text-sm text-ink-200">{error}</p><button onClick={()=>void refresh()} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm text-white">Réessayer</button></div>:
       !posts.length?<div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center text-white"><div className="rounded-2xl border border-accent-blue/20 bg-accent-blue/5 p-4 text-accent-blue"><Play size={22}/></div>

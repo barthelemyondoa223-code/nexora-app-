@@ -53,7 +53,7 @@ export default function Cart() {
       <div className="mx-auto max-w-xl px-4 py-20 text-center">
         <ShoppingBag size={44} className="mx-auto mb-4 text-ink-400" />
         <h1 className="font-display text-xl font-bold text-white">Votre panier est vide</h1>
-        <p className="mt-2 text-sm text-ink-300">Les produits et prix sont chargés depuis la boutique Shopify.</p>
+        <p className="mt-2 text-sm text-ink-300">Les produits peuvent venir des boutiques Nexora ou du catalogue Shopify.</p>
         <button onClick={() => navigate('marketplace')} className="mt-6 rounded-xl bg-gradient-accent px-6 py-3 text-sm font-semibold text-white">Voir les produits</button>
       </div>
     );

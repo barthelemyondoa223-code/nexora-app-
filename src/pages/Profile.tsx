@@ -10,7 +10,7 @@ import {
 import {
   ArrowLeft, AudioLines, Bookmark, CheckCircle2, Clapperboard, Eye, FileText,
   Heart, Image as ImageIcon, LockKeyhole, MessageCircle, Plus, Repeat, Settings,
-  ShoppingBag, UserCheck, UserPlus, Video, X,
+  ShoppingBag, Store, UserCheck, UserPlus, Video, X,
 } from 'lucide-react';
 
 type ProfileTab='posts'|'drafts'|'reposts'|'saved'|'liked';
@@ -194,7 +194,7 @@ export default function Profile() {
             </div>
             {viewedUser.featuredProduct&&<button onClick={()=>navigate('local-product',{productId:viewedUser.featuredProduct!.id})} className="mx-auto mt-4 flex max-w-full items-center gap-3 rounded-2xl border border-accent-blue/20 bg-ink-800/70 p-2.5 text-left transition hover:border-accent-blue/45 sm:mx-0">
               {viewedUser.featuredProduct.imageUrl?<img src={viewedUser.featuredProduct.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover"/>:<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-blue/10 text-accent-blue"><ShoppingBag size={18}/></span>}
-              <span className="min-w-0"><span className="block text-[10px] uppercase tracking-wider text-accent-blue">{viewedUser.featuredProduct.storeName}</span><span className="block truncate text-sm font-semibold text-white">{viewedUser.featuredProduct.name}</span><span className="text-xs text-ink-300">{formatPrice(viewedUser.featuredProduct.priceCents/100,'USD')} · Voir la boutique</span></span>
+              <span className="min-w-0"><span className="block text-[10px] uppercase tracking-wider text-accent-blue">{viewedUser.featuredProduct.storeName}</span><span className="block truncate text-sm font-semibold text-white">{viewedUser.featuredProduct.name}</span><span className="text-xs text-ink-300">{formatPrice(viewedUser.featuredProduct.priceCents/100,'USD')} · Voir l’article</span></span>
               <ShoppingBag size={16} className="mr-1 shrink-0 text-ink-300"/>
             </button>}
           </div>
@@ -213,9 +213,11 @@ export default function Profile() {
           <Stat value={viewedUser.likesCount??0} label="J’aime"/>
         </div>
         {isMe&&<div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
+          <button onClick={()=>navigate('marketplace')} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white"><Store size={15}/>Voir la boutique</button>
           <button onClick={()=>navigate('settings')} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-medium text-ink-100 hover:bg-white/5">Modifier le profil</button>
           <button onClick={()=>navigate('creator-studio')} className="inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2.5 text-xs font-semibold text-white"><Clapperboard size={15}/>Studio Créateur</button>
         </div>}
+        {!isMe&&(viewedUser.isSeller||viewedUser.featuredProduct)&&<button onClick={()=>navigate('marketplace')} className="mt-4 inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white"><Store size={15}/>Voir la boutique</button>}
       </div>
     </section>
 

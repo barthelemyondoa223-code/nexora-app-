@@ -66,6 +66,8 @@ export default function TopBar() {
 
         <button
           onClick={() => navigate('cart')}
+          aria-label={cartCount ? `Ouvrir le panier, ${cartCount} article${cartCount > 1 ? 's' : ''}` : 'Ouvrir le panier'}
+          title="Ouvrir le panier"
           className="relative w-10 h-10 rounded-full glass hover:bg-ink-700/60 flex items-center justify-center transition-colors"
         >
           <ShoppingCart size={18} className="text-ink-100" />
