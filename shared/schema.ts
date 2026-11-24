@@ -37,6 +37,63 @@ export const userSubscriptions = pgTable('user_subscriptions', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const sandboxWallets = pgTable('sandbox_wallets', {
+  userId: text('user_id').primaryKey().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  balanceCents: integer('balance_cents').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const sandboxOrders = pgTable('sandbox_orders', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  idempotencyKey: uuid('idempotency_key').notNull(),
+  totalCents: integer('total_cents').notNull(),
+  currency: varchar('currency', { length: 3 }).notNull().default('USD'),
+  status: varchar('status', { length: 24 }).notNull().default('sandbox_paid'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [uniqueIndex('sandbox_orders_user_request_unique').on(table.userId, table.idempotencyKey)]);
+
+export const sandboxOrderLines = pgTable('sandbox_order_lines', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  orderId: uuid('order_id').notNull().references(() => sandboxOrders.id, { onDelete: 'cascade' }),
+  source: varchar('source', { length: 20 }).notNull(),
+  productRef: text('product_ref').notNull(),
+  variantRef: text('variant_ref'),
+  name: text('name').notNull(),
+  quantity: integer('quantity').notNull(),
+  unitPriceCents: integer('unit_price_cents').notNull(),
+  currency: varchar('currency', { length: 3 }).notNull().default('USD'),
+  imageUrl: text('image_url'),
+});
+
+export const sandboxWalletLedger = pgTable('sandbox_wallet_ledger', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  kind: varchar('kind', { length: 24 }).notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  balanceAfterCents: integer('balance_after_cents').notNull(),
+  requestId: uuid('request_id').notNull(),
+  referenceId: uuid('reference_id'),
+  note: text('note').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  uniqueIndex('sandbox_wallet_ledger_user_request_unique').on(table.userId, table.requestId),
+  index('sandbox_wallet_ledger_user_created_idx').on(table.userId, table.createdAt),
+]);
+
+export const sandboxSubscriptions = pgTable('sandbox_subscriptions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  planId: subscriptionPlan('plan_id').notNull(),
+  billingCycle: varchar('billing_cycle', { length: 12 }).notNull(),
+  priceCents: integer('price_cents').notNull(),
+  currency: varchar('currency', { length: 3 }).notNull().default('USD'),
+  status: varchar('status', { length: 16 }).notNull().default('active'),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull().defaultNow(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [index('sandbox_subscriptions_user_status_idx').on(table.userId, table.status, table.endsAt)]);
+
 export const subscriptionTestAudit = pgTable('subscription_test_audit', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),

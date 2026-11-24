@@ -47,6 +47,15 @@ export interface SubscriptionView {
   effectivePlanId: PlanId;
   billingEnabled: false;
   paidAccessEnabled: false;
+  sandboxSubscription: null | {
+    planId: Exclude<PlanId, 'basic' | 'vip'>;
+    billingCycle: 'monthly' | 'yearly';
+    priceCents: number;
+    currency: 'USD';
+    status: 'active' | 'canceled' | 'expired';
+    startsAt: string;
+    endsAt: string;
+  };
   internalTestEnabled: boolean;
   testPlanId: PlanId | null;
   access: AccountAccess;

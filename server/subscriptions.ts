@@ -15,22 +15,41 @@ async function loadSubscription(userId: string): Promise<SubscriptionView> {
     [userId],
   );
   const result = await pool.query(
-    `SELECT s.*, u.role FROM user_subscriptions s
-       JOIN user_profiles u ON u.clerk_user_id = s.user_id WHERE s.user_id = $1`, [userId],
+    `SELECT s.*, u.role, sandbox.plan_id AS sandbox_plan_id, sandbox.billing_cycle AS sandbox_billing_cycle,
+       sandbox.price_cents AS sandbox_price_cents, sandbox.currency AS sandbox_currency,
+       sandbox.status AS sandbox_status, sandbox.starts_at AS sandbox_starts_at, sandbox.ends_at AS sandbox_ends_at
+     FROM user_subscriptions s JOIN user_profiles u ON u.clerk_user_id = s.user_id
+     LEFT JOIN LATERAL (
+       SELECT plan_id,billing_cycle,price_cents,currency,status,starts_at,ends_at FROM sandbox_subscriptions
+       WHERE user_id=s.user_id
+       ORDER BY CASE WHEN status='active' AND ends_at>now() THEN 0 ELSE 1 END, starts_at DESC LIMIT 1
+     ) sandbox ON true
+     WHERE s.user_id=$1`, [userId],
   );
   const row = result.rows[0];
+  const activeSandbox = internalTestEnabled && row.sandbox_status === 'active' && new Date(row.sandbox_ends_at).getTime() > Date.now();
+  const effectiveTestPlan = activeSandbox ? row.sandbox_plan_id : row.test_plan_id;
   return {
     planId: row.plan_id,
     status: row.status,
     interestedPlanId: row.interested_plan_id,
     currentPeriodEnd: row.current_period_end ? new Date(row.current_period_end).toISOString() : null,
     cancelAtPeriodEnd: row.cancel_at_period_end,
-    effectivePlanId: effectivePlan(row.plan_id, row.status, row.test_plan_id, internalTestEnabled),
+    effectivePlanId: effectivePlan(row.plan_id, row.status, effectiveTestPlan, internalTestEnabled),
     internalTestEnabled,
     testPlanId: internalTestEnabled ? row.test_plan_id : null,
     access: resolveAccess(effectivePlan(row.plan_id, row.status, row.test_plan_id, internalTestEnabled), row.role),
     billingEnabled: false,
     paidAccessEnabled: false,
+    sandboxSubscription: internalTestEnabled && row.sandbox_plan_id ? {
+      planId: row.sandbox_plan_id,
+      billingCycle: row.sandbox_billing_cycle,
+      priceCents: row.sandbox_price_cents,
+      currency: row.sandbox_currency,
+      status: activeSandbox ? 'active' : row.sandbox_status === 'active' ? 'expired' : row.sandbox_status,
+      startsAt: new Date(row.sandbox_starts_at).toISOString(),
+      endsAt: new Date(row.sandbox_ends_at).toISOString(),
+    } : null,
   };
 }
 

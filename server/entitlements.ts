@@ -7,12 +7,19 @@ export const internalTestEnabled = process.env.NODE_ENV !== 'production';
 
 export async function getAccountAccess(userId: string) {
   const result = await pool.query(
-    `SELECT u.role, s.plan_id, s.status, s.test_plan_id
+    `SELECT u.role, s.plan_id, s.status, s.test_plan_id,
+       sandbox.plan_id AS sandbox_plan_id
      FROM user_profiles u LEFT JOIN user_subscriptions s ON s.user_id = u.clerk_user_id
+     LEFT JOIN LATERAL (
+       SELECT plan_id FROM sandbox_subscriptions
+       WHERE user_id=u.clerk_user_id AND status='active' AND ends_at>now()
+       ORDER BY starts_at DESC LIMIT 1
+     ) sandbox ON true
      WHERE u.clerk_user_id = $1`, [userId],
   );
   const row = result.rows[0];
-  const plan = effectivePlan(row?.plan_id ?? 'basic', row?.status ?? 'none', row?.test_plan_id, internalTestEnabled);
+  const sandboxPlan = internalTestEnabled ? row?.sandbox_plan_id : null;
+  const plan = effectivePlan(row?.plan_id ?? 'basic', row?.status ?? 'none', sandboxPlan ?? row?.test_plan_id, internalTestEnabled);
   return { role: row?.role ?? 'member', plan, access: resolveAccess(plan, row?.role ?? 'member') };
 }
 

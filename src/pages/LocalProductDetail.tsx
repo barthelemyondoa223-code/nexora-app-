@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, MessageCircle, Store } from 'lucide-react';
+import { ArrowLeft, MessageCircle, ShoppingCart, Store } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { openConversation } from '@/lib/socialApi';
 import { storeRequest, type SellerProduct } from '@/lib/storesApi';
 import { formatPlanPrice } from '../../shared/subscriptions';
 
 export default function LocalProductDetail() {
-  const { pageData, navigate, currentUser, showToast } = useApp();
+  const { pageData, navigate, currentUser, showToast, addToCart } = useApp();
   const productId = String(pageData?.productId || '');
   const [product, setProduct] = useState<SellerProduct | null>(null);
   const [loading, setLoading] = useState(true);
@@ -34,6 +34,18 @@ export default function LocalProductDetail() {
     finally { setContacting(false); }
   }
 
+  function addSandboxProduct() {
+    if (!product) return;
+    addToCart({
+      id:product.id, source:'local', name:product.name, description:product.description,
+      price:product.price_cents/100, currency:'USD', images:product.image_url?[product.image_url]:[],
+      category:'Boutique Nexora', shopId:product.store_id, shopName:product.store_name??'Boutique Nexora',
+      shopAvatar:'/nexora.svg', shopVerified:false, rating:0, reviewsCount:0, stock:product.stock,
+      sold:0, tags:[], country:'',
+    },1);
+    navigate('cart');
+  }
+
   if (loading) return <div className="mx-auto max-w-5xl px-4 py-20 text-center text-sm text-ink-300" role="status">Chargement de l’article…</div>;
   if (error || !product) return <div className="mx-auto max-w-5xl px-4 py-12">
     <button onClick={() => navigate('home')} className="mb-5 flex items-center gap-2 text-sm text-ink-200"><ArrowLeft size={16} /> Retour aux vidéos</button>
@@ -53,6 +65,7 @@ export default function LocalProductDetail() {
         <p className="mt-5 text-2xl font-bold text-white">{formatPlanPrice(product.price_cents)}</p>
         <p className="mt-5 whitespace-pre-wrap text-sm leading-relaxed text-ink-200">{product.description || 'Aucune description fournie.'}</p>
         <p className="mt-6 rounded-xl border border-accent-blue/15 bg-accent-blue/5 p-3 text-xs leading-relaxed text-ink-200">Contactez directement la boutique pour vérifier les détails et convenir de l’achat. Aucun paiement n’est effectué dans cet aperçu.</p>
+        {import.meta.env.DEV && <button onClick={addSandboxProduct} disabled={product.stock<1} className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl border border-accent-blue/20 bg-accent-blue/10 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"><ShoppingCart size={16}/>{product.stock>0?'Tester cet article au panier':'Rupture de stock'}</button>}
         <button onClick={() => void contactOwner()} disabled={contacting || !product.owner_id} className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-accent px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">
           <MessageCircle size={16} />{contacting ? 'Ouverture…' : product.owner_id === currentUser?.id ? 'Gérer mon article' : 'Contacter la boutique'}
         </button>

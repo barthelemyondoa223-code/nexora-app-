@@ -126,6 +126,7 @@ function normalizeProduct(product: ShopifyProduct, storeName: string) {
     ? primaryVariant.compareAtPrice
     : undefined;
   return {
+    source: 'shopify' as const,
     id: product.handle,
     shopifyProductId: product.id,
     handle: product.handle,
