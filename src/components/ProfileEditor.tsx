@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { countries } from '@/data';
+import LocalMediaUpload from '@/components/LocalMediaUpload';
+import type { ProfileLink } from '@/lib/socialApi';
+import { Plus, X } from 'lucide-react';
 
 export default function ProfileEditor({ onClose }: { onClose: () => void }) {
   const { currentUser, updateProfile, showToast } = useApp();
@@ -8,6 +11,9 @@ export default function ProfileEditor({ onClose }: { onClose: () => void }) {
   const [displayName, setDisplayName] = useState(currentUser?.displayName || '');
   const [bio, setBio] = useState(currentUser?.bio || '');
   const [countryCode, setCountryCode] = useState(currentUser?.countryCode || '');
+  const [bannerUrl, setBannerUrl] = useState(currentUser?.bannerUrl || '');
+  const [creatorCategory, setCreatorCategory] = useState(currentUser?.creatorCategory || '');
+  const [profileLinks, setProfileLinks] = useState<ProfileLink[]>(currentUser?.profileLinks || []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -16,7 +22,12 @@ export default function ProfileEditor({ onClose }: { onClose: () => void }) {
     setSaving(true);
     setError('');
     try {
-      await updateProfile({ username, displayName, bio, countryCode: countryCode || null });
+      await updateProfile({
+        username, displayName, bio, countryCode: countryCode || null,
+        bannerUrl: bannerUrl.trim() || null,
+        creatorCategory: creatorCategory.trim() || null,
+        profileLinks: profileLinks.filter(link=>link.label.trim()&&link.url.trim()),
+      });
       showToast('Profil enregistré');
       onClose();
     } catch (failure) {
@@ -44,6 +55,25 @@ export default function ProfileEditor({ onClose }: { onClose: () => void }) {
           Biographie
           <textarea maxLength={500} value={bio} onChange={event => setBio(event.target.value)} className={inputClass} rows={3} />
         </label>
+        <label className="block text-sm text-ink-200">
+          Catégorie créateur
+          <input maxLength={64} value={creatorCategory} onChange={event=>setCreatorCategory(event.target.value)} placeholder="Ex. Beauté, musique, culture" className={inputClass}/>
+        </label>
+        <div>
+          <label htmlFor="profile-banner-url" className="block text-sm text-ink-200">Bannière de profil</label>
+          <input id="profile-banner-url" type="url" inputMode="url" value={bannerUrl.startsWith('/uploads/')?'':bannerUrl} onChange={event=>setBannerUrl(event.target.value)} placeholder="https://…" className={inputClass}/>
+          <div className="mt-2"><LocalMediaUpload kind="image" accept="image/jpeg,image/png,image/webp,image/avif" onUploaded={media=>setBannerUrl(media.url)}/></div>
+          {bannerUrl.startsWith('/uploads/')&&<div className="mt-1 flex items-center gap-2 text-xs text-accent-green"><span>Bannière importée</span><button type="button" onClick={()=>setBannerUrl('')} aria-label="Retirer l’image de bannière"><X size={13}/></button></div>}
+        </div>
+        <fieldset className="space-y-2">
+          <legend className="text-sm text-ink-200">Liens publics</legend>
+          {profileLinks.map((link,index)=><div key={index} className="grid grid-cols-[minmax(5rem,0.38fr)_minmax(0,1fr)_2rem] gap-2">
+            <input aria-label={`Nom du lien ${index+1}`} maxLength={24} value={link.label} onChange={event=>setProfileLinks(items=>items.map((item,itemIndex)=>itemIndex===index?{...item,label:event.target.value}:item))} placeholder="Site" className={inputClass}/>
+            <input aria-label={`URL du lien ${index+1}`} type="url" inputMode="url" maxLength={500} value={link.url} onChange={event=>setProfileLinks(items=>items.map((item,itemIndex)=>itemIndex===index?{...item,url:event.target.value}:item))} placeholder="https://…" className={inputClass}/>
+            <button type="button" onClick={()=>setProfileLinks(items=>items.filter((_,itemIndex)=>itemIndex!==index))} aria-label={`Supprimer le lien ${index+1}`} className="mt-1 flex h-9 items-center justify-center rounded-lg text-ink-300 hover:text-white"><X size={15}/></button>
+          </div>)}
+          {profileLinks.length<4&&<button type="button" onClick={()=>setProfileLinks(items=>[...items,{label:'',url:''}])} className="inline-flex items-center gap-1 text-xs text-accent-blue"><Plus size={14}/>Ajouter un lien</button>}
+        </fieldset>
         <label className="block text-sm text-ink-200">
           Pays
           <select value={countryCode} onChange={event => setCountryCode(event.target.value)} className={inputClass}>

@@ -5,6 +5,7 @@ import { internalTestEnabled } from './entitlements.js';
 import { featuredVideoSql } from './creatorVideoPolicy.js';
 import { readVideoProducts } from './videoProducts.js';
 import { ownsLocalUpload } from './uploads.js';
+import { sellerIsVisibleSql } from './storeVisibility.js';
 
 const router = Router();
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -84,16 +85,20 @@ router.get('/posts', asyncHandler(async (req, res) => {
   const feed = typeof req.query.feed === 'string' ? req.query.feed : '';
   const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   const mediaType = req.query.mediaType;
+  const sort = typeof req.query.sort === 'string' ? req.query.sort : 'recent';
   if (!['posts','drafts','reposts'].includes(collection)) {
     res.status(400).json({ error: 'Collection de profil invalide.' }); return;
   }
   if(feed&&!['discover','following'].includes(feed)){
     res.status(400).json({error:'Flux invalide.'});return;
   }
+  if(!['recent','popular'].includes(sort)||(sort==='popular'&&collection!=='posts')){
+    res.status(400).json({error:'Tri de publications invalide.'});return;
+  }
   if (collection === 'drafts' && authorId && authorId !== userId) {
     res.status(403).json({ error: 'Les brouillons et publications privées sont réservés à leur propriétaire.' }); return;
   }
-  if (mediaType !== undefined && (typeof mediaType !== 'string' || !['text','image','video'].includes(mediaType))) {
+  if (mediaType !== undefined && (typeof mediaType !== 'string' || !['text','image','video','non-video'].includes(mediaType))) {
     res.status(400).json({ error: 'Filtre de média invalide.' }); return;
   }
   if (postId && !validUuid(postId)) {
@@ -143,10 +148,20 @@ router.get('/posts', asyncHandler(async (req, res) => {
     ))`);
   }
   if (mediaType) {
-    params.push(mediaType);
-    filters.push(`p.type=$${params.length}`);
+    if(mediaType==='non-video')filters.push(`p.type<>'video'`);
+    else{
+      params.push(mediaType);
+      filters.push(`p.type=$${params.length}`);
+    }
   }
   const where = `WHERE ${filters.join(' AND ')}`;
+  const orderBy = sort === 'popular'
+    ? `(SELECT count(*) FROM social_post_likes l WHERE l.post_id=p.id) * 4
+       + (SELECT count(*) FROM social_comments c WHERE c.post_id=p.id) * 3
+       + (SELECT count(*) FROM social_post_shares sh WHERE sh.post_id=p.id) * 2
+       + LEAST((SELECT count(*) FROM social_post_views v WHERE v.post_id=p.id),100) DESC,
+       COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC`
+    : `COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC`;
   const posts = await pool.query(
     `SELECT p.id, p.author_id, p.caption, p.type, p.media_url, p.hashtags, p.category,
             p.status, p.visibility,
@@ -166,7 +181,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
        JOIN user_profiles u ON u.clerk_user_id = p.author_id
        LEFT JOIN creator_videos cv ON cv.post_id = p.id
        ${where}
-       ORDER BY COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC
+       ORDER BY ${orderBy}
        LIMIT 50`,
     params,
   );
@@ -491,7 +506,8 @@ router.get('/users', asyncHandler(async (req, res) => {
   const search = query ? `%${query.replace(/[%_]/g, '\\$&')}%` : '%';
   const followingOnly=req.query.following==='true';
   const result = await pool.query(
-    `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.bio, u.country_code, u.role,
+    `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.banner_url, u.creator_category,
+            u.profile_links, u.bio, u.country_code, u.role,
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
@@ -516,6 +532,9 @@ router.get('/users', asyncHandler(async (req, res) => {
     username: user.username ?? 'membre',
     displayName: user.display_name,
     avatar: user.avatar_url ?? '/nexora.svg',
+    bannerUrl: user.banner_url ?? null,
+    creatorCategory: user.creator_category ?? null,
+    profileLinks: Array.isArray(user.profile_links) ? user.profile_links : [],
     bio: user.bio,
     countryCode: user.country_code ?? '',
     followers: user.followers,
@@ -537,7 +556,8 @@ router.get('/users', asyncHandler(async (req, res) => {
 router.get('/users/:userId', asyncHandler(async (req, res) => {
   const userId = routeParam(req, 'userId');
   const result = await pool.query(
-    `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.bio, u.country_code, u.role,
+    `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.banner_url, u.creator_category,
+            u.profile_links, u.bio, u.country_code, u.role,
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
@@ -561,6 +581,9 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
     username: user.username ?? 'membre',
     displayName: user.display_name,
     avatar: user.avatar_url ?? '/nexora.svg',
+    bannerUrl: user.banner_url ?? null,
+    creatorCategory: user.creator_category ?? null,
+    profileLinks: Array.isArray(user.profile_links) ? user.profile_links : [],
     bio: user.bio,
     countryCode: user.country_code ?? '',
     country: user.country_code ?? '',
@@ -621,6 +644,147 @@ router.delete('/users/:userId/highlights/:highlightId', asyncHandler(async(req,r
   if(!validUuid(highlightId)){res.status(400).json({error:'Temps fort invalide.'});return;}
   await pool.query('DELETE FROM social_profile_highlights WHERE id=$1 AND owner_id=$2',[highlightId,viewerId(req)]);
   res.status(204).end();
+}));
+
+router.get('/users/:userId/pins', asyncHandler(async(req,res)=>{
+  const profileId=routeParam(req,'userId');
+  const result=await pool.query(
+    `SELECT pin.post_id,pin.position
+       FROM social_profile_pins pin
+       JOIN social_posts p ON p.id=pin.post_id
+      WHERE pin.owner_id=$1 AND p.author_id=$1 AND p.status='published' AND p.visibility='public'
+      ORDER BY pin.position`,[profileId],
+  );
+  res.json({pins:result.rows.map(row=>({postId:row.post_id,position:row.position}))});
+}));
+
+router.post('/users/:userId/pins', asyncHandler(async(req,res)=>{
+  const profileId=routeParam(req,'userId');
+  const postId=typeof req.body?.postId==='string'?req.body.postId:'';
+  if(profileId!==viewerId(req)){res.status(403).json({error:'Vous ne pouvez épingler que vos propres publications.'});return;}
+  if(!validUuid(postId)){res.status(400).json({error:'Publication invalide.'});return;}
+  const visiblePost=await pool.query(
+    `SELECT 1 FROM social_posts WHERE id=$1 AND author_id=$2 AND status='published' AND visibility='public'`,
+    [postId,profileId],
+  );
+  if(!visiblePost.rowCount){res.status(404).json({error:'Seules vos publications publiques peuvent être épinglées.'});return;}
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext('nexora-profile-pins:'||$1))`,[profileId]);
+    const existing=await client.query('SELECT 1 FROM social_profile_pins WHERE owner_id=$1 AND post_id=$2',[profileId,postId]);
+    const count=await client.query('SELECT count(*)::int AS count FROM social_profile_pins WHERE owner_id=$1',[profileId]);
+    if(!existing.rowCount&&count.rows[0].count>=3){
+      await client.query('ROLLBACK');
+      res.status(409).json({error:'Vous pouvez épingler au maximum trois publications.'});
+      return;
+    }
+    const position=existing.rowCount
+      ?(await client.query('SELECT position FROM social_profile_pins WHERE owner_id=$1 AND post_id=$2',[profileId,postId])).rows[0].position
+      :count.rows[0].count;
+    await client.query(
+      `INSERT INTO social_profile_pins(owner_id,post_id,position) VALUES($1,$2,$3)
+       ON CONFLICT(owner_id,post_id) DO NOTHING`,[profileId,postId,position],
+    );
+    await client.query('COMMIT');
+    res.status(201).json({pin:{postId,position}});
+  }catch(error){
+    await client.query('ROLLBACK').catch(()=>undefined);
+    throw error;
+  }finally{client.release();}
+}));
+
+router.delete('/users/:userId/pins/:postId', asyncHandler(async(req,res)=>{
+  const profileId=routeParam(req,'userId'),postId=routeParam(req,'postId');
+  if(profileId!==viewerId(req)){res.status(403).json({error:'Vous ne pouvez retirer que vos propres épingles.'});return;}
+  if(!validUuid(postId)){res.status(400).json({error:'Publication invalide.'});return;}
+  await pool.query('DELETE FROM social_profile_pins WHERE owner_id=$1 AND post_id=$2',[profileId,postId]);
+  res.status(204).end();
+}));
+
+router.get('/users/:userId/products', asyncHandler(async(req,res)=>{
+  const profileId=routeParam(req,'userId');
+  const result=await pool.query(
+    `SELECT p.id,p.name,p.description,p.price_cents,p.stock,p.image_url,s.id AS store_id,
+            s.name AS store_name,s.owner_id
+       FROM seller_stores s
+       JOIN seller_products p ON p.store_id=s.id
+       JOIN user_profiles u ON u.clerk_user_id=s.owner_id
+       LEFT JOIN user_subscriptions sub ON sub.user_id=s.owner_id
+      WHERE s.owner_id=$1 AND p.published=true AND ${sellerIsVisibleSql}
+      ORDER BY p.created_at DESC LIMIT 24`,[profileId],
+  );
+  res.json({products:result.rows.map(product=>({
+    id:product.id,name:product.name,description:product.description,
+    priceCents:product.price_cents,currency:'USD',stock:product.stock,
+    imageUrl:product.image_url,storeId:product.store_id,storeName:product.store_name,
+    ownerId:product.owner_id,
+  }))});
+}));
+
+router.get('/discover/creators', asyncHandler(async(req,res)=>{
+  const result=await pool.query(
+    `WITH interest_posts AS (
+       SELECT p.hashtags
+         FROM social_posts p
+        WHERE p.status='published' AND p.visibility='public'
+          AND (EXISTS(SELECT 1 FROM social_post_likes l WHERE l.post_id=p.id AND l.user_id=$1)
+            OR EXISTS(SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=p.author_id))
+     ), interest_tags AS (
+       SELECT lower(tags.tag) AS tag,count(*)::int AS frequency
+         FROM interest_posts i CROSS JOIN LATERAL unnest(i.hashtags) AS tags(tag)
+        GROUP BY lower(tags.tag)
+     ), creator_scores AS (
+       SELECT u.clerk_user_id,u.username,u.display_name,u.avatar_url,u.banner_url,u.creator_category,
+              u.profile_links,u.bio,u.country_code,u.role,u.created_at,
+              (SELECT count(*)::int FROM social_follows f WHERE f.followed_id=u.clerk_user_id) AS followers,
+              (SELECT count(*)::int FROM social_follows f WHERE f.follower_id=u.clerk_user_id) AS following,
+              (SELECT count(*)::int FROM social_posts p WHERE p.author_id=u.clerk_user_id AND p.status='published' AND p.visibility='public') AS posts_count,
+              (SELECT count(*)::int FROM social_post_likes l JOIN social_posts p ON p.id=l.post_id WHERE p.author_id=u.clerk_user_id AND p.status='published' AND p.visibility='public') AS likes_count,
+              (SELECT count(*)::int FROM social_posts p WHERE p.author_id=u.clerk_user_id AND p.type='video' AND p.status='published' AND p.visibility='public') AS videos_count,
+              COALESCE((SELECT sum(tags.frequency)::int
+                  FROM social_posts p CROSS JOIN LATERAL unnest(p.hashtags) AS candidate(tag)
+                  JOIN interest_tags tags ON tags.tag=lower(candidate.tag)
+                 WHERE p.author_id=u.clerk_user_id AND p.status='published' AND p.visibility='public'),0) AS interest_score,
+              COALESCE((SELECT sum(
+                    (SELECT count(*) FROM social_post_likes l WHERE l.post_id=p.id)*4
+                    +(SELECT count(*) FROM social_comments c WHERE c.post_id=p.id)*3
+                    +(SELECT count(*) FROM social_post_shares sh WHERE sh.post_id=p.id)*2
+                  )::int
+                  FROM social_posts p
+                 WHERE p.author_id=u.clerk_user_id AND p.status='published' AND p.visibility='public'
+                   AND p.created_at>now()-interval '30 days'),0) AS engagement_score,
+              EXISTS(SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=u.clerk_user_id) AS is_following,
+              (${internalTestEnabled?'true':'false'} AND EXISTS(
+                SELECT 1 FROM user_subscriptions sub WHERE sub.user_id=u.clerk_user_id AND sub.test_plan_id IN ('premium','pro')
+              )) AS is_verified,
+              (SELECT jsonb_build_object('id',p.id,'name',p.name,'storeName',s.name,'imageUrl',p.image_url,'priceCents',p.price_cents)
+                 FROM seller_stores s JOIN seller_products p ON p.store_id=s.id
+                WHERE s.owner_id=u.clerk_user_id AND p.published=true
+                ORDER BY p.created_at DESC LIMIT 1) AS featured_product
+         FROM user_profiles u
+        WHERE u.clerk_user_id<>$1
+          AND (u.role='creator' OR EXISTS(
+            SELECT 1 FROM social_posts p WHERE p.author_id=u.clerk_user_id AND p.type='video' AND p.status='published' AND p.visibility='public'
+          ))
+          AND NOT EXISTS(SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=u.clerk_user_id)
+     )
+     SELECT * FROM creator_scores
+      ORDER BY interest_score DESC,engagement_score DESC,followers DESC,created_at DESC
+      LIMIT 12`,[viewerId(req)],
+  );
+  res.json({creators:result.rows.map(user=>({
+    id:user.clerk_user_id,username:user.username??'membre',displayName:user.display_name,
+    avatar:user.avatar_url??'/nexora.svg',bannerUrl:user.banner_url??null,
+    creatorCategory:user.creator_category??null,profileLinks:Array.isArray(user.profile_links)?user.profile_links:[],
+    bio:user.bio,countryCode:user.country_code??'',country:user.country_code??'',
+    followers:user.followers,following:user.following,postsCount:user.posts_count,likesCount:user.likes_count,
+    videosCount:user.videos_count,featuredProduct:user.featured_product,isFollowing:user.is_following,
+    isCreator:user.role==='creator'||user.videos_count>0,isSeller:user.role==='seller',
+    isAdmin:user.role==='admin',isVerified:user.is_verified,
+    recommendationReason:Number(user.interest_score)>0?'Pour vous':'Tendance',
+    subscriptionTier:'none',
+  }))});
 }));
 
 router.put('/users/:userId/follow', asyncHandler(async (req, res) => {

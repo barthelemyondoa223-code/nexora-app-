@@ -1,4 +1,4 @@
-import { pgEnum, pgTable, text, timestamp, varchar, uuid, boolean, uniqueIndex, index, integer, primaryKey, check } from 'drizzle-orm/pg-core';
+import { pgEnum, pgTable, text, timestamp, varchar, uuid, boolean, uniqueIndex, index, integer, primaryKey, check, jsonb } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const userRole = pgEnum('user_role', ['member', 'creator', 'seller', 'admin']);
@@ -9,6 +9,9 @@ export const userProfiles = pgTable('user_profiles', {
   displayName: varchar('display_name', { length: 80 }).notNull(),
   bio: varchar('bio', { length: 500 }).notNull().default(''),
   avatarUrl: text('avatar_url'),
+  bannerUrl: text('banner_url'),
+  creatorCategory: varchar('creator_category', { length: 64 }),
+  profileLinks: jsonb('profile_links').$type<Array<{ label: string; url: string }>>().notNull().default(sql`'[]'::jsonb`),
   countryCode: varchar('country_code', { length: 2 }),
   role: userRole('role').notNull().default('member'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -209,6 +212,17 @@ export const socialProfileHighlights = pgTable('social_profile_highlights', {
 }, table => [
   uniqueIndex('social_profile_highlights_post_unique').on(table.ownerId, table.postId),
   index('social_profile_highlights_owner_idx').on(table.ownerId, table.createdAt),
+]);
+
+export const socialProfilePins = pgTable('social_profile_pins', {
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  postId: uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  uniqueIndex('social_profile_pins_post_unique').on(table.ownerId, table.postId),
+  uniqueIndex('social_profile_pins_position_unique').on(table.ownerId, table.position),
+  index('social_profile_pins_owner_idx').on(table.ownerId, table.position),
 ]);
 
 export const socialFollows = pgTable('social_follows', {

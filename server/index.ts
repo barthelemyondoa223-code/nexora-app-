@@ -17,8 +17,9 @@ import adminRouter from './admin.js';
 import subscriptionsRouter from './subscriptions.js';
 import storesRouter from './stores.js';
 import sandboxCommerceRouter from './sandboxCommerce.js';
-import { uploadApiRouter, uploadedMediaRouter } from './uploads.js';
+import { ownsLocalUpload, uploadApiRouter, uploadedMediaRouter } from './uploads.js';
 import { seedDemoVideosIfNeeded } from './demoVideosSeed.js';
+import { ensureProfileExperienceSchema } from './profileExperienceSchema.js';
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 
 const app = express();
@@ -73,6 +74,9 @@ app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {
       displayName?: string;
       bio?: string;
       countryCode?: string | null;
+      bannerUrl?: string | null;
+      creatorCategory?: string | null;
+      profileLinks?: Array<{ label: string; url: string }>;
     } = {};
 
     if ('username' in input) {
@@ -113,8 +117,73 @@ app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {
       updates.countryCode = input.countryCode === null ? null : input.countryCode.toUpperCase();
     }
 
-    if (Object.keys(input).some((key) => !['username', 'displayName', 'bio', 'countryCode'].includes(key))) {
-      res.status(400).json({ error: 'Only username, displayName, bio, and countryCode can be updated.' });
+    if ('bannerUrl' in input) {
+      if (input.bannerUrl !== null && typeof input.bannerUrl !== 'string') {
+        res.status(400).json({ error: 'Banner URL must be HTTPS or an owned uploaded image.' });
+        return;
+      }
+      const bannerUrl = typeof input.bannerUrl === 'string' ? input.bannerUrl.trim() : '';
+      if (bannerUrl.length > 2048) {
+        res.status(400).json({ error: 'Banner URL is too long.' });
+        return;
+      }
+      if (bannerUrl.startsWith('/uploads/')) {
+        if (!(await ownsLocalUpload(req.authUserId!, bannerUrl, 'image'))) {
+          res.status(403).json({ error: 'Cette image importée n’appartient pas à votre compte.' });
+          return;
+        }
+      } else if (bannerUrl) {
+        try {
+          const url = new URL(bannerUrl);
+          if (url.protocol !== 'https:' || url.username || url.password) throw new Error('invalid');
+        } catch {
+          res.status(400).json({ error: 'Utilisez une image HTTPS ou importez-la depuis votre appareil.' });
+          return;
+        }
+      }
+      updates.bannerUrl = bannerUrl || null;
+    }
+
+    if ('creatorCategory' in input) {
+      if (input.creatorCategory !== null && (
+        typeof input.creatorCategory !== 'string' || input.creatorCategory.trim().length > 64
+      )) {
+        res.status(400).json({ error: 'La catégorie créateur ne peut pas dépasser 64 caractères.' });
+        return;
+      }
+      updates.creatorCategory = typeof input.creatorCategory === 'string' ? input.creatorCategory.trim() || null : null;
+    }
+
+    if ('profileLinks' in input) {
+      if (!Array.isArray(input.profileLinks) || input.profileLinks.length > 4) {
+        res.status(400).json({ error: 'Ajoutez au maximum quatre liens de profil.' });
+        return;
+      }
+      const links: Array<{ label: string; url: string }> = [];
+      for (const value of input.profileLinks) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+          res.status(400).json({ error: 'Chaque lien doit avoir un nom et une URL HTTPS.' });
+          return;
+        }
+        const link = value as Record<string, unknown>;
+        const label = typeof link.label === 'string' ? link.label.trim() : '';
+        const urlValue = typeof link.url === 'string' ? link.url.trim() : '';
+        try {
+          const url = new URL(urlValue);
+          if (!label || label.length > 24 || urlValue.length > 500 || url.protocol !== 'https:' || url.username || url.password) {
+            throw new Error('invalid');
+          }
+        } catch {
+          res.status(400).json({ error: 'Chaque lien doit avoir un nom court et une URL HTTPS valide.' });
+          return;
+        }
+        links.push({ label, url: urlValue });
+      }
+      updates.profileLinks = links;
+    }
+
+    if (Object.keys(input).some((key) => !['username', 'displayName', 'bio', 'countryCode', 'bannerUrl', 'creatorCategory', 'profileLinks'].includes(key))) {
+      res.status(400).json({ error: 'Le profil contient un champ non modifiable.' });
       return;
     }
 
@@ -195,6 +264,7 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   res.status(500).json({ error: 'The request could not be completed.' });
 });
 
+await ensureProfileExperienceSchema();
 const seededVideos=await seedDemoVideosIfNeeded();
 if(seededVideos)console.log(`Ensured ${seededVideos} public demo videos.`);
 

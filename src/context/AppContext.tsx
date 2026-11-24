@@ -18,6 +18,9 @@ interface AccountProfile {
   displayName: string;
   bio: string;
   avatarUrl: string | null;
+  bannerUrl: string | null;
+  creatorCategory: string | null;
+  profileLinks: Array<{ label: string; url: string }>;
   countryCode: string | null;
   role: 'member' | 'creator' | 'seller' | 'admin';
 }
@@ -34,7 +37,7 @@ interface AppState {
   profileLoading: boolean;
   profileError: string | null;
   retryProfile: () => void;
-  updateProfile: (updates: { username: string; displayName: string; bio: string; countryCode: string | null }) => Promise<void>;
+  updateProfile: (updates: Partial<{ username: string; displayName: string; bio: string; countryCode: string | null; bannerUrl: string | null; creatorCategory: string | null; profileLinks: Array<{ label: string; url: string }> }>) => Promise<void>;
   logout: () => Promise<void>;
   subscription: SubscriptionView | null;
   subscriptionError: string | null;
@@ -177,6 +180,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     displayName: profile.displayName || user.fullName || 'Nouveau membre',
     avatar: profile.avatarUrl || user.imageUrl,
     bio: profile.bio,
+    bannerUrl: profile.bannerUrl,
+    creatorCategory: profile.creatorCategory,
+    profileLinks: profile.profileLinks,
     country: countries.find((item) => item.code === profile.countryCode)?.nameFr || '',
     countryCode: profile.countryCode || '',
     followers: 0,
@@ -283,7 +289,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const country = countries.find((item) => item.code === countryCode) || countries[0];
   const retryProfile = useCallback(() => setProfileAttempt((attempt) => attempt + 1), []);
-  const updateProfile = useCallback(async (updates: { username: string; displayName: string; bio: string; countryCode: string | null }) => {
+  const updateProfile = useCallback(async (updates: Partial<{ username: string; displayName: string; bio: string; countryCode: string | null; bannerUrl: string | null; creatorCategory: string | null; profileLinks: Array<{ label: string; url: string }> }>) => {
     const response = await fetch('/api/me', {
       method: 'PATCH',
       credentials: 'same-origin',

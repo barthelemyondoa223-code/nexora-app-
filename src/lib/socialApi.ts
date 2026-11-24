@@ -9,6 +9,12 @@ export interface SocialPost extends VideoPost {
   status: 'published' | 'draft';
   visibility: 'public' | 'followers' | 'private';
   reposted: boolean;
+  isFeatured?: boolean;
+}
+
+export interface ProfileLink {
+  label: string;
+  url: string;
 }
 
 export interface SocialUser extends User {
@@ -16,6 +22,25 @@ export interface SocialUser extends User {
   postsCount?: number;
   likesCount?: number;
   featuredProduct?: { id: string; name: string; storeName: string; imageUrl: string | null; priceCents: number } | null;
+  recommendationReason?: 'Pour vous' | 'Tendance';
+}
+
+export interface ProfileProduct {
+  id: string;
+  name: string;
+  description: string;
+  priceCents: number;
+  currency: string;
+  stock: number;
+  imageUrl: string | null;
+  storeId: string;
+  storeName: string;
+  ownerId: string;
+}
+
+export interface ProfilePin {
+  postId: string;
+  position: number;
 }
 
 export interface ProfileHighlight {
@@ -51,7 +76,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video'; collection?: 'posts'|'drafts'|'reposts'; feed?:'discover'|'following' } = {}) {
+export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video' | 'non-video'; collection?: 'posts'|'drafts'|'reposts'; feed?:'discover'|'following'; sort?:'recent'|'popular' } = {}) {
   const params = new URLSearchParams();
   if (options.mine) params.set('mine', 'true');
   if (options.authorId) params.set('authorId', options.authorId);
@@ -61,6 +86,7 @@ export function getPosts(options: { mine?: boolean; authorId?: string; query?: s
   if (options.postId) params.set('postId', options.postId);
   if (options.mediaType) params.set('mediaType', options.mediaType);
   if (options.feed) params.set('feed',options.feed);
+  if (options.sort) params.set('sort',options.sort);
   if (options.collection && options.collection !== 'posts') params.set('collection', options.collection);
   const suffix = params.size ? `?${params.toString()}` : '';
   return request<{ posts: SocialPost[] }>(`/posts${suffix}`);
@@ -140,8 +166,28 @@ export function getSocialUsers(query = '', followingOnly = false) {
   return request<{ users: SocialUser[] }>(`/users${suffix}`);
 }
 
+export function getRecommendedCreators() {
+  return request<{ creators: SocialUser[] }>('/discover/creators');
+}
+
 export function getSocialUser(userId: string) {
   return request<{ user: SocialUser }>(`/users/${encodeURIComponent(userId)}`);
+}
+
+export function getProfileProducts(userId:string) {
+  return request<{products:ProfileProduct[]}>(`/users/${encodeURIComponent(userId)}/products`);
+}
+
+export function getProfilePins(userId:string) {
+  return request<{pins:ProfilePin[]}>(`/users/${encodeURIComponent(userId)}/pins`);
+}
+
+export function addProfilePin(userId:string,postId:string) {
+  return request<{pin:ProfilePin}>(`/users/${encodeURIComponent(userId)}/pins`,{method:'POST',body:JSON.stringify({postId})});
+}
+
+export function removeProfilePin(userId:string,postId:string) {
+  return request<void>(`/users/${encodeURIComponent(userId)}/pins/${encodeURIComponent(postId)}`,{method:'DELETE'});
 }
 
 export function setUserFollow(userId: string, following: boolean) {

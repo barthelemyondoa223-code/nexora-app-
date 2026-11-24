@@ -129,6 +129,12 @@ uploadedMediaRouter.get('/:filename',asyncHandler(async(req,res)=>{
        FROM media_uploads m
       WHERE m.filename=$1 AND (
         m.owner_id=$2 OR
+         EXISTS(
+           SELECT 1 FROM user_profiles profile
+            WHERE profile.clerk_user_id=m.owner_id
+              AND profile.banner_url='/uploads/'||m.filename
+              AND m.mime_type LIKE 'image/%'
+         ) OR
         EXISTS(
           SELECT 1 FROM social_posts p
            WHERE p.author_id=m.owner_id

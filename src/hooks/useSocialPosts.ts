@@ -7,8 +7,8 @@ import {
   type SocialPost,
 } from '@/lib/socialApi';
 
-export function useSocialPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video'; collection?:'posts'|'drafts'|'reposts'; feed?:'discover'|'following'; enabled?: boolean } = {}) {
-  const { mine, authorId, query, saved, liked, postId, mediaType, collection, feed, enabled = true } = options;
+export function useSocialPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video' | 'non-video'; collection?:'posts'|'drafts'|'reposts'; feed?:'discover'|'following'; sort?:'recent'|'popular'; enabled?: boolean } = {}) {
+  const { mine, authorId, query, saved, liked, postId, mediaType, collection, feed, sort, enabled = true } = options;
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -24,14 +24,14 @@ export function useSocialPosts(options: { mine?: boolean; authorId?: string; que
     setLoading(true);
     setError(null);
     try {
-      const result = await getPosts({ mine, authorId, query, saved, liked, postId, mediaType, collection, feed });
+      const result = await getPosts({ mine, authorId, query, saved, liked, postId, mediaType, collection, feed, sort });
       setPosts(result.posts);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Le flux ne peut pas être chargé.');
     } finally {
       setLoading(false);
     }
-  }, [mine, authorId, query, saved, liked, postId, mediaType, collection, feed, enabled]);
+  }, [mine, authorId, query, saved, liked, postId, mediaType, collection, feed, sort, enabled]);
 
   useEffect(() => {
     void refresh();

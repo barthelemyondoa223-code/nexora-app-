@@ -27,6 +27,9 @@ export interface User {
   bio: string;
   country: string;
   countryCode: string;
+  bannerUrl?: string | null;
+  creatorCategory?: string | null;
+  profileLinks?: Array<{ label: string; url: string }>;
   followers: number;
   following: number;
   isVerified: boolean;

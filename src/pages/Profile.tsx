@@ -1,22 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { countries, formatNumber, formatPrice } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import {
-  addProfileHighlight, deleteProfileHighlight, getProfileHighlights, getSocialUser,
-  openConversation, publishDraft, recordPostView, setRepost, setUserFollow,
-  type ProfileHighlight, type SocialPost, type SocialUser,
+  addProfileHighlight, addProfilePin, deleteProfileHighlight, getProfileHighlights,
+  getProfilePins, getProfileProducts, getSocialUser, openConversation, publishDraft,
+  recordPostView, removeProfilePin, sendMessage, setRepost, setUserFollow,
+  type ProfileHighlight, type ProfilePin, type ProfileProduct, type SocialPost, type SocialUser,
 } from '@/lib/socialApi';
 import {
   ArrowLeft, AudioLines, Bookmark, CheckCircle2, Clapperboard, Eye, FileText,
-  Heart, Image as ImageIcon, LockKeyhole, MessageCircle, Plus, Repeat, Settings,
-  ShoppingBag, Store, UserCheck, UserPlus, Video, X,
+  Heart, Image as ImageIcon, LockKeyhole, MessageCircle, Pin, Plus, Repeat, Send,
+  Settings, ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink,
 } from 'lucide-react';
 
-type ProfileTab='posts'|'drafts'|'reposts'|'saved'|'liked';
+type ProfileTab='videos'|'posts'|'shop'|'about'|'moments'|'drafts'|'reposts'|'saved'|'liked';
 
 const tabItems:Array<{key:ProfileTab;label:string;icon:typeof FileText}>=[
+  {key:'videos',label:'Vidéos',icon:Video},
   {key:'posts',label:'Publications',icon:FileText},
+  {key:'shop',label:'Boutique',icon:Store},
+  {key:'about',label:'À propos',icon:ExternalLink},
+  {key:'moments',label:'Moments',icon:Eye},
   {key:'drafts',label:'Brouillons / privé',icon:LockKeyhole},
   {key:'reposts',label:'Reposts',icon:Repeat},
   {key:'saved',label:'Favoris',icon:Bookmark},
@@ -30,7 +35,7 @@ export default function Profile() {
   const [viewedUser,setViewedUser]=useState<SocialUser|null>(null);
   const [loadingUser,setLoadingUser]=useState(true);
   const [userError,setUserError]=useState('');
-  const [tab,setTab]=useState<ProfileTab>('posts');
+  const [tab,setTab]=useState<ProfileTab>('videos');
   const [followPending,setFollowPending]=useState(false);
   const [highlights,setHighlights]=useState<ProfileHighlight[]>([]);
   const [highlightsLoading,setHighlightsLoading]=useState(true);
@@ -39,8 +44,17 @@ export default function Profile() {
   const [highlightPostId,setHighlightPostId]=useState('');
   const [savingHighlight,setSavingHighlight]=useState(false);
   const [busyPostId,setBusyPostId]=useState('');
+  const [pins,setPins]=useState<ProfilePin[]>([]);
+  const [products,setProducts]=useState<ProfileProduct[]>([]);
+  const [productsLoading,setProductsLoading]=useState(true);
+  const [productsError,setProductsError]=useState('');
+  const [collabOpen,setCollabOpen]=useState(false);
+  const [collabMessage,setCollabMessage]=useState('');
+  const [collabSending,setCollabSending]=useState(false);
 
   const posts=useSocialPosts({authorId:viewedUserId});
+  const videos=useSocialPosts({authorId:viewedUserId,mediaType:'video'});
+  const publicationPosts=useSocialPosts({authorId:viewedUserId,mediaType:'non-video'});
   const drafts=useSocialPosts({collection:'drafts',authorId:viewedUserId,enabled:isMe});
   const reposts=useSocialPosts({collection:'reposts',authorId:viewedUserId});
   const likedPosts=useSocialPosts({liked:true,enabled:isMe});
@@ -49,21 +63,31 @@ export default function Profile() {
   const refreshProfile=useCallback(async()=>{
     if(!viewedUserId)return;
     try {
-      const [{user},{highlights:items}]=await Promise.all([
-        getSocialUser(viewedUserId),getProfileHighlights(viewedUserId),
+      const [{user},{highlights:items},{pins:profilePins}]=await Promise.all([
+        getSocialUser(viewedUserId),getProfileHighlights(viewedUserId),getProfilePins(viewedUserId),
       ]);
       setViewedUser(user);
       setHighlights(items);
+      setPins(profilePins);
       setUserError('');
+      try{
+        const {products:profileProducts}=await getProfileProducts(viewedUserId);
+        setProducts(profileProducts);
+        setProductsError('');
+      }catch(failure){
+        setProducts([]);
+        setProductsError(failure instanceof Error?failure.message:'La boutique ne peut pas être chargée.');
+      }
     } catch(failure) {
       const message=failure instanceof Error?failure.message:'Le profil ne peut pas être chargé.';
       setUserError(message);
-    } finally {setLoadingUser(false);setHighlightsLoading(false);}
+    } finally {setLoadingUser(false);setHighlightsLoading(false);setProductsLoading(false);}
   },[viewedUserId]);
 
   useEffect(()=>{
     setLoadingUser(true);
     setHighlightsLoading(true);
+    setProductsLoading(true);
     void refreshProfile();
     const refresh=()=>void refreshProfile();
     window.addEventListener('nexora:profile-updated',refresh);
@@ -93,6 +117,39 @@ export default function Profile() {
     } catch(failure) {
       showToast(failure instanceof Error?failure.message:'Conversation impossible à ouvrir.','error');
     }
+  }
+
+  async function shareProfile(){
+    const url=new URL(window.location.href);
+    url.search='';
+    url.searchParams.set('profile',viewedUser?.id||viewedUserId);
+    try{
+      if(navigator.share){
+        await navigator.share({title:`Profil de ${viewedUser?.displayName||viewedUser?.username||'créateur'} sur NEXORA`,url:url.toString()});
+      }else{
+        await navigator.clipboard.writeText(url.toString());
+        showToast('Lien du profil copié.');
+      }
+    }catch(failure){
+      if(failure instanceof Error&&failure.name==='AbortError')return;
+      showToast('Le lien du profil n’a pas pu être partagé.','error');
+    }
+  }
+
+  async function sendCollaborationRequest(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!viewedUser||!collabMessage.trim()||collabSending)return;
+    setCollabSending(true);
+    try{
+      const {id}=await openConversation(viewedUser.id);
+      await sendMessage(id,collabMessage.trim());
+      setCollabMessage('');
+      setCollabOpen(false);
+      navigate('messages',{conversationId:id});
+      showToast('Votre proposition de collaboration a été envoyée.');
+    }catch(failure){
+      showToast(failure instanceof Error?failure.message:'Proposition impossible à envoyer.','error');
+    }finally{setCollabSending(false);}
   }
 
   async function openPost(post:SocialPost){
@@ -152,14 +209,39 @@ export default function Profile() {
     } finally {setBusyPostId('');}
   }
 
+  async function togglePin(post:SocialPost){
+    if(!currentUser||post.authorId!==currentUser.id)return;
+    const pinned=pins.some(item=>item.postId===post.id);
+    setBusyPostId(post.id);
+    try{
+      if(pinned){
+        await removeProfilePin(currentUser.id,post.id);
+        setPins(items=>items.filter(item=>item.postId!==post.id));
+        showToast('Publication retirée des épingles.');
+      }else{
+        const {pin}=await addProfilePin(currentUser.id,post.id);
+        setPins(items=>[...items,pin].sort((a,b)=>a.position-b.position));
+        showToast('Publication épinglée sur le profil.');
+      }
+    }catch(failure){
+      showToast(failure instanceof Error?failure.message:'Impossible de modifier les épingles.','error');
+    }finally{setBusyPostId('');}
+  }
+
   if(loadingUser)return <div className="flex h-full items-center justify-center p-12 text-sm text-ink-200" role="status">Chargement du profil…</div>;
   if(userError||!viewedUser)return <div className="mx-auto max-w-xl p-12 text-center text-ink-200"><p role="alert">{userError||'Profil introuvable.'}</p><button onClick={()=>navigate('home')} className="mt-4 underline">Retour au flux</button></div>;
 
   const countryName=countries.find(item=>item.code===viewedUser.countryCode)?.nameFr||viewedUser.country||'';
-  const activeFeed=tab==='posts'?posts:tab==='drafts'?drafts:tab==='reposts'?reposts:tab==='saved'?savedPosts:likedPosts;
-  const selectedPosts=activeFeed.posts;
+  const activeFeed=tab==='videos'?videos:tab==='posts'?publicationPosts:tab==='drafts'?drafts:tab==='reposts'?reposts:tab==='saved'?savedPosts:tab==='liked'?likedPosts:posts;
+  const showingFeed=['videos','posts','drafts','reposts','saved','liked'].includes(tab);
+  const sourcePosts=tab==='videos'?videos.posts:tab==='posts'?publicationPosts.posts:activeFeed.posts;
+  const pinOrder=new Map(pins.map(pin=>[pin.postId,pin.position]));
+  const selectedPosts=tab==='videos'||tab==='posts'
+    ?[...sourcePosts].sort((a,b)=>(pinOrder.get(a.id)??Number.MAX_SAFE_INTEGER)-(pinOrder.get(b.id)??Number.MAX_SAFE_INTEGER))
+    :sourcePosts;
   const highlightedPostIds=new Set(highlights.map(item=>item.postId));
   const availableForHighlight=posts.posts.filter(post=>post.visibility==='public'&&!highlightedPostIds.has(post.id));
+  const pinnedPostIds=new Set(pins.map(item=>item.postId));
 
   return <div className="mx-auto max-w-6xl px-3 pb-28 pt-4 sm:px-5 lg:px-8 lg:pb-10">
     <div className="mb-3 flex items-center justify-between">
@@ -167,9 +249,13 @@ export default function Profile() {
       {isMe&&<button onClick={()=>navigate('settings')} aria-label="Modifier les paramètres du profil" className="rounded-full glass p-2.5 text-ink-100"><Settings size={17}/></button>}
     </div>
 
-    <section className="relative overflow-hidden rounded-[2rem] border border-nexora-500/20 bg-gradient-to-br from-ink-800 via-ink-900 to-nexora-900 shadow-2xl shadow-black/20">
-      <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-r from-accent-blue/15 via-accent-purple/10 to-transparent"/>
-      <div className="relative p-5 sm:p-8">
+    <section className="relative isolate overflow-hidden rounded-[2rem] border border-nexora-500/20 bg-gradient-to-br from-ink-800 via-ink-900 to-nexora-900 shadow-2xl shadow-black/20">
+      <div className="absolute inset-x-0 top-0 h-52 overflow-hidden">
+        {viewedUser.bannerUrl&&<img src={viewedUser.bannerUrl} alt="" className="h-full w-full object-cover opacity-55"/>}
+        <div className="absolute inset-0 bg-gradient-to-b from-ink-950/15 via-ink-900/65 to-ink-900"/>
+        <div className="absolute inset-0 bg-gradient-to-r from-accent-blue/15 via-transparent to-accent-purple/20 mix-blend-screen"/>
+      </div>
+      <div className="relative p-5 pt-24 sm:p-8 sm:pt-28">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
           <div className="relative mx-auto shrink-0 sm:mx-0">
             <div className="rounded-full bg-gradient-accent p-[3px] shadow-lg shadow-accent-blue/15">
@@ -182,24 +268,30 @@ export default function Profile() {
           <div className="min-w-0 flex-1 text-center sm:pt-1 sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
               <h1 className="max-w-full truncate font-display text-2xl font-bold text-white sm:text-3xl">{viewedUser.displayName}</h1>
-              {viewedUser.isVerified&&<span title="Badge de palier" className="rounded-full bg-accent-blue/10 p-1 text-accent-blue"><CheckCircle2 size={17}/></span>}
+              {viewedUser.isVerified&&<span title="Badge vérifié NEXORA inclus dans le palier Créateur Pro" className="rounded-full bg-accent-blue/10 p-1 text-accent-blue"><CheckCircle2 size={17}/></span>}
               {viewedUser.isCreator&&<span className="rounded-full border border-accent-purple/20 bg-accent-purple/10 px-2.5 py-1 text-[10px] font-semibold text-accent-purple">Créateur</span>}
             </div>
             <p className="mt-1 text-sm text-ink-300">@{viewedUser.username}</p>
+            {viewedUser.creatorCategory&&<p className="mt-2 text-xs font-semibold uppercase tracking-[.16em] text-accent-blue">{viewedUser.creatorCategory}</p>}
             {viewedUser.bio?<p className="mx-auto mt-4 max-w-2xl whitespace-pre-line text-sm leading-6 text-ink-100 sm:mx-0">{viewedUser.bio}</p>:
               isMe&&<button onClick={()=>navigate('settings')} className="mt-4 text-sm text-ink-300 underline decoration-dotted underline-offset-4">Ajoutez une bio pour présenter votre univers</button>}
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-ink-300 sm:justify-start">
               {countryName&&<span>{countryName}</span>}
               <span>Rejoint NEXORA</span>
             </div>
+            {!!viewedUser.profileLinks?.length&&<div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
+              {viewedUser.profileLinks.map(link=><a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-ink-900/55 px-3 py-1.5 text-xs text-ink-100 transition hover:border-accent-blue/40 hover:text-white">{link.label}<ExternalLink size={12}/></a>)}
+            </div>}
             {viewedUser.featuredProduct&&<button onClick={()=>navigate('local-product',{productId:viewedUser.featuredProduct!.id})} className="mx-auto mt-4 flex max-w-full items-center gap-3 rounded-2xl border border-accent-blue/20 bg-ink-800/70 p-2.5 text-left transition hover:border-accent-blue/45 sm:mx-0">
               {viewedUser.featuredProduct.imageUrl?<img src={viewedUser.featuredProduct.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover"/>:<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-blue/10 text-accent-blue"><ShoppingBag size={18}/></span>}
               <span className="min-w-0"><span className="block text-[10px] uppercase tracking-wider text-accent-blue">{viewedUser.featuredProduct.storeName}</span><span className="block truncate text-sm font-semibold text-white">{viewedUser.featuredProduct.name}</span><span className="text-xs text-ink-300">{formatPrice(viewedUser.featuredProduct.priceCents/100,'USD')} · Voir l’article</span></span>
               <ShoppingBag size={16} className="mr-1 shrink-0 text-ink-300"/>
             </button>}
           </div>
-          {!isMe&&<div className="flex justify-center gap-2 sm:pt-1">
+          {!isMe&&<div className="flex flex-wrap justify-center gap-2 sm:pt-1">
             <button onClick={()=>void startConversation()} aria-label="Envoyer un message" className="rounded-xl glass p-3 text-white"><MessageCircle size={18}/></button>
+            <button onClick={()=>void shareProfile()} aria-label="Partager le profil" className="rounded-xl glass p-3 text-white"><Send size={17}/></button>
+            <button onClick={()=>setCollabOpen(true)} className="rounded-xl border border-accent-purple/30 bg-accent-purple/10 px-3 py-3 text-xs font-semibold text-white">Collaborer</button>
             <button disabled={followPending} onClick={()=>void toggleFollowing()} className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold disabled:opacity-50 ${viewedUser.isFollowing?'glass text-white':'bg-gradient-accent text-white'}`}>
               {viewedUser.isFollowing?<UserCheck size={16}/>:<UserPlus size={16}/>}
               {viewedUser.isFollowing?'Suivi':'Suivre'}
@@ -207,17 +299,19 @@ export default function Profile() {
           </div>}
         </div>
 
-        <div className="mt-7 grid grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/5 bg-black/10 py-4 text-center">
+        <div className="mt-7 grid grid-cols-2 gap-y-4 divide-x divide-white/10 rounded-2xl border border-white/5 bg-black/10 py-4 text-center sm:grid-cols-4 sm:gap-y-0">
           <Stat value={viewedUser.following} label="Suivis"/>
           <Stat value={viewedUser.followers} label="Followers"/>
           <Stat value={viewedUser.likesCount??0} label="J’aime"/>
+          <Stat value={viewedUser.postsCount??posts.posts.length} label="Publications"/>
         </div>
         {isMe&&<div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
-          <button onClick={()=>navigate('marketplace')} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white"><Store size={15}/>Voir la boutique</button>
+          <button onClick={()=>setTab('shop')} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white"><Store size={15}/>Voir la boutique</button>
+          <button onClick={()=>navigate('marketplace')} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-medium text-ink-100 hover:bg-white/5">Gérer les produits</button>
           <button onClick={()=>navigate('settings')} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-medium text-ink-100 hover:bg-white/5">Modifier le profil</button>
           <button onClick={()=>navigate('creator-studio')} className="inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2.5 text-xs font-semibold text-white"><Clapperboard size={15}/>Studio Créateur</button>
         </div>}
-        {!isMe&&(viewedUser.isSeller||viewedUser.featuredProduct)&&<button onClick={()=>navigate('marketplace')} className="mt-4 inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white"><Store size={15}/>Voir la boutique</button>}
+        {!isMe&&(viewedUser.isSeller||viewedUser.featuredProduct)&&<button onClick={()=>setTab('shop')} className="mt-4 inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white"><Store size={15}/>Voir la boutique</button>}
       </div>
     </section>
 
@@ -255,15 +349,15 @@ export default function Profile() {
         })}
       </div>
 
-      {activeFeed.error&&<div className="py-8 text-center text-sm text-red-300" role="alert">{activeFeed.error}<button onClick={()=>void activeFeed.refresh()} className="ml-2 underline">Réessayer</button></div>}
-      {activeFeed.loading&&<div className="py-10 text-center text-sm text-ink-300" role="status">Chargement des contenus…</div>}
-      {!activeFeed.loading&&!activeFeed.error&&!selectedPosts.length&&<div className="py-16 text-center">
+      {showingFeed&&activeFeed.error&&<div className="py-8 text-center text-sm text-red-300" role="alert">{activeFeed.error}<button onClick={()=>void activeFeed.refresh()} className="ml-2 underline">Réessayer</button></div>}
+      {showingFeed&&activeFeed.loading&&<div className="py-10 text-center text-sm text-ink-300" role="status">Chargement des contenus…</div>}
+      {showingFeed&&!activeFeed.loading&&!activeFeed.error&&!selectedPosts.length&&<div className="py-16 text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-ink-800 text-ink-300"><EmptyIcon tab={tab}/></div>
         <p className="mt-3 text-sm font-medium text-ink-200">{emptyCopy(tab,isMe)}</p>
-        {isMe&&tab==='posts'&&<button onClick={()=>navigate('publish')} className="mt-4 rounded-xl bg-gradient-accent px-4 py-2.5 text-xs font-semibold text-white"><Plus size={14} className="mr-1 inline"/>Créer une publication</button>}
+        {isMe&&(tab==='posts'||tab==='videos')&&<button onClick={()=>navigate('publish')} className="mt-4 rounded-xl bg-gradient-accent px-4 py-2.5 text-xs font-semibold text-white"><Plus size={14} className="mr-1 inline"/>Créer une publication</button>}
       </div>}
 
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-4">
+      {showingFeed&&<div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-4">
         {selectedPosts.map(post=><article key={post.id} className="group relative overflow-hidden rounded-2xl border border-white/5 bg-ink-800/70">
           <button onClick={()=>void openPost(post)} aria-label={`Ouvrir la publication : ${post.caption.slice(0,80)}`} className="relative block aspect-[4/5] w-full overflow-hidden text-left">
             {post.mediaUrl?post.mediaType==='video'?<video src={post.mediaUrl} poster={post.posterUrl||undefined} className="h-full w-full bg-black object-cover" muted preload="metadata"/>:<img src={post.mediaUrl} alt="" className="h-full w-full object-cover"/>:
@@ -276,6 +370,8 @@ export default function Profile() {
               </div>
             </div>
             <span className="absolute right-2 top-2 rounded-lg bg-black/55 p-1.5 text-white">{post.mediaType==='video'?<Video size={14}/>:post.mediaType==='image'?<ImageIcon size={14}/>:<FileText size={14}/>}</span>
+            {post.isFeatured&&<span className="absolute left-2 top-2 rounded-full border border-accent-purple/35 bg-black/70 px-2 py-1 text-[9px] font-semibold text-accent-purple">Mis en avant</span>}
+            {pinnedPostIds.has(post.id)&&<span className="absolute right-2 top-11 rounded-full bg-accent-blue px-2 py-1 text-[9px] font-semibold text-ink-950"><Pin size={10} className="mr-1 inline"/>Épinglé</span>}
             {(post.status==='draft'||post.visibility!=='public')&&<div className="absolute left-2 top-2 flex flex-wrap gap-1">
               {post.status==='draft'&&<span className="rounded-full bg-accent-orange px-2 py-1 text-[9px] font-bold text-ink-900">Brouillon</span>}
               {post.visibility!=='public'&&<span className="inline-flex items-center gap-1 rounded-full bg-ink-900/85 px-2 py-1 text-[9px] font-semibold text-white"><LockKeyhole size={10}/>{post.visibility==='private'?'Privé':'Amis'}</span>}
@@ -286,9 +382,41 @@ export default function Profile() {
             <span className="truncate text-[10px] text-ink-400">{new Date(post.createdAt).toLocaleDateString('fr-FR')}</span>
             {tab==='drafts'&&isMe&&<button disabled={busyPostId===post.id} onClick={()=>void publishSelectedDraft(post)} className="shrink-0 rounded-lg bg-accent-blue/10 px-2 py-1 text-[10px] font-semibold text-accent-blue disabled:opacity-50">{busyPostId===post.id?'…':'Publier'}</button>}
             {tab==='reposts'&&isMe&&<button disabled={busyPostId===post.id} onClick={()=>void toggleRepost(post)} aria-label="Retirer le repost" className="shrink-0 rounded-lg p-1 text-ink-300 hover:text-white disabled:opacity-50"><Repeat size={14}/></button>}
+            {isMe&&(tab==='videos'||tab==='posts')&&post.status==='published'&&post.visibility==='public'&&<button disabled={busyPostId===post.id} onClick={()=>void togglePin(post)} aria-label={pinnedPostIds.has(post.id)?'Désépingler cette publication':'Épingler cette publication'} className={`shrink-0 rounded-lg p-1.5 disabled:opacity-50 ${pinnedPostIds.has(post.id)?'text-accent-blue':'text-ink-400 hover:text-white'}`}><Pin size={14}/></button>}
           </div>
         </article>)}
-      </div>
+      </div>}
+
+      {tab==='shop'&&<div className="pt-5">
+        <div className="mb-4 flex items-end justify-between gap-3">
+          <div><h2 className="font-display text-lg font-semibold text-white">Boutique du créateur</h2><p className="mt-1 text-xs text-ink-400">Produits publiés, prix affichés en USD.</p></div>
+          {isMe&&<button onClick={()=>navigate('marketplace')} className="rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-ink-100 hover:bg-white/5">Gérer les produits</button>}
+        </div>
+        {productsLoading?<p className="py-10 text-center text-sm text-ink-300" role="status">Chargement de la boutique…</p>:
+          productsError?<p className="py-8 text-center text-sm text-red-300" role="alert">{productsError}</p>:
+          products.length?<div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">{products.map(product=><article key={product.id} className="overflow-hidden rounded-2xl border border-white/10 bg-ink-800/70">
+            <button onClick={()=>navigate('local-product',{productId:product.id})} className="block w-full text-left">
+              {product.imageUrl?<img src={product.imageUrl} alt="" loading="lazy" className="aspect-square w-full object-cover"/>:<div className="flex aspect-square items-center justify-center bg-gradient-to-br from-accent-blue/15 to-accent-purple/20 text-accent-blue"><ShoppingBag size={30}/></div>}
+              <div className="p-3"><p className="line-clamp-1 text-sm font-semibold text-white">{product.name}</p><p className="mt-1 line-clamp-2 min-h-8 text-xs text-ink-300">{product.description}</p><p className="mt-3 font-display text-sm font-bold text-accent-blue">{formatPrice(product.priceCents/100,'USD')}</p></div>
+            </button>
+            {!isMe&&<button onClick={()=>void openConversation(product.ownerId).then(({id})=>navigate('messages',{conversationId:id})).catch(failure=>showToast(failure instanceof Error?failure.message:'Conversation impossible à ouvrir.','error'))} className="mx-3 mb-3 inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-[11px] font-semibold text-ink-100 hover:border-accent-blue/40">Contacter le vendeur<MessageCircle size={13}/></button>}
+          </article>)}</div>:
+          <div className="rounded-2xl border border-dashed border-white/10 py-14 text-center"><Store size={24} className="mx-auto text-ink-400"/><p className="mt-3 text-sm text-ink-200">Aucun produit publié pour le moment.</p>{isMe&&<button onClick={()=>navigate('marketplace')} className="mt-3 text-xs font-semibold text-accent-blue">Ouvrir la gestion de boutique</button>}</div>}
+      </div>}
+
+      {tab==='about'&&<div className="grid gap-4 pt-5 md:grid-cols-2">
+        <article className="rounded-2xl border border-white/10 bg-ink-800/60 p-5"><h2 className="font-display text-base font-semibold text-white">À propos</h2><p className="mt-3 whitespace-pre-line text-sm leading-6 text-ink-200">{viewedUser.bio||'Aucune biographie renseignée.'}</p><dl className="mt-5 space-y-3 text-sm"><div className="flex justify-between gap-3 border-t border-white/5 pt-3"><dt className="text-ink-400">Catégorie</dt><dd className="text-right text-ink-100">{viewedUser.creatorCategory||'Non renseignée'}</dd></div><div className="flex justify-between gap-3 border-t border-white/5 pt-3"><dt className="text-ink-400">Localisation</dt><dd className="text-right text-ink-100">{countryName||'Non renseignée'}</dd></div></dl></article>
+        <article className="rounded-2xl border border-white/10 bg-ink-800/60 p-5"><h2 className="font-display text-base font-semibold text-white">Liens</h2>{viewedUser.profileLinks?.length?<div className="mt-3 space-y-2">{viewedUser.profileLinks.map(link=><a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-ink-900/50 px-3 py-3 text-sm text-ink-100 hover:border-accent-blue/35"><span className="truncate">{link.label}</span><ExternalLink size={15} className="shrink-0 text-accent-blue"/></a>)}</div>:<p className="mt-3 text-sm text-ink-400">Aucun lien ajouté.</p>}</article>
+      </div>}
+
+      {tab==='moments'&&<div className="grid grid-cols-2 gap-3 pt-5 sm:grid-cols-3 lg:grid-cols-4">
+        {highlights.map(item=><button key={item.id} onClick={()=>navigate('home',{postId:item.postId})} className="group relative aspect-[4/5] overflow-hidden rounded-2xl border border-white/10 bg-ink-800 text-left">
+          {item.coverUrl?<img src={item.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/>:<div className="flex h-full items-center justify-center bg-gradient-to-br from-accent-blue/20 via-ink-800 to-accent-purple/20 p-5 text-center text-sm text-white">{item.caption}</div>}
+          <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-12"><span className="block text-sm font-semibold text-white">{item.title}</span><span className="mt-1 block line-clamp-2 text-xs text-white/75">{item.caption}</span></span>
+          {isMe&&<span onClick={event=>{event.stopPropagation();void removeHighlight(item);}} className="absolute right-2 top-2 rounded-full bg-black/60 p-2 text-white"><X size={13}/></span>}
+        </button>)}
+        {!highlights.length&&<div className="col-span-full rounded-2xl border border-dashed border-white/10 py-14 text-center text-sm text-ink-400">Aucun moment mis en avant.</div>}
+      </div>}
     </section>
 
     {showHighlightForm&&<div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3 sm:items-center" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowHighlightForm(false);}}>
