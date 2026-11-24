@@ -123,6 +123,24 @@ test('profile collections, highlights, views, reposts, shop links and unread cou
     assert.equal((await json<{views:number}>(await request(`/social/posts/${publicPost}/view`,'POST',{},stranger))).views,2);
     assert.equal((await json<{views:number}>(await request(`/social/posts/${publicPost}/view`,'POST',{},owner))).views,2);
     assert.equal((await request(`/social/posts/${privatePost}/view`,'POST',{},stranger)).status,404);
+    await pool.query(`INSERT INTO social_comments(post_id,author_id,content) VALUES($1,$2,'Commentaire analytics')`,[publicPost,follower]);
+    await pool.query(`INSERT INTO social_post_shares(post_id,user_id) VALUES($1,$2)`,[publicPost,follower]);
+    const analytics=await json<{
+      summary:{followers:number;posts:number;videos:number;views:number;likes:number;comments:number;shares:number;engagements:number;engagementRate:number|null;newFollowers30d:number;views30d:number};
+      revenue:{status:string;message:string};
+      topPosts:Array<{id:string}>;
+    }>(await request(`/social/users/${owner}/analytics`,'GET',undefined,owner));
+    assert.deepEqual({
+      followers:analytics.summary.followers,posts:analytics.summary.posts,videos:analytics.summary.videos,
+      views:analytics.summary.views,likes:analytics.summary.likes,comments:analytics.summary.comments,
+      shares:analytics.summary.shares,engagements:analytics.summary.engagements,
+      engagementRate:analytics.summary.engagementRate,newFollowers30d:analytics.summary.newFollowers30d,
+      views30d:analytics.summary.views30d,
+    },{followers:1,posts:7,videos:2,views:2,likes:1,comments:1,shares:1,engagements:3,engagementRate:1.5,newFollowers30d:1,views30d:2});
+    assert.equal(analytics.topPosts[0].id,publicPost);
+    assert.equal(analytics.revenue.status,'unavailable');
+    assert.match(analytics.revenue.message,/commandes de test/);
+    assert.equal((await request(`/social/users/${owner}/analytics`,'GET',undefined,stranger)).status,403);
 
     assert.equal((await request(`/social/posts/${publicPost}/repost`,'PUT',{reposted:true},follower)).status,200);
     const reposts=await json<{posts:Array<{id:string;reposted:boolean}>}>(await request(`/social/posts?collection=reposts&authorId=${follower}`,'GET',undefined,follower));

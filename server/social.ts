@@ -616,6 +616,115 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
   } });
 }));
 
+router.get('/users/:userId/analytics', asyncHandler(async (req, res) => {
+  const userId = routeParam(req, 'userId');
+  if (userId !== viewerId(req)) {
+    res.status(403).json({ error: 'Les statistiques détaillées sont accessibles uniquement au propriétaire du profil.' });
+    return;
+  }
+
+  const [summary, audience, topPosts] = await Promise.all([
+    pool.query(
+      `WITH own_posts AS (
+         SELECT id, type FROM social_posts
+         WHERE author_id=$1 AND status='published'
+       )
+       SELECT
+         (SELECT count(*)::int FROM social_follows WHERE followed_id=$1) AS followers,
+         (SELECT count(*)::int FROM social_follows WHERE follower_id=$1) AS following,
+         (SELECT count(*)::int FROM own_posts) AS posts,
+         (SELECT count(*)::int FROM own_posts WHERE type='video') AS videos,
+         (SELECT count(*)::int FROM social_post_views v JOIN own_posts p ON p.id=v.post_id) AS views,
+         (SELECT count(*)::int FROM social_post_likes l JOIN own_posts p ON p.id=l.post_id) AS likes,
+         (SELECT count(*)::int FROM social_comments c JOIN own_posts p ON p.id=c.post_id) AS comments,
+         (SELECT count(*)::int FROM social_post_shares sh JOIN own_posts p ON p.id=sh.post_id) AS shares,
+         (SELECT count(*)::int FROM social_follows
+           WHERE followed_id=$1 AND created_at >= now() - interval '30 days') AS new_followers_30d,
+         (SELECT count(*)::int FROM social_post_views v JOIN own_posts p ON p.id=v.post_id
+           WHERE v.created_at >= now() - interval '30 days') AS views_30d,
+         (SELECT count(*)::int FROM social_post_likes l JOIN own_posts p ON p.id=l.post_id
+           WHERE l.created_at >= now() - interval '30 days') AS likes_30d,
+         (SELECT count(*)::int FROM social_comments c JOIN own_posts p ON p.id=c.post_id
+           WHERE c.created_at >= now() - interval '30 days') AS comments_30d,
+         (SELECT count(*)::int FROM social_post_shares sh JOIN own_posts p ON p.id=sh.post_id
+           WHERE sh.created_at >= now() - interval '30 days') AS shares_30d`,
+      [userId],
+    ),
+    pool.query(
+      `SELECT u.country_code, count(*)::int AS followers
+         FROM social_follows f
+         JOIN user_profiles u ON u.clerk_user_id=f.follower_id
+        WHERE f.followed_id=$1 AND NULLIF(u.country_code,'') IS NOT NULL
+        GROUP BY u.country_code
+       HAVING count(*) >= 5
+        ORDER BY count(*) DESC
+        LIMIT 6`,
+      [userId],
+    ),
+    pool.query(
+      `SELECT p.id, p.caption, p.type, p.visibility,
+              (SELECT count(*)::int FROM social_post_views v WHERE v.post_id=p.id) AS views,
+              (SELECT count(*)::int FROM social_post_likes l WHERE l.post_id=p.id) AS likes,
+              (SELECT count(*)::int FROM social_comments c WHERE c.post_id=p.id) AS comments,
+              (SELECT count(*)::int FROM social_post_shares sh WHERE sh.post_id=p.id) AS shares
+         FROM social_posts p
+        WHERE p.author_id=$1 AND p.status='published'
+        ORDER BY
+          (SELECT count(*) FROM social_post_views v WHERE v.post_id=p.id) DESC,
+          (SELECT count(*) FROM social_post_likes l WHERE l.post_id=p.id)
+            + (SELECT count(*) FROM social_comments c WHERE c.post_id=p.id)
+            + (SELECT count(*) FROM social_post_shares sh WHERE sh.post_id=p.id) DESC,
+          p.created_at DESC
+        LIMIT 5`,
+      [userId],
+    ),
+  ]);
+
+  const row = summary.rows[0] ?? {};
+  const views = Number(row.views ?? 0);
+  const likes = Number(row.likes ?? 0);
+  const comments = Number(row.comments ?? 0);
+  const shares = Number(row.shares ?? 0);
+  const engagements = likes + comments + shares;
+  res.json({
+    summary: {
+      followers: Number(row.followers ?? 0),
+      following: Number(row.following ?? 0),
+      posts: Number(row.posts ?? 0),
+      videos: Number(row.videos ?? 0),
+      views,
+      likes,
+      comments,
+      shares,
+      engagements,
+      engagementRate: views > 0 ? engagements / views : null,
+      newFollowers30d: Number(row.new_followers_30d ?? 0),
+      views30d: Number(row.views_30d ?? 0),
+      likes30d: Number(row.likes_30d ?? 0),
+      comments30d: Number(row.comments_30d ?? 0),
+      shares30d: Number(row.shares_30d ?? 0),
+    },
+    audienceCountries: audience.rows.map(country => ({
+      countryCode: country.country_code,
+      followers: Number(country.followers),
+    })),
+    topPosts: topPosts.rows.map(post => ({
+      id: post.id,
+      caption: post.caption,
+      mediaType: post.type,
+      visibility: post.visibility,
+      views: Number(post.views),
+      likes: Number(post.likes),
+      comments: Number(post.comments),
+      shares: Number(post.shares),
+    })),
+    revenue: {
+      status: 'unavailable',
+      message: 'Aucune source de paiement réelle vérifiée n’est reliée à ce profil. Les commandes de test sont exclues.',
+    },
+  });
+}));
+
 router.get('/users/:userId/highlights', asyncHandler(async (req, res) => {
   const profileId=routeParam(req,'userId');
   const result=await pool.query(

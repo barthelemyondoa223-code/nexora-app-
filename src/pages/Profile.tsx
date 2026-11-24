@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import type { Product } from '@/types';
 import { countries, formatNumber, formatPrice } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import {
-  addProfileHighlight, addProfilePin, deleteProfileHighlight, getProfileHighlights,
+  addProfileHighlight, addProfilePin, deleteProfileHighlight, getCreatorAnalytics, getProfileHighlights,
   getProfilePins, getProfileProducts, getSocialUser, openConversation, publishDraft,
   recordPostView, removeProfilePin, sendMessage, setRepost, setUserFollow,
-  type ProfileHighlight, type ProfilePin, type ProfileProduct, type SocialPost, type SocialUser,
+  type CreatorAnalytics, type ProfileHighlight, type ProfilePin, type ProfileProduct, type SocialPost, type SocialUser,
 } from '@/lib/socialApi';
 import {
   ArrowLeft, ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
   Clapperboard, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
-  MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2,
+  MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
   ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink,
 } from 'lucide-react';
 
@@ -53,6 +53,11 @@ export default function Profile() {
   const [collabOpen,setCollabOpen]=useState(false);
   const [collabMessage,setCollabMessage]=useState('');
   const [collabSending,setCollabSending]=useState(false);
+  const [analytics,setAnalytics]=useState<CreatorAnalytics|null>(null);
+  const [analyticsLoading,setAnalyticsLoading]=useState(false);
+  const [analyticsError,setAnalyticsError]=useState('');
+  const [analyticsDetail,setAnalyticsDetail]=useState<'views'|'interactions'|'posts'|'audience'|null>(null);
+  const analyticsRequest=useRef(0);
 
   const posts=useSocialPosts({authorId:viewedUserId});
   const videos=useSocialPosts({authorId:viewedUserId,mediaType:'video'});
@@ -62,6 +67,24 @@ export default function Profile() {
   const likedPosts=useSocialPosts({liked:true,enabled:isMe});
   const savedPosts=useSocialPosts({saved:true,enabled:isMe});
   const countryName=viewedUser?countries.find(item=>item.code===viewedUser.countryCode)?.nameFr||viewedUser.country||'':'';
+
+  const loadAnalytics=useCallback(async()=>{
+    if(!isMe||!viewedUserId)return;
+    const requestId=++analyticsRequest.current;
+    setAnalyticsLoading(true);
+    setAnalyticsError('');
+    try{
+      const result=await getCreatorAnalytics(viewedUserId);
+      if(requestId===analyticsRequest.current)setAnalytics(result);
+    }catch(failure){
+      if(requestId===analyticsRequest.current){
+        setAnalytics(null);
+        setAnalyticsError(failure instanceof Error?failure.message:'Les statistiques ne peuvent pas être chargées.');
+      }
+    }finally{if(requestId===analyticsRequest.current)setAnalyticsLoading(false);}
+  },[isMe,viewedUserId]);
+
+  useEffect(()=>{if(isMe)void loadAnalytics();else{analyticsRequest.current++;setAnalytics(null);setAnalyticsError('');setAnalyticsLoading(false);setAnalyticsDetail(null);}},[isMe,loadAnalytics]);
 
   const refreshProfile=useCallback(async()=>{
     if(!viewedUserId)return;
@@ -209,6 +232,7 @@ export default function Profile() {
     try {
       await publishDraft(post.id,'public');
       await Promise.all([drafts.refresh(),posts.refresh()]);
+      await loadAnalytics();
       showToast('Brouillon publié.');
     } catch(failure) {
       showToast(failure instanceof Error?failure.message:'Publication impossible.','error');
@@ -329,11 +353,26 @@ export default function Profile() {
         </div>
 
         <div className="mt-7 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat value={viewedUser.following} label="Abonnements"/>
-          <Stat value={viewedUser.followers} label="Abonnés"/>
-          <Stat value={viewedUser.likesCount??0} label="J’aime"/>
-          <Stat value={viewedUser.postsCount??posts.posts.length} label="Publications"/>
+          {isMe?<>
+            <Stat value={analytics?.summary.following??viewedUser.following} label="Abonnements" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
+            <Stat value={analytics?.summary.followers??viewedUser.followers} label="Abonnés" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
+            <Stat value={analytics?formatNumber(analytics.summary.views):analyticsLoading?'…':'—'} label="Vues" onClick={()=>setAnalyticsDetail('views')} hint="Voir les vues"/>
+            <Stat value={analytics?formatNumber(analytics.summary.engagements):analyticsLoading?'…':'—'} label="Interactions" onClick={()=>setAnalyticsDetail('interactions')} hint="Voir les interactions"/>
+          </>:<>
+            <Stat value={viewedUser.following} label="Abonnements"/>
+            <Stat value={viewedUser.followers} label="Abonnés"/>
+            <Stat value={viewedUser.likesCount??0} label="J’aime"/>
+            <Stat value={viewedUser.postsCount??posts.posts.length} label="Publications"/>
+          </>}
         </div>
+        {isMe&&<div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-blue/10 bg-accent-blue/[.035] px-3 py-2">
+          <p className="text-[11px] text-ink-300">{analyticsLoading?'Actualisation des statistiques privées…':analyticsError?'Les détails analytics sont momentanément indisponibles.':'Vos statistiques privées, visibles uniquement par vous.'}</p>
+          <div className="flex gap-2">
+            <button onClick={()=>setAnalyticsDetail('posts')} className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-accent-blue transition hover:bg-accent-blue/10">Publications</button>
+            <button onClick={()=>setAnalyticsDetail('audience')} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-accent-purple transition hover:bg-accent-purple/10"><Globe2 size={13}/>Audience</button>
+            {analyticsError&&<button onClick={()=>void loadAnalytics()} className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-ink-100 underline">Réessayer</button>}
+          </div>
+        </div>}
         {isMe&&<div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
           <button onClick={()=>void shareProfile()} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white transition hover:border-accent-blue/35 hover:text-accent-blue"><Share2 size={15}/>Partager le profil</button>
           <button onClick={()=>setTab('shop')} className="inline-flex items-center gap-2 rounded-xl border border-accent-blue/20 bg-accent-blue/5 px-4 py-2.5 text-xs font-semibold text-white transition hover:-translate-y-0.5 hover:border-accent-blue/45"><Store size={15}/>Voir la boutique</button>
@@ -466,6 +505,20 @@ export default function Profile() {
       </div>}
     </section>
 
+    {analyticsDetail&&isMe&&<div className="fixed inset-0 z-[90] flex items-end justify-center bg-[#02040a]/80 p-3 backdrop-blur-md sm:items-center sm:p-5" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setAnalyticsDetail(null);}}>
+      <section role="dialog" aria-modal="true" aria-labelledby="profile-analytics-title" className="w-full max-w-2xl overflow-hidden rounded-t-[1.75rem] border border-accent-blue/15 bg-[#0b1020]/95 shadow-[0_28px_100px_-35px_rgba(0,212,255,.22)] sm:rounded-[1.75rem]">
+        <header className="flex items-start justify-between gap-4 border-b border-white/[.07] bg-gradient-to-r from-accent-blue/[.08] via-transparent to-accent-purple/[.08] px-5 py-5 sm:px-7">
+          <div><p className="text-[10px] font-bold uppercase tracking-[.22em] text-accent-blue">Votre espace privé</p><h2 id="profile-analytics-title" className="mt-1 font-display text-xl font-semibold text-white">{({views:'Vues',interactions:'Interactions',posts:'Publications',audience:'Audience'})[analyticsDetail]}</h2><p className="mt-1 text-xs text-ink-300">Données réelles de votre compte NEXORA.</p></div>
+          <button onClick={()=>setAnalyticsDetail(null)} aria-label="Fermer les statistiques" className="rounded-xl border border-white/10 bg-white/[.04] p-2 text-ink-200 transition hover:text-white"><X size={17}/></button>
+        </header>
+        <div className="max-h-[70dvh] overflow-y-auto p-5 sm:p-7">
+          {analyticsLoading&&!analytics?<div role="status" className="space-y-3"><div className="h-20 animate-pulse rounded-2xl bg-white/[.05]"/><div className="h-32 animate-pulse rounded-2xl bg-white/[.04]"/></div>:
+            analyticsError||!analytics?<div role="alert" className="rounded-2xl border border-accent-red/20 bg-accent-red/5 p-5 text-sm text-ink-100"><p>{analyticsError||'Les statistiques ne sont pas disponibles.'}</p><button onClick={()=>void loadAnalytics()} className="mt-3 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white">Réessayer</button></div>:
+            <AnalyticsDetail analytics={analytics} detail={analyticsDetail} onOpenPost={postId=>{setAnalyticsDetail(null);navigate('home',{postId});}}/>}
+        </div>
+      </section>
+    </div>}
+
     {collabOpen&&<div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/75 p-3 sm:items-center" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setCollabOpen(false);}}>
       <form onSubmit={sendCollaborationRequest} role="dialog" aria-modal="true" aria-labelledby="collab-dialog-title" className="card w-full max-w-lg rounded-3xl p-5 shadow-2xl">
         <div className="mb-4 flex items-start justify-between gap-3"><div><h2 id="collab-dialog-title" className="font-display text-lg font-semibold text-white">Proposer une collaboration</h2><p className="mt-1 text-xs text-ink-300">Votre proposition sera envoyée comme message à @{viewedUser.username}.</p></div><button type="button" onClick={()=>setCollabOpen(false)} aria-label="Fermer" className="rounded-full glass p-2 text-ink-200"><X size={16}/></button></div>
@@ -487,10 +540,26 @@ export default function Profile() {
   </div>;
 }
 
-function Stat({value,label}:{value:number;label:string}){
-  return <div className="rounded-2xl border border-white/[.06] bg-gradient-to-b from-white/[.035] to-transparent px-3 py-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-colors hover:border-accent-blue/15">
-    <p className="font-display text-xl font-bold tracking-tight text-gradient-blue sm:text-2xl">{formatNumber(value)}</p>
-    <p className="mt-1 text-[9px] font-semibold uppercase tracking-[.16em] text-ink-300 sm:text-[10px]">{label}</p>
+function Stat({value,label,onClick,hint}:{value:number|string;label:string;onClick?:()=>void;hint?:string}){
+  const content=<><p className="font-display text-xl font-bold tracking-tight text-gradient-blue sm:text-2xl">{typeof value==='number'?formatNumber(value):value}</p><p className="mt-1 text-[9px] font-semibold uppercase tracking-[.16em] text-ink-300 sm:text-[10px]">{label}</p>{hint&&<span className="sr-only">{hint}</span>}</>;
+  return onClick?<button type="button" onClick={onClick} aria-label={`${label} : ${value}. ${hint||'Ouvrir le détail'}`} className="rounded-2xl border border-white/[.06] bg-gradient-to-b from-white/[.035] to-transparent px-3 py-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition duration-200 hover:-translate-y-0.5 hover:border-accent-blue/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue">{content}</button>:<div className="rounded-2xl border border-white/[.06] bg-gradient-to-b from-white/[.035] to-transparent px-3 py-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-colors hover:border-accent-blue/15">{content}</div>;
+}
+
+function AnalyticsDetail({analytics,detail,onOpenPost}:{analytics:CreatorAnalytics;detail:'views'|'interactions'|'posts'|'audience';onOpenPost:(postId:string)=>void}){
+  const {summary}=analytics;
+  const tiles=detail==='views'?
+    [{label:'Vues totales',value:summary.views},{label:'Sur 30 jours',value:summary.views30d}]:
+    detail==='interactions'?
+    [{label:'J’aime',value:summary.likes},{label:'Commentaires',value:summary.comments},{label:'Partages',value:summary.shares},{label:'Sur 30 jours',value:summary.likes30d+summary.comments30d+summary.shares30d}]:
+    detail==='posts'?
+    [{label:'Publications',value:summary.posts},{label:'Vidéos',value:summary.videos}]:
+    [{label:'Abonnés',value:summary.followers},{label:'Nouveaux · 30 jours',value:summary.newFollowers30d}];
+  return <div className="space-y-5">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{tiles.map(tile=><div key={tile.label} className="rounded-xl border border-white/[.07] bg-white/[.025] p-3"><p className="font-display text-xl font-semibold text-white">{formatNumber(tile.value)}</p><p className="mt-1 text-[10px] leading-4 text-ink-300">{tile.label}</p></div>)}</div>
+    {detail==='views'&&<div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p className="text-xs font-semibold text-white">Vues par publication</p>{analytics.topPosts.length?<div className="mt-3 space-y-2">{analytics.topPosts.slice().sort((a,b)=>b.views-a.views).map(post=><button key={post.id} onClick={()=>onOpenPost(post.id)} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-white/[.04]"><span className="min-w-0 truncate text-xs text-ink-200">{post.caption||'Publication sans légende'}</span><span className="shrink-0 text-xs font-semibold text-accent-blue">{formatNumber(post.views)} vues</span></button>)}</div>:<p className="mt-3 text-xs text-ink-400">Aucune publication à afficher pour le moment.</p>}</div>}
+    {detail==='interactions'&&<div className="rounded-xl border border-accent-purple/15 bg-accent-purple/[.04] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-white">Engagement par vue</p><p className="font-display text-lg font-semibold text-accent-purple">{summary.engagementRate===null?'—':`${(summary.engagementRate*100).toLocaleString('fr-FR',{maximumFractionDigits:2})} %`}</p></div><p className="mt-1 text-[11px] text-ink-300">{summary.views===0?'Aucune vue enregistrée : le taux reste indisponible.':'Calculé à partir des interactions et des vues réelles.'}</p></div>}
+    {detail==='posts'&&<div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p className="text-xs font-semibold text-white">Publications les plus consultées</p>{analytics.topPosts.length?<div className="mt-3 divide-y divide-white/[.06]">{analytics.topPosts.slice().sort((a,b)=>b.views-a.views).map((post,index)=><button key={post.id} onClick={()=>onOpenPost(post.id)} className="flex w-full items-center gap-3 py-3 text-left transition hover:bg-white/[.025]"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-blue/10 text-[10px] font-bold text-accent-blue">{String(index+1).padStart(2,'0')}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-ink-100">{post.caption||'Publication sans légende'}</span><span className="mt-1 block text-[10px] text-ink-400">{post.mediaType==='video'?'Vidéo':post.mediaType==='image'?'Image':'Publication'} · {post.visibility==='public'?'Public':post.visibility==='followers'?'Abonnés':'Privé'}</span></span><span className="shrink-0 text-right text-[10px] text-ink-300">{formatNumber(post.views)} vues<br/>{formatNumber(post.likes+post.comments+post.shares)} interactions</span></button>)}</div>:<p className="mt-3 text-xs text-ink-400">Aucune publication classée pour le moment.</p>}</div>}
+    {detail==='audience'&&<div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-white">Pays de votre audience</p><Globe2 size={15} className="text-accent-purple"/></div>{analytics.audienceCountries.length?<div className="mt-3 space-y-3">{analytics.audienceCountries.map(country=><div key={country.countryCode}><div className="mb-1 flex justify-between gap-3 text-xs"><span className="text-ink-200">{countries.find(item=>item.code===country.countryCode)?.nameFr||country.countryCode}</span><span className="font-mono text-ink-300">{formatNumber(country.followers)}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full rounded-full bg-gradient-to-r from-accent-blue to-accent-purple" style={{width:`${Math.max(4,Math.min(100,(country.followers/Math.max(...analytics.audienceCountries.map(item=>item.followers)))*100))}%`}}/></div></div>)}</div>:<p className="mt-3 text-xs leading-5 text-ink-400">Aucun pays ne franchit encore le seuil de visibilité de l’audience.</p>}<p className="mt-4 border-t border-white/[.06] pt-3 text-[10px] leading-4 text-ink-400">Les pays sont affichés uniquement lorsque l’audience compte au moins cinq abonnés dans la zone.</p></div>}
   </div>;
 }
 

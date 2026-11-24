@@ -3,12 +3,14 @@ import { useApp } from '@/context/AppContext';
 import VideoProductPicker from '@/components/VideoProductPicker';
 import LocalMediaUpload from '@/components/LocalMediaUpload';
 import { isValidMediaUrl } from '@/lib/mediaUrl';
+import { countries, formatNumber } from '@/data';
 import {
   createCreatorVideo, deleteCreatorVideo, getCreatorVideoCatalog, getMyCreatorVideos,
   publishCreatorVideo, updateCreatorVideo, type CreatorVideo, type CreatorVideoInput,
   type VideoProductRef,
 } from '@/lib/creatorVideosApi';
-import { ArrowUpRight, Clapperboard, ExternalLink, LoaderCircle, Pencil, Plus, RefreshCw, Save, Star, Trash2, Video, X } from 'lucide-react';
+import { getCreatorAnalytics, type CreatorAnalytics } from '@/lib/socialApi';
+import { ArrowUpRight, BarChart3, Clapperboard, Eye, ExternalLink, Globe2, Heart, LoaderCircle, MessageCircle, Pencil, Plus, RefreshCw, Save, Share2, Star, Trash2, Users, Video, X } from 'lucide-react';
 
 type VideoForm = { title: string; caption: string; mediaUrl: string; posterUrl: string; featured: boolean };
 const initialForm: VideoForm = { title: '', caption: '', mediaUrl: '', posterUrl: '', featured: false };
@@ -48,6 +50,18 @@ export default function CreatorStudio() {
   const [saving, setSaving] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [analytics,setAnalytics]=useState<CreatorAnalytics|null>(null);
+  const [analyticsLoading,setAnalyticsLoading]=useState(true);
+  const [analyticsError,setAnalyticsError]=useState('');
+
+  const loadAnalytics=useCallback(async()=>{
+    if(!currentUser?.id){setAnalytics(null);setAnalyticsError('Votre compte créateur est indisponible.');setAnalyticsLoading(false);return;}
+    setAnalyticsLoading(true);
+    setAnalyticsError('');
+    try{setAnalytics(await getCreatorAnalytics(currentUser.id));}
+    catch(failure){setAnalytics(null);setAnalyticsError(failure instanceof Error?failure.message:'Les performances ne peuvent pas être chargées.');}
+    finally{setAnalyticsLoading(false);}
+  },[currentUser?.id]);
 
   const refresh = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true); else setLoading(true);
@@ -65,6 +79,7 @@ export default function CreatorStudio() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void loadAnalytics(); }, [loadAnalytics]);
 
   const openCreate = () => { setEditing(null); setForm(initialForm); setFormError(''); setFormOpen(true); };
   const openEdit = (video: CreatorVideo) => {
@@ -103,6 +118,7 @@ export default function CreatorStudio() {
       await publishCreatorVideo(video.id);
       showToast('Vidéo publiée sur votre profil.');
       await refresh(true);
+      await loadAnalytics();
     } catch (failure) { showToast(failure instanceof Error ? failure.message : 'La publication a échoué.', 'error'); }
     finally { setPendingId(null); }
   }
@@ -114,6 +130,7 @@ export default function CreatorStudio() {
       setDeleteId(null);
       showToast('Vidéo supprimée.');
       await refresh(true);
+      await loadAnalytics();
     } catch (failure) { showToast(failure instanceof Error ? failure.message : 'La suppression a échoué.', 'error'); }
     finally { setPendingId(null); }
   }
@@ -131,6 +148,18 @@ export default function CreatorStudio() {
           <button onClick={openCreate} className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-accent px-4 py-2.5 text-sm font-semibold text-white"><Plus size={16} /> Nouvelle vidéo</button>
         </div>
       </header>
+
+      <section aria-labelledby="studio-analytics-heading" className="mb-9 overflow-hidden rounded-[1.6rem] border border-accent-blue/15 bg-[radial-gradient(ellipse_at_top_right,rgba(0,212,255,.10),transparent_42%),linear-gradient(135deg,rgba(14,22,42,.96),rgba(8,12,25,.96))] shadow-[0_24px_70px_-48px_rgba(0,212,255,.35)]">
+        <div className="flex flex-col gap-4 border-b border-white/[.06] px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+          <div><p className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-blue"><BarChart3 size={14}/> Tableau de bord privé</p><h2 id="studio-analytics-heading" className="font-display text-xl font-semibold text-white">Performances & audience</h2><p className="mt-1 text-xs text-ink-300">La portée de vos contenus, calculée à partir de votre activité réelle.</p></div>
+          <button onClick={()=>void loadAnalytics()} disabled={analyticsLoading} aria-label="Actualiser les statistiques" className="inline-flex w-fit items-center gap-2 rounded-xl border border-white/10 bg-white/[.035] px-3 py-2 text-xs font-semibold text-ink-100 transition hover:border-accent-blue/25 disabled:opacity-50"><RefreshCw size={14} className={analyticsLoading?'animate-spin':''}/>Actualiser</button>
+        </div>
+        <div className="p-4 sm:p-6">
+          {analyticsLoading&&!analytics?<div role="status" aria-label="Chargement des performances" className="grid grid-cols-2 gap-3 lg:grid-cols-4"><div className="h-24 animate-pulse rounded-2xl bg-white/[.05]"/><div className="h-24 animate-pulse rounded-2xl bg-white/[.05]"/><div className="h-24 animate-pulse rounded-2xl bg-white/[.05]"/><div className="h-24 animate-pulse rounded-2xl bg-white/[.05]"/></div>:
+            analyticsError?<div role="alert" className="rounded-xl border border-accent-red/20 bg-accent-red/5 p-4 text-sm text-ink-100"><p>{analyticsError}</p><button onClick={()=>void loadAnalytics()} className="mt-2 text-xs font-semibold text-white underline underline-offset-4">Réessayer</button></div>:
+            analytics&&<StudioAnalytics analytics={analytics}/>}
+        </div>
+      </section>
 
       <section className="mb-9">
         <div className="mb-3 flex items-end justify-between gap-3">
@@ -186,4 +215,47 @@ export default function CreatorStudio() {
       </div>}
     </div>
   );
+}
+
+function StudioAnalytics({analytics}:{analytics:CreatorAnalytics}){
+  const {summary}=analytics;
+  const interactions=summary.likes+summary.comments+summary.shares;
+  const hasData=summary.followers>0||summary.posts>0||summary.views>0||interactions>0||analytics.topPosts.length>0||analytics.audienceCountries.length>0;
+  const rate=summary.views===0?null:summary.engagementRate;
+  const metrics=[
+    {label:'Vues totales',value:summary.views,detail:`${formatNumber(summary.views30d)} sur 30 jours`,icon:Eye,tint:'text-accent-blue',wash:'bg-accent-blue/10'},
+    {label:'Interactions',value:interactions,detail:`${formatNumber(summary.likes30d+summary.comments30d+summary.shares30d)} sur 30 jours`,icon:Heart,tint:'text-accent-purple',wash:'bg-accent-purple/10'},
+    {label:'Abonnés',value:summary.followers,detail:`+${formatNumber(summary.newFollowers30d)} sur 30 jours`,icon:Users,tint:'text-[#91d9f0]',wash:'bg-[#91d9f0]/10'},
+    {label:'Publications',value:summary.posts,detail:`${formatNumber(summary.videos)} vidéos`,icon:BarChart3,tint:'text-[#c3a5ff]',wash:'bg-[#c3a5ff]/10'},
+  ];
+  return <div className="space-y-4">
+    {!hasData&&<div className="rounded-xl border border-dashed border-white/10 bg-white/[.015] px-4 py-5 text-center"><p className="text-sm font-medium text-ink-100">Vos performances démarrent ici.</p><p className="mt-1 text-xs text-ink-400">Les statistiques apparaîtront dès que votre activité aura généré des vues ou des interactions.</p></div>}
+    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      {metrics.map(metric=>{const Icon=metric.icon;return <article key={metric.label} className="rounded-2xl border border-white/[.07] bg-[#090f1d]/75 p-3.5 transition duration-200 hover:-translate-y-0.5 hover:border-accent-blue/20 sm:p-4">
+        <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-semibold uppercase tracking-[.12em] text-ink-400">{metric.label}</span><span className={`rounded-lg p-1.5 ${metric.wash} ${metric.tint}`}><Icon size={14}/></span></div>
+        <p className="mt-3 font-display text-2xl font-semibold tracking-tight text-white sm:text-[1.75rem]">{formatNumber(metric.value)}</p><p className="mt-1 text-[10px] text-ink-400">{metric.detail}</p>
+      </article>;})}
+    </div>
+
+    <div className="grid gap-3 lg:grid-cols-[1.2fr_.8fr]">
+      <article className="rounded-2xl border border-white/[.07] bg-[#090f1d]/65 p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Contenus les plus performants</h3><p className="mt-1 text-[11px] text-ink-400">Classement fourni par vos statistiques de contenu.</p></div><span className="rounded-full border border-accent-blue/15 bg-accent-blue/[.06] px-2.5 py-1 text-[10px] font-semibold text-accent-blue">{analytics.topPosts.length} contenu{analytics.topPosts.length===1?'':'s'}</span></div>
+        {analytics.topPosts.length?<div className="mt-3 divide-y divide-white/[.06]">{[...analytics.topPosts].sort((a,b)=>b.views-a.views).map((post,index)=><div key={post.id} className="flex items-center gap-3 py-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[.06] bg-white/[.03] font-mono text-[10px] text-ink-300">{String(index+1).padStart(2,'0')}</span>
+          <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-ink-100">{post.caption||'Publication sans légende'}</p><p className="mt-1 text-[10px] text-ink-400">{post.mediaType==='video'?'Vidéo':post.mediaType==='image'?'Image':'Publication'} · {post.visibility==='public'?'Public':post.visibility==='followers'?'Abonnés':'Privé'}</p></div>
+          <div className="grid shrink-0 grid-cols-2 gap-x-3 gap-y-1 text-[10px] text-ink-300"><span><Eye size={11} className="mr-1 inline text-accent-blue"/>{formatNumber(post.views)}</span><span><Heart size={11} className="mr-1 inline text-accent-purple"/>{formatNumber(post.likes)}</span><span><MessageCircle size={11} className="mr-1 inline"/>{formatNumber(post.comments)}</span><span><Share2 size={11} className="mr-1 inline"/>{formatNumber(post.shares)}</span></div>
+        </div>)}</div>:<div className="mt-4 rounded-xl border border-dashed border-white/[.08] py-7 text-center text-xs text-ink-400">Aucun contenu classé pour le moment.</div>}
+      </article>
+
+      <article className="rounded-2xl border border-white/[.07] bg-[#090f1d]/65 p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Votre audience</h3><p className="mt-1 text-[11px] text-ink-400">Abonnés par pays, seuil de confidentialité respecté.</p></div><Globe2 size={17} className="text-accent-purple"/></div>
+        {analytics.audienceCountries.length?<div className="mt-4 space-y-4">{analytics.audienceCountries.map(country=><div key={country.countryCode}><div className="mb-1.5 flex items-center justify-between gap-3 text-xs"><span className="truncate text-ink-200">{countries.find(item=>item.code===country.countryCode)?.nameFr||country.countryCode}</span><span className="font-mono text-ink-300">{formatNumber(country.followers)}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full rounded-full bg-gradient-to-r from-accent-blue to-accent-purple" style={{width:`${Math.max(4,Math.min(100,country.followers/Math.max(...analytics.audienceCountries.map(item=>item.followers))*100))}%`}}/></div></div>)}</div>:<div className="mt-4 rounded-xl border border-dashed border-white/[.08] px-3 py-6 text-center"><p className="text-xs text-ink-300">Pas encore de pays à afficher.</p><p className="mt-1 text-[10px] leading-4 text-ink-500">Une zone apparaît uniquement à partir de cinq abonnés.</p></div>}
+        <div className="mt-5 border-t border-white/[.06] pt-4"><div className="flex items-center justify-between gap-3"><span className="text-xs text-ink-300">Engagement par vue</span><span className="font-display text-lg font-semibold text-accent-purple">{rate===null?'—':`${(rate*100).toLocaleString('fr-FR',{maximumFractionDigits:2})} %`}</span></div><p className="mt-1 text-[10px] leading-4 text-ink-500">{summary.views===0?'Indisponible tant qu’aucune vue n’a été enregistrée.':'Likes, commentaires et partages rapportés aux vues.'}</p></div>
+      </article>
+    </div>
+
+    <aside className="flex gap-3 rounded-xl border border-accent-purple/15 bg-accent-purple/[.045] px-4 py-3.5" role="note">
+      <span className="mt-0.5 h-fit rounded-lg bg-accent-purple/10 p-1.5 text-accent-purple"><Share2 size={14}/></span><div><p className="text-xs font-semibold text-white">Revenus</p><p className="mt-1 text-xs leading-5 text-ink-300">{analytics.revenue.message}</p></div>
+    </aside>
+  </div>;
 }

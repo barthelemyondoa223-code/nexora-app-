@@ -53,6 +53,41 @@ export interface ProfileHighlight {
   caption: string;
 }
 
+export interface CreatorAnalytics {
+  summary: {
+    followers: number;
+    following: number;
+    posts: number;
+    videos: number;
+    views: number;
+    likes: number;
+    comments: number;
+    shares: number;
+    engagements: number;
+    engagementRate: number | null;
+    newFollowers30d: number;
+    views30d: number;
+    likes30d: number;
+    comments30d: number;
+    shares30d: number;
+  };
+  audienceCountries: Array<{ countryCode: string; followers: number }>;
+  topPosts: Array<{
+    id: string;
+    caption: string;
+    mediaType: 'text' | 'image' | 'video';
+    visibility: 'public' | 'followers' | 'private';
+    views: number;
+    likes: number;
+    comments: number;
+    shares: number;
+  }>;
+  revenue: {
+    status: 'unavailable';
+    message: string;
+  };
+}
+
 export interface SocialMessage extends Message {
   username?: string;
 }
@@ -173,6 +208,10 @@ export function getRecommendedCreators() {
 
 export function getSocialUser(userId: string) {
   return request<{ user: SocialUser }>(`/users/${encodeURIComponent(userId)}`);
+}
+
+export function getCreatorAnalytics(userId: string) {
+  return request<CreatorAnalytics>(`/users/${encodeURIComponent(userId)}/analytics`);
 }
 
 export function getProfileProducts(userId:string) {
