@@ -17,6 +17,7 @@ import adminRouter from './admin.js';
 import subscriptionsRouter from './subscriptions.js';
 import storesRouter from './stores.js';
 import sandboxCommerceRouter from './sandboxCommerce.js';
+import { uploadApiRouter, uploadedMediaRouter } from './uploads.js';
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 
 const app = express();
@@ -136,6 +137,8 @@ app.get('/api/admin/health', requireAuthenticatedUser, requireRole('admin'), (_r
 
 app.use('/api/social', requireAuthenticatedUser, socialRouter);
 app.use('/api/creator-videos', requireAuthenticatedUser, creatorVideosRouter);
+app.use('/api/upload', requireAuthenticatedUser, uploadApiRouter);
+app.use('/uploads', uploadedMediaRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/shopify', shopifyRouter);
 app.use('/api/preferences', requireAuthenticatedUser, preferencesRouter);

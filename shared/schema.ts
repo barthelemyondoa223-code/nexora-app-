@@ -258,6 +258,15 @@ export const creatorVideos = pgTable('creator_videos', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('creator_videos_owner_idx').on(table.ownerId)]);
 
+export const mediaUploads = pgTable('media_uploads', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  filename: varchar('filename', { length: 80 }).notNull().unique(),
+  mimeType: varchar('mime_type', { length: 80 }).notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('media_uploads_owner_idx').on(table.ownerId)]);
+
 export const creatorVideoProducts = pgTable('creator_video_products', {
   videoId: uuid('video_id').primaryKey().references(() => creatorVideos.id, { onDelete: 'cascade' }),
   source: varchar('source', { length: 20 }).notNull(),

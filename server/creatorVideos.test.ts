@@ -45,6 +45,16 @@ test('creator videos persist, publish once, respect owners/tiers and support off
     assert.equal((await request('/videos', 'POST', { ...form, mediaUrl: 'javascript:alert(1)' })).status, 400);
     assert.equal((await request('/videos', 'POST', { ...form, mediaUrl: 'https://name:pass@example.invalid/video.mp4' })).status, 400);
     assert.equal((await request('/videos', 'POST', { ...form, featured: true })).status, 403);
+    const localVideo=`${randomUUID()}.mp4`,localPoster=`${randomUUID()}.png`;
+    await pool.query(
+      `INSERT INTO media_uploads(owner_id,filename,mime_type,size_bytes) VALUES
+       ($1,$2,'video/mp4',24),($1,$3,'image/png',24)`,[first,localVideo,localPoster],
+    );
+    const localDraft=await request('/videos','POST',{...form,mediaUrl:`/uploads/${localVideo}`,posterUrl:`/uploads/${localPoster}`});
+    assert.equal(localDraft.status,201);
+    const localVideoId=(await payload<{video:Video}>(localDraft)).video.id;
+    assert.equal((await request('/videos','POST',{...form,mediaUrl:`/uploads/${localVideo}`,posterUrl:`/uploads/${localPoster}`},second)).status,403);
+    assert.equal((await request(`/videos/${localVideoId}`,'DELETE')).status,204);
     const created = await request('/videos', 'POST', form);
     assert.equal(created.status, 201);
     const video = (await payload<{ video: Video }>(created)).video;

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import VideoProductPicker from '@/components/VideoProductPicker';
+import LocalMediaUpload from '@/components/LocalMediaUpload';
+import { isValidMediaUrl } from '@/lib/mediaUrl';
 import {
   createCreatorVideo, deleteCreatorVideo, getCreatorVideoCatalog, getMyCreatorVideos,
   publishCreatorVideo, updateCreatorVideo, type CreatorVideo, type CreatorVideoInput,
@@ -13,8 +15,7 @@ const initialForm: VideoForm = { title: '', caption: '', mediaUrl: '', posterUrl
 const fieldClass = 'mt-1.5 w-full rounded-xl border border-nexora-500/15 bg-ink-800/70 px-3.5 py-3 text-sm text-white placeholder:text-ink-400 outline-none focus:border-accent-blue/50';
 
 function secureUrl(value: string, required: boolean) {
-  if (!value.trim()) return !required;
-  try { return new URL(value).protocol === 'https:'; } catch { return false; }
+  return required?isValidMediaUrl(value,'video'):!value.trim()||isValidMediaUrl(value,'image');
 }
 
 function VideoPreview({ video, compact = false }: { video: Pick<CreatorVideo, 'title' | 'media_url' | 'poster_url'>; compact?: boolean }) {
@@ -26,7 +27,7 @@ function VideoPreview({ video, compact = false }: { video: Pick<CreatorVideo, 't
         onError={() => setFailed(true)} className="h-full w-full object-contain" aria-label={`Aperçu vidéo : ${video.title}`}>
         <source src={video.media_url} />
         Votre navigateur ne peut pas lire cette vidéo.
-      </video> : <div role="alert" className="flex h-full min-h-32 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-ink-300"><Video size={21} /><span>Cette vidéo ne peut pas être chargée. Vérifiez le lien public HTTPS.</span></div>}
+      </video> : <div role="alert" className="flex h-full min-h-32 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-ink-300"><Video size={21} /><span>Cette vidéo ne peut pas être chargée. Vérifiez le lien ou réimportez le fichier.</span></div>}
     </div>
   );
 }
@@ -77,7 +78,7 @@ export default function CreatorStudio() {
     event.preventDefault();
     setFormError('');
     if (!secureUrl(form.mediaUrl, true) || !secureUrl(form.posterUrl, false)) {
-      setFormError('Les liens de vidéo et d’affiche doivent utiliser HTTPS.');
+      setFormError('Utilisez un lien HTTPS ou importez une vidéo MP4/WebM et une affiche image compatible.');
       return;
     }
     setSaving(true);
@@ -138,7 +139,7 @@ export default function CreatorStudio() {
         </div>
         {loading ? <div role="status" className="grid gap-4 md:grid-cols-2"><div className="card h-56 animate-pulse rounded-2xl" /><div className="card h-56 animate-pulse rounded-2xl" /></div> :
           error ? <div role="alert" className="rounded-2xl border border-accent-red/20 bg-accent-red/5 p-5 text-sm text-red-200">{error}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div> :
-          videos.length === 0 ? <div className="card flex flex-col items-center rounded-2xl border-dashed p-8 text-center"><div className="mb-3 rounded-2xl bg-accent-blue/10 p-3 text-accent-blue"><Video size={22} /></div><h3 className="text-sm font-semibold text-white">Aucune vidéo pour le moment</h3><p className="mt-1 max-w-sm text-xs leading-relaxed text-ink-300">Créez un brouillon à partir d’un lien direct vers une vidéo HTTPS publique. Aucun téléversement ni génération n’est effectué ici.</p><button onClick={openCreate} className="mt-4 rounded-xl bg-gradient-accent px-4 py-2.5 text-sm font-semibold text-white">Créer un brouillon</button></div> :
+          videos.length === 0 ? <div className="card flex flex-col items-center rounded-2xl border-dashed p-8 text-center"><div className="mb-3 rounded-2xl bg-accent-blue/10 p-3 text-accent-blue"><Video size={22} /></div><h3 className="text-sm font-semibold text-white">Aucune vidéo pour le moment</h3><p className="mt-1 max-w-sm text-xs leading-relaxed text-ink-300">Créez un brouillon avec un lien HTTPS ou importez directement une vidéo MP4/WebM depuis votre appareil.</p><button onClick={openCreate} className="mt-4 rounded-xl bg-gradient-accent px-4 py-2.5 text-sm font-semibold text-white">Créer un brouillon</button></div> :
           <div className="grid gap-4 md:grid-cols-2">{videos.map(video => <article key={video.id} className="card overflow-hidden rounded-2xl p-3 sm:p-4">
             <VideoPreview video={video} compact />
             <div className="mt-3 flex items-start justify-between gap-3">
@@ -170,11 +171,13 @@ export default function CreatorStudio() {
 
       {formOpen && <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !saving && setFormOpen(false)}>
         <form onSubmit={saveDraft} onClick={event => event.stopPropagation()} className="glass-strong max-h-[94dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl p-5 sm:rounded-3xl sm:p-6">
-          <div className="flex items-start justify-between gap-4"><div><h2 className="text-lg font-bold text-white">{editing ? 'Modifier la vidéo' : 'Nouveau brouillon vidéo'}</h2><p className="mt-1 text-xs text-ink-300">Lien direct HTTPS requis. Aucun fichier n’est téléversé.</p></div><button type="button" onClick={() => setFormOpen(false)} disabled={saving} aria-label="Fermer" className="rounded-lg glass p-2 text-ink-200"><X size={17} /></button></div>
+          <div className="flex items-start justify-between gap-4"><div><h2 className="text-lg font-bold text-white">{editing ? 'Modifier la vidéo' : 'Nouveau brouillon vidéo'}</h2><p className="mt-1 text-xs text-ink-300">Collez un lien HTTPS ou importez une vidéo depuis votre téléphone.</p></div><button type="button" onClick={() => setFormOpen(false)} disabled={saving} aria-label="Fermer" className="rounded-lg glass p-2 text-ink-200"><X size={17} /></button></div>
           <label className="block text-xs text-ink-200">Titre<input required maxLength={160} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} className={fieldClass} placeholder="Un titre pour votre vidéo" /></label>
-          <label className="block text-xs text-ink-200">Lien direct de la vidéo<input required type="url" maxLength={2048} value={form.mediaUrl} onChange={event => setForm({ ...form, mediaUrl: event.target.value })} className={fieldClass} placeholder="https://…" /><span className="mt-1 block text-[11px] text-ink-400">Votre navigateur doit pouvoir lire ce média public sans authentification. Un lien de page YouTube n’est pas un lien vidéo direct.</span></label>
+          <label className="block text-xs text-ink-200">Lien direct de la vidéo<input required type="text" inputMode="url" maxLength={2048} value={form.mediaUrl} onChange={event => setForm({ ...form, mediaUrl: event.target.value })} className={fieldClass} placeholder="https://… ou importez depuis l’appareil" /><span className="mt-1 block text-[11px] text-ink-400">Lien HTTPS direct ou vidéo MP4/WebM importée. Un lien de page YouTube n’est pas un lien vidéo direct.</span></label>
+          <LocalMediaUpload kind="video" accept="video/mp4,video/webm" disabled={saving} onUploaded={media=>setForm(current=>({...current,mediaUrl:media.url}))}/>
           <label className="block text-xs text-ink-200">Légende<textarea required maxLength={2000} rows={3} value={form.caption} onChange={event => setForm({ ...form, caption: event.target.value })} className={fieldClass} placeholder="Quelques mots sur cette vidéo…" /></label>
-          <label className="block text-xs text-ink-200">Affiche HTTPS facultative<input type="url" value={form.posterUrl} onChange={event => setForm({ ...form, posterUrl: event.target.value })} className={fieldClass} placeholder="https://…" /></label>
+          <label className="block text-xs text-ink-200">Lien HTTPS de l’affiche (facultatif)<input type="text" inputMode="url" value={form.posterUrl} onChange={event => setForm({ ...form, posterUrl: event.target.value })} className={fieldClass} placeholder="https://…" /></label>
+          <LocalMediaUpload kind="image" accept="image/*" disabled={saving} onUploaded={media=>setForm(current=>({...current,posterUrl:media.url}))}/>
           <label className={`flex items-start gap-3 rounded-xl border border-nexora-500/15 p-3 text-xs ${canFeature ? 'text-ink-100' : 'text-ink-400'}`}><input type="checkbox" checked={canFeature && form.featured} disabled={!canFeature} onChange={event => setForm({ ...form, featured: event.target.checked })} className="mt-0.5 accent-blue-500" /><span><strong className="block text-ink-100">Mettre en avant</strong>{canFeature ? 'Priorité de présentation dans la vitrine.' : 'Cette option nécessite l’accès Business. Vos vidéos restent publiables sans priorité.'}</span></label>
           {secureUrl(form.mediaUrl, true) && form.mediaUrl.trim() && <div><p className="mb-2 text-xs font-medium text-ink-200">Aperçu vidéo</p><VideoPreview video={{ media_url: form.mediaUrl, poster_url: form.posterUrl || null, title: form.title }} compact /></div>}
           {formError && <p role="alert" className="rounded-lg border border-accent-red/20 p-3 text-xs text-red-200">{formError}</p>}

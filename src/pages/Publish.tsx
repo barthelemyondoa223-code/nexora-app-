@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { categories } from '@/data';
 import { createPost } from '@/lib/socialApi';
 import { Video, Image as ImageIcon, FileText, Hash, MapPin, Music2, Sparkles, Clapperboard } from 'lucide-react';
+import LocalMediaUpload from '@/components/LocalMediaUpload';
+import { isValidMediaUrl } from '@/lib/mediaUrl';
 
 type PostType = 'video' | 'image' | 'text';
 
@@ -24,15 +26,16 @@ export default function Publish() {
   const [visibility,setVisibility]=useState<'public'|'followers'|'private'>('public');
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState('');
+  const [previewFailed,setPreviewFailed]=useState(false);
+
+  useEffect(()=>setPreviewFailed(false),[mediaUrl]);
 
   async function savePost(status:'published'|'draft') {
     setError('');
     if(!caption.trim()){setError('Ajoutez un texte avant d’enregistrer.');return;}
-    if(type!=='text'){
-      try {
-        const url=new URL(mediaUrl);
-        if(url.protocol!=='https:'||url.username||url.password)throw new Error();
-      }catch{setError('Ajoutez un lien HTTPS public valide pour le média.');return;}
+    if(type!=='text'&&!isValidMediaUrl(mediaUrl,type)){
+      setError('Ajoutez un lien HTTPS direct ou importez un fichier compatible.');
+      return;
     }
     setPublishing(true);
     try {
@@ -92,12 +95,23 @@ export default function Publish() {
 
           {type !== 'text' && (
             <label className="block text-sm text-ink-200">
-              Lien public de la {type === 'video' ? 'vidéo' : 'photo'}
-              <input required type="url" value={mediaUrl} onChange={event => setMediaUrl(event.target.value)}
-                placeholder="https://…" className={`${fieldClass} mt-2`} />
-              <span className="mt-1 block text-xs text-ink-300">Le média doit être accessible par un lien HTTPS public.</span>
+              Lien de la {type === 'video' ? 'vidéo' : 'photo'}
+              <input required type="text" inputMode="url" value={mediaUrl} onChange={event => setMediaUrl(event.target.value)}
+                placeholder="https://… ou importez depuis l’appareil" className={`${fieldClass} mt-2`} />
+              <span className="mt-1 block text-xs text-ink-300">Collez un lien HTTPS direct ou choisissez un fichier local.</span>
             </label>
           )}
+          {type!=='text'&&<LocalMediaUpload
+            kind={type}
+            accept={type==='video'?'video/mp4,video/webm':'image/*'}
+            disabled={publishing}
+            onUploaded={media=>{setMediaUrl(media.url);setPreviewFailed(false);}}
+          />}
+          {type==='video'&&mediaUrl&&isValidMediaUrl(mediaUrl,'video')&&!previewFailed&&
+            <video key={mediaUrl} src={mediaUrl} controls playsInline preload="metadata" onError={()=>setPreviewFailed(true)} className="max-h-80 w-full rounded-xl bg-black object-contain" aria-label="Aperçu de la vidéo"/>}
+          {type==='image'&&mediaUrl&&isValidMediaUrl(mediaUrl,'image')&&!previewFailed&&
+            <img src={mediaUrl} alt="Aperçu de l’image importée" onError={()=>setPreviewFailed(true)} className="max-h-80 w-full rounded-xl bg-ink-900 object-contain"/>}
+          {previewFailed&&<p className="rounded-lg border border-accent-orange/20 bg-accent-orange/5 p-3 text-xs text-ink-200" role="status">L’aperçu est indisponible pour ce lien. Vous pouvez quand même enregistrer la publication.</p>}
 
           <label className="block text-sm text-ink-200">
             <span className="mb-2 flex items-center gap-2"><Hash size={15} className="text-accent-blue" /> Hashtags</span>

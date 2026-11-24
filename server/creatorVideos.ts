@@ -5,6 +5,7 @@ import { syncUserProfile } from './profiles.js';
 import { createLocalMission } from './aiSimulation.js';
 import { featuredVideoSql } from './creatorVideoPolicy.js';
 import { createVideoProductsRouter, readVideoProducts } from './videoProducts.js';
+import { ownsLocalUpload } from './uploads.js';
 
 const router = Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -12,10 +13,15 @@ const wrap = (fn: (req: Request, res: Response) => Promise<void>) =>
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const idOf = (req: Request) => typeof req.params.id === 'string' ? req.params.id : '';
 const canFeature = (account: Awaited<ReturnType<typeof getAccountAccess>>) => account.plan === 'pro' || account.role === 'admin';
-function httpsUrl(value: string) {
+function validMediaUrl(value: string,kind:'image'|'video') {
+  if(value.length>2048)return false;
+  if(/^\/uploads\/[0-9a-f-]{36}\.(?:mp4|webm|jpe?g|png|webp|gif|avif)$/i.test(value)){
+    const extension=value.slice(value.lastIndexOf('.')+1).toLowerCase();
+    return kind==='video'?['mp4','webm'].includes(extension):['jpg','jpeg','png','webp','gif','avif'].includes(extension);
+  }
   try {
     const url = new URL(value);
-    return value.length <= 2048 && url.protocol === 'https:' && !url.username && !url.password;
+    return url.protocol === 'https:' && !url.username && !url.password;
   } catch { return false; }
 }
 function parseVideo(body: unknown) {
@@ -27,7 +33,7 @@ function parseVideo(body: unknown) {
   if (input.posterUrl !== undefined && input.posterUrl !== null && typeof input.posterUrl !== 'string') return null;
   const title = input.title.trim(), caption = input.caption.trim(), mediaUrl = input.mediaUrl.trim();
   const posterUrl = typeof input.posterUrl === 'string' ? input.posterUrl.trim() : '';
-  if (!title || title.length > 160 || !caption || caption.length > 2000 || !httpsUrl(mediaUrl) || (posterUrl && !httpsUrl(posterUrl))) return null;
+  if (!title || title.length > 160 || !caption || caption.length > 2000 || !validMediaUrl(mediaUrl,'video') || (posterUrl && !validMediaUrl(posterUrl,'image'))) return null;
   return { title, caption, mediaUrl, posterUrl: posterUrl || null, featured: input.featured === true };
 }
 
@@ -71,7 +77,11 @@ router.get('/catalog', wrap(async (req, res) => {
 router.use(createVideoProductsRouter());
 router.post('/', wrap(async (req, res) => {
   const input = parseVideo(req.body);
-  if (!input) { res.status(400).json({ error: 'Titre (160 caractères), légende (2 000 caractères) et lien vidéo HTTPS sont requis. Champs inconnus interdits.' }); return; }
+  if (!input) { res.status(400).json({ error: 'Titre (160 caractères), légende (2 000 caractères) et média HTTPS ou importé requis. Champs inconnus interdits.' }); return; }
+  if(!(await ownsLocalUpload(req.authUserId!,input.mediaUrl,'video'))||
+    (input.posterUrl!==null&&!(await ownsLocalUpload(req.authUserId!,input.posterUrl,'image')))){
+    res.status(403).json({error:'La vidéo ou l’affiche importée ne vous appartient pas.'});return;
+  }
   if (input.featured && !canFeature(await getAccountAccess(req.authUserId!))) { res.status(403).json({ error: 'La mise en avant nécessite Business Studio ou un rôle Admin validé.' }); return; }
   const video = await pool.query(
     `INSERT INTO creator_videos (owner_id, title, caption, media_url, poster_url, featured) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
@@ -85,7 +95,11 @@ router.use('/:id', (req, res, next) => {
 });
 router.put('/:id', wrap(async (req, res) => {
   const input = parseVideo(req.body);
-  if (!input) { res.status(400).json({ error: 'Contenu vidéo invalide. Vérifiez les longueurs et les liens HTTPS.' }); return; }
+  if (!input) { res.status(400).json({ error: 'Contenu vidéo invalide. Vérifiez les longueurs et le type des liens ou médias importés.' }); return; }
+  if(!(await ownsLocalUpload(req.authUserId!,input.mediaUrl,'video'))||
+    (input.posterUrl!==null&&!(await ownsLocalUpload(req.authUserId!,input.posterUrl,'image')))){
+    res.status(403).json({error:'La vidéo ou l’affiche importée ne vous appartient pas.'});return;
+  }
   if (input.featured && !canFeature(await getAccountAccess(req.authUserId!))) { res.status(403).json({ error: 'La mise en avant nécessite Business Studio ou un rôle Admin validé.' }); return; }
   const client = await pool.connect();
   try {

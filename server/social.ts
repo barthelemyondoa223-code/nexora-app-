@@ -4,6 +4,7 @@ import { syncUserProfile } from './profiles.js';
 import { internalTestEnabled } from './entitlements.js';
 import { featuredVideoSql } from './creatorVideoPolicy.js';
 import { readVideoProducts } from './videoProducts.js';
+import { ownsLocalUpload } from './uploads.js';
 
 const router = Router();
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,8 +38,12 @@ function parseHashtags(value: unknown) {
     .slice(0, 12);
 }
 
-function validMediaUrl(value: string) {
+function validMediaUrl(value: string,kind:'image'|'video') {
   if (value.length > 2048) return false;
+  if(/^\/uploads\/[0-9a-f-]{36}\.(?:mp4|webm|jpe?g|png|webp|gif|avif)$/i.test(value)){
+    const extension=value.slice(value.lastIndexOf('.')+1).toLowerCase();
+    return kind==='video'?['mp4','webm'].includes(extension):['jpg','jpeg','png','webp','gif','avif'].includes(extension);
+  }
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password;
@@ -237,8 +242,8 @@ router.post('/posts', asyncHandler(async (req, res) => {
     res.status(400).json({ error: 'Une publication texte ne peut pas contenir de média.' });
     return;
   }
-  if ((type === 'image' || type === 'video') && !validMediaUrl(mediaUrl)) {
-    res.status(400).json({ error: 'Ajoutez un lien HTTPS valide pour le média.' });
+  if ((type === 'image' || type === 'video') && !validMediaUrl(mediaUrl,type)) {
+    res.status(400).json({ error: 'Ajoutez un lien HTTPS ou un fichier importé compatible avec ce type de média.' });
     return;
   }
   const hashtags = parseHashtags(input.hashtags);
@@ -249,6 +254,9 @@ router.post('/posts', asyncHandler(async (req, res) => {
   const visibility = input.visibility === undefined ? 'public' : input.visibility;
   if (!['published','draft'].includes(String(status)) || !['public','followers','private'].includes(String(visibility))) {
     res.status(400).json({ error: 'État ou visibilité de publication invalide.' }); return;
+  }
+  if((type==='image'||type==='video')&&!(await ownsLocalUpload(viewerId(req),mediaUrl,type))){
+    res.status(403).json({error:'Le média importé n’appartient pas à votre compte.'});return;
   }
   const client = await pool.connect();
   try {
