@@ -3,6 +3,7 @@ import { useApp } from '@/context/AppContext';
 import { formatNumber } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import { recordPostShare, recordPostView, setRepost, setUserFollow, type SocialPost } from '@/lib/socialApi';
+import VideoWatermark from '@/components/VideoWatermark';
 import { Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat } from 'lucide-react';
 
 function makeShareUrl(postId: string) {
@@ -216,9 +217,11 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
 
   async function share() {
     const url = makeShareUrl(post.id);
+    const creatorSignature = `NEXORA · @${post.username}`;
+    const shareText = [creatorSignature, post.caption].filter(Boolean).join('\n');
     try {
-      if (navigator.share) await navigator.share({ title: 'NEXORA SOCIAL', text: post.caption, url });
-      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url); showToast('Lien de la vidéo copié.'); }
+      if (navigator.share) await navigator.share({ title: 'NEXORA SOCIAL', text: shareText, url });
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(`${shareText}\n${url}`); showToast('Signature et lien de la vidéo copiés.'); }
       else throw new Error('Le partage n’est pas disponible dans ce navigateur.');
       try { onShareCount((await recordPostShare(post.id)).shares); }
       catch (failure) { showToast(failure instanceof Error ? `Lien partagé, compteur indisponible : ${failure.message}` : 'Lien partagé, compteur indisponible.', 'error'); }
@@ -253,6 +256,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink-900 text-center text-sm text-ink-200"><p>Cette vidéo ne peut pas être lue.</p><button onClick={() => { setMediaError(false); setRetryToken(value => value + 1); }} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2 text-white"><RotateCw size={15} /> Réessayer</button><button onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))} className="text-accent-blue underline">Passer à la vidéo suivante</button></div>}
         {!mediaError && isActive && <button onClick={() => void togglePlayback()} aria-label={playing ? 'Mettre la vidéo en pause' : 'Lire la vidéo'} className="absolute left-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue">{playing ? <Pause size={17} /> : <Play size={17} />}</button>}
         {!mediaError && <button onClick={onToggleMute} aria-label={muted ? 'Activer le son' : 'Couper le son'} className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white">{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}
+       {!mediaError && <VideoWatermark username={post.username} className="left-4 top-16" />}
         {isActive && playRejected && <button onClick={() => void togglePlayback()} className="absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-white">Appuyez pour lire</button>}
       </> : post.mediaType === 'image' && post.mediaUrl ? <img src={post.mediaUrl} alt={post.caption} className="absolute inset-0 h-full w-full object-cover" /> : <div className="absolute inset-0 bg-gradient-to-br from-ink-800 via-ink-900 to-nexora-900" />}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/75" />

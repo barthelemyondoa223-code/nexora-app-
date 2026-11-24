@@ -9,6 +9,7 @@ import {
   recordPostView, removeProfilePin, sendMessage, setRepost, setUserFollow,
   type CreatorAnalytics, type ProfileHighlight, type ProfilePin, type ProfileProduct, type SocialPost, type SocialUser,
 } from '@/lib/socialApi';
+import VideoWatermark from '@/components/VideoWatermark';
 import {
   ArrowLeft, ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
   Clapperboard, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
@@ -431,6 +432,7 @@ export default function Profile() {
           <button onClick={()=>void openPost(post)} aria-label={`Ouvrir la publication : ${post.caption.slice(0,80)}`} className="relative block aspect-[4/5] w-full overflow-hidden text-left">
             {post.mediaUrl?post.mediaType==='video'?<video src={post.mediaUrl} poster={post.posterUrl||undefined} className="h-full w-full bg-black object-cover" muted preload="metadata"/>:<img src={post.mediaUrl} alt="" className="h-full w-full object-cover"/>:
               <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-ink-700 via-ink-800 to-nexora-900 p-4 text-center text-xs leading-relaxed text-white">{post.caption}</div>}
+            {post.mediaType==='video'&&post.mediaUrl&&<VideoWatermark username={post.username} compact className="left-2 top-11"/>}
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent p-3 pt-12">
               <p className="line-clamp-2 text-xs font-medium text-white">{post.caption}</p>
               <div className="mt-2 flex items-center gap-3 text-[10px] text-white/80">

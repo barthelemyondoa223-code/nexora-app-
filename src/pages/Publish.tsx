@@ -4,6 +4,7 @@ import { categories } from '@/data';
 import { createPost } from '@/lib/socialApi';
 import { Video, Image as ImageIcon, FileText, Hash, MapPin, Music2, Sparkles, Clapperboard } from 'lucide-react';
 import LocalMediaUpload from '@/components/LocalMediaUpload';
+import VideoWatermark from '@/components/VideoWatermark';
 import { isValidMediaUrl } from '@/lib/mediaUrl';
 
 type PostType = 'video' | 'image' | 'text';
@@ -15,7 +16,7 @@ const postTypes: { key: PostType; label: string; icon: typeof Video }[] = [
 ];
 
 export default function Publish() {
-  const { navigate, showToast } = useApp();
+  const { navigate, showToast, currentUser } = useApp();
   const [type, setType] = useState<PostType>('text');
   const [caption, setCaption] = useState('');
   const [hashtags, setHashtags] = useState('');
@@ -108,7 +109,7 @@ export default function Publish() {
             onUploaded={media=>{setMediaUrl(media.url);setPreviewFailed(false);}}
           />}
           {type==='video'&&mediaUrl&&isValidMediaUrl(mediaUrl,'video')&&!previewFailed&&
-            <video key={mediaUrl} src={mediaUrl} controls playsInline preload="metadata" onError={()=>setPreviewFailed(true)} className="max-h-80 w-full rounded-xl bg-black object-contain" aria-label="Aperçu de la vidéo"/>}
+            <div className="relative overflow-hidden rounded-xl bg-black"><video key={mediaUrl} src={mediaUrl} controls playsInline preload="metadata" onError={()=>setPreviewFailed(true)} className="max-h-80 w-full object-contain" aria-label="Aperçu de la vidéo"/><VideoWatermark username={currentUser?.username} compact className="left-2 top-2"/></div>}
           {type==='image'&&mediaUrl&&isValidMediaUrl(mediaUrl,'image')&&!previewFailed&&
             <img src={mediaUrl} alt="Aperçu de l’image importée" onError={()=>setPreviewFailed(true)} className="max-h-80 w-full rounded-xl bg-ink-900 object-contain"/>}
           {previewFailed&&<p className="rounded-lg border border-accent-orange/20 bg-accent-orange/5 p-3 text-xs text-ink-200" role="status">L’aperçu est indisponible pour ce lien. Vous pouvez quand même enregistrer la publication.</p>}

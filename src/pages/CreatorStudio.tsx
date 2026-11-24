@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import VideoProductPicker from '@/components/VideoProductPicker';
 import LocalMediaUpload from '@/components/LocalMediaUpload';
+import VideoWatermark from '@/components/VideoWatermark';
 import { isValidMediaUrl } from '@/lib/mediaUrl';
 import { countries, formatNumber } from '@/data';
 import {
@@ -20,16 +21,16 @@ function secureUrl(value: string, required: boolean) {
   return required?isValidMediaUrl(value,'video'):!value.trim()||isValidMediaUrl(value,'image');
 }
 
-function VideoPreview({ video, compact = false }: { video: Pick<CreatorVideo, 'title' | 'media_url' | 'poster_url'>; compact?: boolean }) {
+function VideoPreview({ video, compact = false, username }: { video: Pick<CreatorVideo, 'title' | 'media_url' | 'poster_url'>; compact?: boolean; username?: string }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [video.media_url]);
   return (
     <div className={`relative overflow-hidden rounded-xl bg-ink-950 ${compact ? 'aspect-video' : 'aspect-[4/5] sm:aspect-video'}`}>
-      {!failed ? <video key={video.media_url} controls playsInline preload="metadata" poster={video.poster_url || undefined}
+      {!failed ? <><video key={video.media_url} controls playsInline preload="metadata" poster={video.poster_url || undefined}
         onError={() => setFailed(true)} className="h-full w-full object-contain" aria-label={`Aperçu vidéo : ${video.title}`}>
         <source src={video.media_url} />
         Votre navigateur ne peut pas lire cette vidéo.
-      </video> : <div role="alert" className="flex h-full min-h-32 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-ink-300"><Video size={21} /><span>Cette vidéo ne peut pas être chargée. Vérifiez le lien ou réimportez le fichier.</span></div>}
+      </video><VideoWatermark username={username} compact className="left-2 top-2"/></> : <div role="alert" className="flex h-full min-h-32 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-ink-300"><Video size={21} /><span>Cette vidéo ne peut pas être chargée. Vérifiez le lien ou réimportez le fichier.</span></div>}
     </div>
   );
 }
@@ -170,7 +171,7 @@ export default function CreatorStudio() {
           error ? <div role="alert" className="rounded-2xl border border-accent-red/20 bg-accent-red/5 p-5 text-sm text-red-200">{error}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div> :
           videos.length === 0 ? <div className="card flex flex-col items-center rounded-2xl border-dashed p-8 text-center"><div className="mb-3 rounded-2xl bg-accent-blue/10 p-3 text-accent-blue"><Video size={22} /></div><h3 className="text-sm font-semibold text-white">Aucune vidéo pour le moment</h3><p className="mt-1 max-w-sm text-xs leading-relaxed text-ink-300">Créez un brouillon avec un lien HTTPS ou importez directement une vidéo MP4/WebM depuis votre appareil.</p><button onClick={openCreate} className="mt-4 rounded-xl bg-gradient-accent px-4 py-2.5 text-sm font-semibold text-white">Créer un brouillon</button></div> :
           <div className="grid gap-4 md:grid-cols-2">{videos.map(video => <article key={video.id} className="card overflow-hidden rounded-2xl p-3 sm:p-4">
-            <VideoPreview video={video} compact />
+            <VideoPreview video={video} compact username={currentUser?.username} />
             <div className="mt-3 flex items-start justify-between gap-3">
               <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-semibold text-white">{video.title}</h3><span className={`rounded-full px-2 py-0.5 text-[10px] ${video.post_id ? 'bg-accent-green/10 text-accent-green' : 'bg-ink-700/60 text-ink-300'}`}>{video.post_id ? 'Publiée' : 'Brouillon'}</span>{video.effective_featured && <span className="inline-flex items-center gap-1 text-[10px] text-accent-orange"><Star size={11} /> Mise en avant</span>}</div><p className="mt-1 line-clamp-2 text-xs text-ink-300">{video.caption || 'Aucune légende'}</p></div>
               <button onClick={() => openEdit(video)} aria-label={`Modifier ${video.title}`} className="rounded-lg glass p-2 text-ink-200 hover:text-white"><Pencil size={14} /></button>
@@ -192,7 +193,7 @@ export default function CreatorStudio() {
         <div className="mb-3"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-purple">Découvrir</p><h2 className="mt-1 text-lg font-semibold text-white">Vitrine communautaire</h2><p className="mt-1 text-xs text-ink-300">Vidéos publiées par les membres, avec leur attribution réelle.</p></div>
         {catalogError ? <div role="alert" className="rounded-2xl border border-accent-orange/20 p-4 text-sm text-ink-200">{catalogError}<button onClick={() => void refresh(true)} className="ml-2 underline">Réessayer</button></div> :
           catalog.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{catalog.map(video => <article key={video.id} className="card overflow-hidden rounded-2xl p-3">
-            <VideoPreview video={video} compact />
+            <VideoPreview video={video} compact username={currentUser?.username} />
             <div className="px-1 pb-1 pt-3"><div className="flex items-center justify-between gap-2"><h3 className="truncate text-sm font-semibold text-white">{video.title}</h3>{video.effective_featured && <Star size={14} className="shrink-0 text-accent-orange" aria-label="Vidéo mise en avant" />}</div><p className="mt-1 text-xs text-accent-blue">{video.author_name || (video.username ? `@${video.username}` : 'Créateur')}</p><p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-300">{video.caption}</p></div>
           </article>)}</div> :
             !loading && <div className="rounded-2xl border border-dashed border-nexora-500/15 py-9 text-center text-sm text-ink-300">La vitrine ne contient pas encore de vidéo publiée.</div>}
@@ -208,7 +209,7 @@ export default function CreatorStudio() {
           <label className="block text-xs text-ink-200">Lien HTTPS de l’affiche (facultatif)<input type="text" inputMode="url" value={form.posterUrl} onChange={event => setForm({ ...form, posterUrl: event.target.value })} className={fieldClass} placeholder="https://…" /></label>
           <LocalMediaUpload kind="image" accept="image/*" disabled={saving} onUploaded={media=>setForm(current=>({...current,posterUrl:media.url}))}/>
           <label className={`flex items-start gap-3 rounded-xl border border-nexora-500/15 p-3 text-xs ${canFeature ? 'text-ink-100' : 'text-ink-400'}`}><input type="checkbox" checked={canFeature && form.featured} disabled={!canFeature} onChange={event => setForm({ ...form, featured: event.target.checked })} className="mt-0.5 accent-blue-500" /><span><strong className="block text-ink-100">Mettre en avant</strong>{canFeature ? 'Priorité de présentation dans la vitrine.' : 'Cette option nécessite l’accès Business. Vos vidéos restent publiables sans priorité.'}</span></label>
-          {secureUrl(form.mediaUrl, true) && form.mediaUrl.trim() && <div><p className="mb-2 text-xs font-medium text-ink-200">Aperçu vidéo</p><VideoPreview video={{ media_url: form.mediaUrl, poster_url: form.posterUrl || null, title: form.title }} compact /></div>}
+          {secureUrl(form.mediaUrl, true) && form.mediaUrl.trim() && <div><p className="mb-2 text-xs font-medium text-ink-200">Aperçu vidéo</p><VideoPreview video={{ media_url: form.mediaUrl, poster_url: form.posterUrl || null, title: form.title }} compact username={currentUser?.username} /></div>}
           {formError && <p role="alert" className="rounded-lg border border-accent-red/20 p-3 text-xs text-red-200">{formError}</p>}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setFormOpen(false)} disabled={saving} className="rounded-xl glass px-4 py-3 text-sm text-ink-100 disabled:opacity-50">Annuler</button><button type="submit" disabled={saving || !form.title.trim() || !form.mediaUrl.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-accent px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? <><LoaderCircle size={15} className="animate-spin" /> Enregistrement…</> : <><Save size={15} /> {editing ? 'Enregistrer les modifications' : 'Enregistrer le brouillon'}</>}</button></div>
         </form>

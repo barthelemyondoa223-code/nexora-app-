@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import { getRecommendedCreators, getSocialUsers, type SocialUser } from '@/lib/socialApi';
+import VideoWatermark from '@/components/VideoWatermark';
 import { Search, Users, Video, Heart, MessageCircle, CheckCircle2 } from 'lucide-react';
 import { formatNumber, formatPrice } from '@/data';
 import type { Product } from '@/types';
@@ -79,6 +80,7 @@ export default function Discover() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{forYouVideos.posts.slice(0,8).map(post=><article key={post.id} className="overflow-hidden rounded-2xl border border-white/10 bg-ink-800/70">
           <button onClick={()=>navigate('home',{postId:post.id})} aria-label={`Regarder la vidéo de ${post.username}`} className="relative block aspect-[4/5] w-full bg-black text-left">
             {post.mediaUrl?<video src={post.mediaUrl} poster={post.posterUrl||undefined} muted preload="metadata" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center p-4 text-center text-sm text-white">{post.caption}</div>}
+            {post.mediaType==='video'&&post.mediaUrl&&<VideoWatermark username={post.username} compact className="left-2 top-2"/>}
             <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-14 text-xs text-white">{post.caption}</span>
           </button>
           <button onClick={()=>navigate('profile',{userId:post.userId})} className="flex w-full items-center gap-2 p-3 text-left hover:bg-white/5">
@@ -108,8 +110,9 @@ export default function Discover() {
         {popularVideos.error&&<p role="alert" className="py-3 text-sm text-red-200">{popularVideos.error}<button onClick={()=>void popularVideos.refresh()} className="ml-2 underline">Réessayer</button></p>}
         {popularVideos.loading&&<p className="py-5 text-center text-sm text-ink-300" role="status">Chargement des tendances…</p>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{popularVideos.posts.slice(0,8).map(post=><article key={post.id} className="card card-hover overflow-hidden rounded-2xl">
-          <button onClick={()=>navigate('home',{postId:post.id})} aria-label={`Regarder la vidéo de ${post.username}`} className="block w-full text-left">
+          <button onClick={()=>navigate('home',{postId:post.id})} aria-label={`Regarder la vidéo de ${post.username}`} className="relative block w-full text-left">
             {post.mediaUrl?<video src={post.mediaUrl} poster={post.posterUrl||undefined} muted preload="metadata" className="aspect-[4/5] w-full bg-black object-cover"/>:<div className="flex aspect-[4/5] items-center justify-center bg-gradient-to-br from-ink-800 to-nexora-900 p-4 text-center text-white">{post.caption}</div>}
+            {post.mediaType==='video'&&post.mediaUrl&&<VideoWatermark username={post.username} compact className="left-2 top-2"/>}
           </button>
           <button onClick={()=>navigate('profile',{userId:post.userId})} className="block w-full p-3 text-left">
             <span className="block truncate text-xs text-accent-blue hover:underline">@{post.username}</span><span className="mt-1 block line-clamp-2 text-sm text-white">{post.caption}</span><span className="mt-2 block text-xs text-ink-300"><Heart size={12} className="mr-1 inline"/>{formatNumber(post.likes)} · <MessageCircle size={12} className="mr-1 inline"/>{formatNumber(post.commentsCount)}</span>
@@ -128,7 +131,7 @@ export default function Discover() {
               <button key={post.id} onClick={() => navigate('profile', { userId: post.userId })} className="card card-hover overflow-hidden rounded-2xl text-left">
                 {post.mediaUrl ? (
                   post.mediaType === 'video'
-                    ? <video src={post.mediaUrl} muted className="aspect-video w-full bg-black object-cover" />
+                    ? <span className="relative block"><video src={post.mediaUrl} muted className="aspect-video w-full bg-black object-cover" /><VideoWatermark username={post.username} compact className="left-2 top-2"/></span>
                     : <img src={post.mediaUrl} alt="" className="aspect-video w-full object-cover" />
                 ) : <div className="flex aspect-video items-center justify-center bg-gradient-to-br from-ink-800 to-nexora-900 px-5 text-center text-sm text-white">{post.caption}</div>}
                 <div className="p-3">

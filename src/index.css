@@ -111,4 +111,19 @@
     background: linear-gradient(90deg, rgba(20,27,56,0.4) 25%, rgba(99,102,241,0.1) 50%, rgba(20,27,56,0.4) 75%);
     background-size: 200% 100%;
   }
+  .nexora-video-watermark {
+    background: linear-gradient(115deg, rgba(4, 9, 20, 0.82), rgba(15, 21, 43, 0.62));
+    box-shadow: 0 5px 22px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    animation: nexora-watermark-glow 6s ease-in-out infinite;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
+  }
+  @keyframes nexora-watermark-glow {
+    0%, 100% { opacity: 0.88; }
+    50% { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nexora-video-watermark { animation: none; }
+  }
 }

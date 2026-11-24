@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { getMyCreatorVideos, simulateCreatorVideoMission, type CreatorVideo } from '@/lib/creatorVideosApi';
+import VideoWatermark from '@/components/VideoWatermark';
 import { ArrowUpRight, Clapperboard, LoaderCircle, RefreshCw, ShieldCheck, Video } from 'lucide-react';
 
 export default function VideoCommandPanel({ onMissionCreated }: { onMissionCreated: () => void }) {
@@ -61,7 +62,7 @@ export default function VideoCommandPanel({ onMissionCreated }: { onMissionCreat
             <label className="flex items-center gap-2 text-[11px] text-ink-200"><input type="checkbox" checked={requireApproval} onChange={event => setRequireApproval(event.target.checked)} className="accent-blue-500" /> Tester l’approbation humaine</label>
             <span className="inline-flex items-center gap-1 self-start rounded-full border border-accent-green/20 px-2 py-1 text-[10px] text-accent-green"><ShieldCheck size={11} /> Local · 0 appel fournisseur</span>
           </div>}
-          {videos.map(video => <VideoMissionRow key={video.id} video={video} disabled={!canRunLocal || pendingId !== null} pending={pendingId === video.id} onRun={() => void run(video)} canRun={canRunLocal} />)}
+          {videos.map(video => <VideoMissionRow key={video.id} video={video} username={currentUser?.username} disabled={!canRunLocal || pendingId !== null} pending={pendingId === video.id} onRun={() => void run(video)} canRun={canRunLocal} />)}
           {!canRunLocal && <p className="text-[11px] leading-relaxed text-ink-400">{!import.meta.env.DEV ? 'La simulation locale est disponible en environnement de développement uniquement.' : !hasCommandAccess ? 'La simulation vidéo nécessite l’accès Command Center Business.' : 'La simulation locale est indisponible pour le moment.'}</p>}
         </div>}
       <p className="mt-3 text-[10px] text-ink-400">Connecté en tant que {currentUser?.displayName || 'votre compte'} · seules vos vidéos sont proposées.</p>
@@ -69,12 +70,12 @@ export default function VideoCommandPanel({ onMissionCreated }: { onMissionCreat
   );
 }
 
-function VideoMissionRow({ video, disabled, pending, onRun, canRun }: { video: CreatorVideo; disabled: boolean; pending: boolean; onRun: () => void; canRun: boolean }) {
+function VideoMissionRow({ video, username, disabled, pending, onRun, canRun }: { video: CreatorVideo; username?: string; disabled: boolean; pending: boolean; onRun: () => void; canRun: boolean }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [video.media_url]);
   return <article className="flex flex-col gap-3 rounded-xl border border-nexora-500/10 bg-ink-900/30 p-3 sm:flex-row sm:items-center">
     <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-ink-950 sm:w-36 sm:shrink-0">
-      {!failed ? <video controls playsInline preload="metadata" poster={video.poster_url || undefined} onError={() => setFailed(true)} className="h-full w-full object-contain" aria-label={`Aperçu de ${video.title}`}><source src={video.media_url} /></video> : <div role="alert" className="flex h-full min-h-20 items-center justify-center p-2 text-center text-[10px] text-ink-400">Aperçu indisponible</div>}
+      {!failed ? <><video controls playsInline preload="metadata" poster={video.poster_url || undefined} onError={() => setFailed(true)} className="h-full w-full object-contain" aria-label={`Aperçu de ${video.title}`}><source src={video.media_url} /></video><VideoWatermark username={username} compact className="left-2 top-2"/></> : <div role="alert" className="flex h-full min-h-20 items-center justify-center p-2 text-center text-[10px] text-ink-400">Aperçu indisponible</div>}
     </div>
     <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-xs font-semibold text-white">{video.title}</h3><span className={`rounded-full px-2 py-0.5 text-[9px] ${video.post_id ? 'bg-accent-green/10 text-accent-green' : 'bg-ink-700/60 text-ink-300'}`}>{video.post_id ? 'Publiée' : 'Brouillon'}</span></div><p className="mt-1 line-clamp-2 text-[11px] text-ink-300">{video.caption || 'Aucune légende'}</p></div>
     <button onClick={onRun} disabled={disabled || !canRun} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg glass px-3 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45">{pending ? <LoaderCircle size={13} className="animate-spin" /> : <RefreshCw size={13} />} {pending ? 'Création…' : 'Créer mission locale'}</button>
