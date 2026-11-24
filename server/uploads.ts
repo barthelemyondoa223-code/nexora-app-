@@ -6,6 +6,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import multer from 'multer';
 import { pool } from './db.js';
 import { syncUserProfile } from './profiles.js';
+import { sellerIsVisibleSql } from './storeVisibility.js';
 
 const uploadDirectory=resolve(process.cwd(),'uploads');
 const maxVideoBytes=100*1024*1024;
@@ -135,6 +136,16 @@ uploadedMediaRouter.get('/:filename',asyncHandler(async(req,res)=>{
               AND profile.banner_url='/uploads/'||m.filename
               AND m.mime_type LIKE 'image/%'
          ) OR
+        EXISTS(
+          SELECT 1 FROM seller_stores store
+          JOIN seller_products product ON product.store_id=store.id
+          JOIN user_profiles u ON u.clerk_user_id=store.owner_id
+          LEFT JOIN user_subscriptions sub ON sub.user_id=store.owner_id
+          WHERE store.owner_id=m.owner_id
+            AND product.image_url='/uploads/'||m.filename
+            AND product.published=true
+            AND ${sellerIsVisibleSql}
+        ) OR
         EXISTS(
           SELECT 1 FROM social_posts p
            WHERE p.author_id=m.owner_id
