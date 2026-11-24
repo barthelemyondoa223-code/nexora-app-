@@ -1,12 +1,13 @@
 import { useApp } from '@/context/AppContext';
 import { useUnreadMessageCount } from '@/hooks/useUnreadMessageCount';
 import type { Page } from '@/types';
-import { Home, Users, Plus, User, MessageCircle } from 'lucide-react';
+import { Home, Users, Plus, User, MessageCircle, ShoppingBag } from 'lucide-react';
 
 const items: { page: Page; label: string; icon: typeof Home }[] = [
   { page: 'home', label: 'Accueil', icon: Home },
   { page: 'discover', label: 'Amis', icon: Users },
   { page: 'publish', label: 'Créer', icon: Plus },
+  { page: 'marketplace', label: 'Boutique', icon: ShoppingBag },
   { page: 'messages', label: 'Messages', icon: MessageCircle },
   { page: 'profile', label: 'Profil', icon: User },
 ];
@@ -17,7 +18,7 @@ export default function BottomNav() {
 
   return (
     <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 glass-strong border-t border-nexora-500/20">
-      <div className="flex items-center justify-around px-2 py-1.5 safe-area">
+      <div className="flex items-center justify-between px-1 py-1.5 safe-area">
         {items.map((item) => {
           const Icon = item.icon;
           const active = page === item.page;
@@ -28,7 +29,8 @@ export default function BottomNav() {
               <button
                 key={item.page}
                 onClick={() => navigate(item.page)}
-                className="flex flex-col items-center justify-center -mt-5"
+                aria-current={active ? 'page' : undefined}
+                className="flex min-w-0 flex-1 flex-col items-center justify-center -mt-5 px-0.5"
               >
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-accent shadow-lg glow-blue">
                   <Icon size={22} className="text-white" strokeWidth={2.5} />
@@ -42,7 +44,8 @@ export default function BottomNav() {
             <button
               key={item.page}
               onClick={() => navigate(item.page)}
-              className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-3 relative"
+              aria-current={active ? 'page' : undefined}
+              className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5"
             >
               <div className="relative">
                 <Icon
@@ -56,7 +59,7 @@ export default function BottomNav() {
                   </span>
                 )}
               </div>
-              <span className={`text-[9px] font-medium ${active ? 'text-white' : 'text-ink-300'}`}>
+              <span className={`whitespace-nowrap text-[8px] font-medium sm:text-[9px] ${active ? 'text-white' : 'text-ink-300'}`}>
                 {item.label}
               </span>
               {active && <div className="absolute -top-0 w-8 h-0.5 rounded-full bg-accent-blue glow-blue" />}
