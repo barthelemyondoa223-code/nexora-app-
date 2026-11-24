@@ -3,6 +3,7 @@ import { storeRequest, type ProductInput, type SellerProduct, type SellerStore }
 import { formatPlanPrice } from '../../shared/subscriptions';
 import { useApp } from '@/context/AppContext';
 import LocalMediaUpload from '@/components/LocalMediaUpload';
+import EcommerceConnectors from '@/components/EcommerceConnectors';
 
 const emptyProduct: ProductInput = { name: '', description: '', priceCents: 0, stock: 0, imageUrl: '', published: false };
 const inputClass = 'w-full rounded-xl border border-nexora-500/20 bg-ink-800 p-3 text-sm text-white';
@@ -92,6 +93,7 @@ export default function LocalSellerStudio() {
           });
         }} className="text-sm text-red-200">Supprimer</button>
       </article>)}</div>
+      <EcommerceConnectors />
     </>}
   </section>;
 }

@@ -86,6 +86,8 @@ test('local uploads validate file signatures and respect social post visibility'
     assert.equal(productResponse.status,201);
     const product=await readJson<{product:{id:string;image_url:string}}>(productResponse);
     assert.equal(product.product.image_url,media.url);
+    const catalog=await readJson<{products:Array<{id:string;image_url:string}>}>(await request('/api/stores/catalog',undefined));
+    assert.ok(catalog.products.some(entry=>entry.id===product.product.id&&entry.image_url===media.url));
     assert.equal((await request('/api/stores/products',stranger,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...productBody,name:'Unauthorized reuse'})})).status,400);
 
     const mp4=Buffer.alloc(24);

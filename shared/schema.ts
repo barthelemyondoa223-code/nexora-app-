@@ -137,6 +137,37 @@ export const sellerProducts = pgTable('seller_products', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const sellerConnectors = pgTable('seller_connectors', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  provider: varchar('provider', { length: 20 }).notNull(),
+  publicConfig: jsonb('public_config').$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`),
+  credentialsCiphertext: text('credentials_ciphertext').notNull(),
+  status: varchar('status', { length: 20 }).notNull().default('configured'),
+  statusMessage: varchar('status_message', { length: 240 }).notNull().default(''),
+  lastTestedAt: timestamp('last_tested_at', { withTimezone: true }),
+  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  uniqueIndex('seller_connectors_owner_provider_unique').on(table.ownerId, table.provider),
+  check('seller_connectors_provider_check', sql`${table.provider} IN ('amazon','aliexpress')`),
+  check('seller_connectors_status_check', sql`${table.status} IN ('configured','connected','error')`),
+]);
+
+export const sellerProductSources = pgTable('seller_product_sources', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  provider: varchar('provider', { length: 20 }).notNull(),
+  externalProductId: text('external_product_id').notNull(),
+  productId: uuid('product_id').notNull().references(() => sellerProducts.id, { onDelete: 'cascade' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  uniqueIndex('seller_product_sources_external_unique').on(table.ownerId, table.provider, table.externalProductId),
+  uniqueIndex('seller_product_sources_product_unique').on(table.productId),
+  check('seller_product_sources_provider_check', sql`${table.provider} IN ('amazon','aliexpress')`),
+]);
+
 export const socialPostType = pgEnum('social_post_type', ['text', 'image', 'video']);
 export const socialPostStatus = pgEnum('social_post_status', ['published', 'draft']);
 export const socialPostVisibility = pgEnum('social_post_visibility', ['public', 'followers', 'private']);

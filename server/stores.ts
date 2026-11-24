@@ -3,6 +3,7 @@ import { pool } from './db.js';
 import { internalTestEnabled, requireEntitlement } from './entitlements.js';
 import { sellerIsVisibleSql } from './storeVisibility.js';
 import { ownsLocalUpload } from './uploads.js';
+import storeConnectorsRouter from './storeConnectors.js';
 
 const router = Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -38,6 +39,7 @@ router.get('/products/:id', wrap(async (req, res) => {
 
 // Authentication is enforced by the application mount; entitlements are checked on every private request.
 router.use(requireEntitlement('sellerStudio'));
+router.use(storeConnectorsRouter);
 router.get('/mine', wrap(async (req, res) => {
   const stores = await pool.query('SELECT * FROM seller_stores WHERE owner_id = $1', [req.authUserId]);
   const store = stores.rows[0] ?? null;

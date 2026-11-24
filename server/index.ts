@@ -20,6 +20,7 @@ import sandboxCommerceRouter from './sandboxCommerce.js';
 import { ownsLocalUpload, uploadApiRouter, uploadedMediaRouter } from './uploads.js';
 import { seedDemoVideosIfNeeded } from './demoVideosSeed.js';
 import { ensureProfileExperienceSchema } from './profileExperienceSchema.js';
+import { ensureStoreConnectorsSchema } from './storeConnectorsSchema.js';
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 
 const app = express();
@@ -265,6 +266,7 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
 });
 
 await ensureProfileExperienceSchema();
+await ensureStoreConnectorsSchema();
 const seededVideos=await seedDemoVideosIfNeeded();
 if(seededVideos)console.log(`Ensured ${seededVideos} public demo videos.`);
 
