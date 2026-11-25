@@ -89,11 +89,27 @@ export default function Publish() {
     setGenerating(true);
     setAiError('');
     try {
-      const generatedText = await generatePostText(prompt);
-      setCaption(generatedText);
+      const generatedPost = await generatePostText(prompt);
+      setCaption(generatedPost.text);
+      if (generatedPost.hashtags.length) {
+        const uniqueTags = new Map<string, string>();
+        for (const tag of [...hashtags.split(/[,\s]+/), ...generatedPost.hashtags]) {
+          const normalized = tag.replace(/^#/, '').trim();
+          if (/^[\p{L}\p{N}_]{1,40}$/u.test(normalized)) {
+            const key = normalized.toLocaleLowerCase();
+            if (!uniqueTags.has(key)) uniqueTags.set(key, normalized);
+          }
+        }
+        setHashtags([...uniqueTags.values()].slice(0, 12).join(', '));
+      }
       setShowAiModal(false);
       setIdea('');
-      showToast('Texte généré. Relisez-le et modifiez-le avant de publier.', 'success');
+      showToast(
+        generatedPost.hashtags.length
+          ? 'Texte et hashtags générés. Relisez et modifiez-les avant de publier.'
+          : 'Texte généré. Relisez-le et modifiez-le avant de publier.',
+        'success',
+      );
     } catch (failure) {
       setAiError(failure instanceof Error ? failure.message : 'La génération n’a pas abouti. Réessayez.');
     } finally {
