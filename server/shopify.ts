@@ -164,7 +164,7 @@ export async function getCatalog(): Promise<CatalogData> {
     const result = await shopifyStorefrontRequest<{
       shop: { name: string; primaryDomain: { url: string } };
       products: { nodes: ShopifyProduct[] };
-    }>(CATALOG_QUERY);
+    }>(CATALOG_QUERY, undefined, true, 'catalog');
     const data: CatalogData = {
       connectionStatus: 'connected',
       store: {
@@ -177,6 +177,9 @@ export async function getCatalog(): Promise<CatalogData> {
     return data;
   } catch (failure) {
     const reason = failure instanceof Error ? failure.message : '';
+    if (process.env.NODE_ENV !== 'production') {
+      console.error(`[Shopify catalog] Request failed: ${reason || 'Unknown error'}`);
+    }
     const isSetupIssue = /connexion Shopify n’est pas disponible|Storefront API Shopify n’est pas configuré/i.test(reason);
     const data: CatalogData = {
       connectionStatus: 'unavailable',
