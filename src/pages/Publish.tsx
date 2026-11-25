@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { categories } from '@/data';
 import { createPost } from '@/lib/socialApi';
-import { Video, Image as ImageIcon, FileText, Hash, MapPin, Music2, Sparkles, Clapperboard } from 'lucide-react';
+import { generatePostText } from '@/lib/aiPostApi';
+import { Video, Image as ImageIcon, FileText, Hash, MapPin, Music2, Sparkles, Clapperboard, LoaderCircle, X } from 'lucide-react';
 import LocalMediaUpload from '@/components/LocalMediaUpload';
 import VideoWatermark from '@/components/VideoWatermark';
 import { isValidMediaUrl } from '@/lib/mediaUrl';
@@ -27,9 +28,21 @@ export default function Publish() {
   const [visibility,setVisibility]=useState<'public'|'followers'|'private'>('public');
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState('');
+  const [showAiModal, setShowAiModal] = useState(false);
+  const [idea, setIdea] = useState('');
+  const [aiError, setAiError] = useState('');
+  const [generating, setGenerating] = useState(false);
   const [previewFailed,setPreviewFailed]=useState(false);
 
   useEffect(()=>setPreviewFailed(false),[mediaUrl]);
+  useEffect(() => {
+    if (!showAiModal) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !generating) setShowAiModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showAiModal, generating]);
 
   async function savePost(status:'published'|'draft') {
     setError('');
@@ -67,6 +80,27 @@ export default function Publish() {
     void savePost('published');
   }
 
+  async function handleGeneratePost() {
+    const prompt = idea.trim();
+    if (prompt.length < 3) {
+      setAiError('Décrivez votre idée en au moins 3 caractères.');
+      return;
+    }
+    setGenerating(true);
+    setAiError('');
+    try {
+      const generatedText = await generatePostText(prompt);
+      setCaption(generatedText);
+      setShowAiModal(false);
+      setIdea('');
+      showToast('Texte généré. Relisez-le et modifiez-le avant de publier.', 'success');
+    } catch (failure) {
+      setAiError(failure instanceof Error ? failure.message : 'La génération n’a pas abouti. Réessayez.');
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   const fieldClass = 'w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white placeholder:text-ink-300 outline-none focus:border-accent-blue/40';
 
   return (
@@ -87,12 +121,18 @@ export default function Publish() {
         </div>
 
         <div className="card mb-4 space-y-4 rounded-2xl p-5">
-          <label className="block text-sm text-ink-200">
-            Votre publication
-            <textarea required maxLength={2000} value={caption} onChange={event => setCaption(event.target.value)}
-              placeholder="Qu’aimeriez-vous partager ?" rows={5} className={`${fieldClass} mt-2 resize-y`} />
+          <div>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="post-caption" className="text-sm text-ink-200">Votre publication</label>
+              <button type="button" onClick={() => { setAiError(''); setShowAiModal(true); }}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-accent-blue/10 transition hover:brightness-110 sm:text-sm">
+                <Sparkles size={15} /> Générer avec l’IA
+              </button>
+            </div>
+            <textarea id="post-caption" required maxLength={2000} value={caption} onChange={event => setCaption(event.target.value)}
+              placeholder="Qu’aimeriez-vous partager ?" rows={5} className={`${fieldClass} resize-y`} />
             <span className="mt-1 block text-right text-xs text-ink-400">{caption.length}/2 000</span>
-          </label>
+          </div>
 
           {type !== 'text' && (
             <label className="block text-sm text-ink-200">
@@ -162,6 +202,36 @@ export default function Publish() {
           </button>
         </div>
       </form>
+      {showAiModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-sm"
+          onMouseDown={event => { if (event.target === event.currentTarget && !generating) setShowAiModal(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="generate-post-title"
+            className="w-full max-w-lg rounded-3xl border border-nexora-500/20 bg-ink-950 p-5 shadow-2xl sm:p-7">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="generate-post-title" className="flex items-center gap-2 text-lg font-bold text-white"><Sparkles size={19} className="text-accent-blue" /> Générer une publication</h2>
+                <p className="mt-1 text-sm text-ink-300">Décrivez votre idée en une ou deux phrases.</p>
+              </div>
+              <button type="button" onClick={() => setShowAiModal(false)} disabled={generating} aria-label="Fermer"
+                className="rounded-lg p-2 text-ink-300 hover:bg-ink-800 hover:text-white disabled:opacity-50"><X size={18} /></button>
+            </div>
+            <label htmlFor="post-idea" className="mt-5 block text-sm text-ink-200">Votre idée</label>
+            <textarea id="post-idea" autoFocus maxLength={500} value={idea} onChange={event => setIdea(event.target.value)}
+              placeholder="Ex. Je lance une nouvelle collection de vêtements inspirée des tissus locaux…"
+              rows={4} className={`${fieldClass} mt-2 resize-y`} />
+            <div className="mt-1 flex justify-between text-xs text-ink-400"><span>500 caractères maximum</span><span>{idea.length}/500</span></div>
+            {aiError && <p role="alert" className="mt-3 rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{aiError}</p>}
+            <div className="mt-5 flex justify-end gap-3">
+              <button type="button" onClick={() => setShowAiModal(false)} disabled={generating}
+                className="rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-ink-100 disabled:opacity-50">Annuler</button>
+              <button type="button" onClick={() => void handleGeneratePost()} disabled={generating || idea.trim().length < 3}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-accent px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                {generating ? <><LoaderCircle size={16} className="animate-spin" /> Génération…</> : <><Sparkles size={16} /> Générer le texte</>}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

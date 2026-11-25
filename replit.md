@@ -16,6 +16,8 @@ L’accueil public fonctionne même si Clerk n’est pas configuré. Dans ce cas
 
 Les intégrations externes sont facultatives au démarrage. Les catalogues et pages Boutique restent visibles sans Shopify et indiquent clairement que la boutique doit être reconnectée; les actions dépendantes du fournisseur renvoient une indisponibilité explicite. Le statut xAI peut être indisponible sans bloquer le Command Center; une simulation locale explicitement sélectionnée reste distincte de toute exécution réelle. L’absence d’un fournisseur ne donne aucun accès utilisateur ni rôle supplémentaire.
 
+Le bouton **Générer avec l’IA** dans Créer une publication utilise l’intégration Google Gemini côté serveur et `GOOGLE_API_KEY`. Il génère un brouillon modifiable; rien n’est publié automatiquement. La génération est réservée aux comptes connectés et limitée par compte. Google a remplacé son ancien SDK JavaScript `@google/generative-ai` par le SDK maintenu `@google/genai`; le modèle Flash configuré est `gemini-3.8-flash`, car Gemini 1.5 Flash n’est plus le choix pris en charge pour une nouvelle intégration.
+
 Pour réactiver les fonctions ultérieurement :
 
 - **Clerk (comptes et espaces privés)** : reconnecter/configurer Clerk dans l’outil Auth de Replit. Les valeurs `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY` et `VITE_CLERK_PUBLISHABLE_KEY` doivent être provisionnées pour le serveur et le navigateur; ne pas les ajouter au code ni remplacer l’authentification par un compte fictif.
