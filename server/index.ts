@@ -6,8 +6,9 @@ import { clerkMiddleware } from '@clerk/express';
 import { publishableKeyFromHost } from '@clerk/shared/keys';
 import { createServer as createViteServer } from 'vite';
 import { pool } from './db.js';
-import { clerkConfigured, requireAuthenticatedUser, requireRole } from './auth.js';
-import { syncUserProfile, updateUserProfile } from './profiles.js';
+import { clerkConfigured, requireAuthenticatedUser } from './auth.js';
+import authRoutes from './authRoutes.js';
+import { updateUserProfile } from './profiles.js';
 import socialRouter from './social.js';
 import aiRouter from './ai.js';
 import creatorVideosRouter from './creatorVideos.js';
@@ -52,14 +53,7 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-app.get('/api/me', requireAuthenticatedUser, async (req, res, next) => {
-  try {
-    const profile = await syncUserProfile(req.authUserId!);
-    res.json({ profile });
-  } catch (error) {
-    next(error);
-  }
-});
+app.use(authRoutes);
 
 app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {
   try {
@@ -199,11 +193,6 @@ app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {
     }
     next(error);
   }
-});
-
-// Keep a reusable role guard in the API layer; client-side visibility is not authorization.
-app.get('/api/admin/health', requireAuthenticatedUser, requireRole('admin'), (_req, res) => {
-  res.json({ status: 'ok' });
 });
 
 app.use('/api/social', requireAuthenticatedUser, socialRouter);
