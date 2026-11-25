@@ -8,6 +8,12 @@
 - `npm run typecheck` vérifie le code React.
 - `npm run db:push` applique le schéma Drizzle à la base PostgreSQL de développement. Les changements du schéma de production passent par le flux Publish de Replit.
 
+### État après restauration de l’import
+
+Les dépendances sont installées et le schéma de développement est initialisé. Le workflow démarre sur le port 5000; `npm run typecheck` et `npm run build` réussissent. `/api/health` confirme la connexion PostgreSQL.
+
+Clerk n’est pas encore provisionné dans cet environnement : le service reçoit toujours le nom `NEXORA-SOCIAL.zip` et le refuse, même après le changement de nom signalé dans l’éditeur. Tant que ce blocage persiste, l’interface affiche son écran de configuration manquante et les API privées restent fermées (503). Reprendre le provisionnement Clerk une fois le nom du projet effectivement mis à jour; ne pas contourner l’authentification. xAI et Shopify restent des services optionnels à reconnecter pour leurs fonctionnalités.
+
 L’authentification utilise Clerk géré par Replit. L’accueil public présente le produit; les connexions réelles passent par `/sign-in` et `/sign-up`, puis `/user-portal`. Les API privées vérifient la session et le rôle côté serveur. Les informations de profil se modifient dans Paramètres et persistent dans PostgreSQL.
 
 Pour affecter le rôle administrateur initial, configurez `NEXORA_ADMIN_EMAILS` comme secret Replit avec une ou plusieurs adresses vérifiées, séparées par des virgules, avant leur première connexion. Ce rôle est attribué uniquement à la création du profil, pour ne pas rétablir automatiquement des droits révoqués. Sans cette configuration, les comptes commencent avec le rôle membre.
