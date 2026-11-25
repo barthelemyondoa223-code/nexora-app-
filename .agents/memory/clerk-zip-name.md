@@ -9,4 +9,4 @@ description: Managed Clerk provisioning can reject a project title inherited fro
 
 **How to apply:** Rename the project from the title control in the Replit editor, then retry the managed Clerk setup. Do not replace real authentication with a local mock while waiting.
 
-The provisioning service may still receive the ZIP-derived name after the user reports a rename. Treat the returned application name as evidence that the change has not reached provisioning; do not assume the rename fixed it or repeatedly retry unchanged setup.
+The provisioning service may briefly still receive the ZIP-derived name after the user reports a rename. A later attempt after the user confirmed the editor title succeeded. Treat the returned application name as evidence of delayed propagation; allow time before retrying rather than asking the user to rename repeatedly.

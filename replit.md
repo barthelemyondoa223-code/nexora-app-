@@ -12,7 +12,7 @@
 
 Les dépendances sont installées et le schéma de développement est initialisé. Le workflow démarre sur le port 5000; `npm run typecheck` et `npm run build` réussissent. `/api/health` confirme la connexion PostgreSQL.
 
-Clerk n’est pas encore provisionné dans cet environnement : le service reçoit toujours le nom `NEXORA-SOCIAL.zip` et le refuse, même après le changement de nom signalé dans l’éditeur. Tant que ce blocage persiste, l’interface affiche son écran de configuration manquante et les API privées restent fermées (503). Reprendre le provisionnement Clerk une fois le nom du projet effectivement mis à jour; ne pas contourner l’authentification. xAI et Shopify restent des services optionnels à reconnecter pour leurs fonctionnalités.
+Clerk est provisionné dans cet environnement après le renommage du projet en `Nexora Social`. Les pages publiques `/` et `/sign-in` ont été vérifiées visuellement; `/api/health` confirme l’authentification configurée et `/api/me` refuse les visiteurs non connectés (401). L’interface après connexion n’a pas été vérifiée. xAI et Shopify restent des services optionnels à reconnecter pour leurs fonctionnalités.
 
 L’authentification utilise Clerk géré par Replit. L’accueil public présente le produit; les connexions réelles passent par `/sign-in` et `/sign-up`, puis `/user-portal`. Les API privées vérifient la session et le rôle côté serveur. Les informations de profil se modifient dans Paramètres et persistent dans PostgreSQL.
 
