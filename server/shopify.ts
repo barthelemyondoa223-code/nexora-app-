@@ -175,10 +175,14 @@ export async function getCatalog(): Promise<CatalogData> {
     };
     catalogCache = { data, expiresAt: Date.now() + CATALOG_CACHE_MS };
     return data;
-  } catch {
+  } catch (failure) {
+    const reason = failure instanceof Error ? failure.message : '';
+    const isSetupIssue = /connexion Shopify n’est pas disponible|Storefront API Shopify n’est pas configuré/i.test(reason);
     const data: CatalogData = {
       connectionStatus: 'unavailable',
-      connectionMessage: 'Shopify n’est pas connecté. Reconnectez la boutique dans Replit pour charger le catalogue.',
+      connectionMessage: isSetupIssue
+        ? 'La boutique Shopify n’est pas encore reliée à ce projet. Vérifiez la connexion Shopify dans Replit, puis réessayez.'
+        : 'Le catalogue Shopify est temporairement indisponible. Réessayez dans quelques instants.',
       store: { name: 'Boutique Shopify', storefrontUrl: '' },
       products: [],
     };
@@ -202,6 +206,10 @@ async function shopifyAdminRequest<T>(query: string): Promise<T> {
 }
 
 router.get('/catalog', asyncHandler(async (_req, res) => {
+  res.json(await getCatalog());
+}));
+
+router.get('/products', asyncHandler(async (_req, res) => {
   res.json(await getCatalog());
 }));
 

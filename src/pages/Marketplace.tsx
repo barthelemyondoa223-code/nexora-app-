@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { useShopifyCatalog } from '@/hooks/useShopifyCatalog';
-import { ProductCard } from '@/pages/Discover';
+import { ShopifyProductCard } from '@/components/ShopifyProductCard';
 import { ExternalLink, Store } from 'lucide-react';
 import SellerCatalog from '@/components/SellerCatalog';
 
@@ -43,7 +43,7 @@ export default function Marketplace() {
         </div>
       </div>
 
-      {(error || catalog?.connectionStatus === 'unavailable') && <div role="status" className="mb-5 rounded-2xl border border-accent-orange/20 p-4 text-sm text-ink-100">{error || catalog?.connectionMessage}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>}
+      {(error || catalog?.connectionStatus === 'unavailable') && <div role="alert" className="mb-5 rounded-2xl border border-accent-orange/20 bg-accent-orange/5 p-4 text-sm text-ink-100">{error || catalog?.connectionMessage}<button onClick={() => void refresh()} className="ml-2 font-semibold underline">Réessayer</button></div>}
       {loading && <p role="status" className="py-12 text-center text-sm text-ink-300">Chargement du catalogue Shopify…</p>}
 
       {!loading && !error && categories.length > 0 && (
@@ -67,7 +67,7 @@ export default function Marketplace() {
         <section>
           <h2 className="mb-3 text-sm font-semibold text-ink-100">{category || 'Produits Shopify'} ({filtered.length})</h2>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {filtered.map(product => <ProductCard key={product.id} product={product} onClick={() => navigate('product', { productId: product.handle || product.id })} />)}
+            {filtered.map(product => <ShopifyProductCard key={product.id} product={product} onClick={() => navigate('product', { productId: product.handle || product.id })} />)}
           </div>
         </section>
       )}

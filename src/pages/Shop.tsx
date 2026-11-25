@@ -1,6 +1,6 @@
 import { useApp } from '@/context/AppContext';
 import { useShopifyCatalog } from '@/hooks/useShopifyCatalog';
-import { ProductCard } from '@/pages/Discover';
+import { ShopifyProductCard } from '@/components/ShopifyProductCard';
 import { ExternalLink, Store } from 'lucide-react';
 
 export default function Shop() {
@@ -21,7 +21,7 @@ export default function Shop() {
         {catalog?.store.storefrontUrl && <a href={catalog.store.storefrontUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2 text-sm text-white"><ExternalLink size={15} /> Ouvrir la boutique</a>}
       </section>
 
-      {(error || catalog?.connectionStatus === 'unavailable') && <div role="status" className="mb-5 rounded-2xl border border-accent-orange/20 p-4 text-sm text-ink-100">{error || catalog?.connectionMessage}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>}
+      {(error || catalog?.connectionStatus === 'unavailable') && <div role="alert" className="mb-5 rounded-2xl border border-accent-orange/20 bg-accent-orange/5 p-4 text-sm text-ink-100">{error || catalog?.connectionMessage}<button onClick={() => void refresh()} className="ml-2 font-semibold underline">Réessayer</button></div>}
       {loading && <p role="status" className="py-12 text-center text-sm text-ink-300">Chargement des produits…</p>}
       {!loading && !error && catalog?.connectionStatus === 'connected' && products.length === 0 && (
         <div className="card rounded-3xl px-6 py-14 text-center">
@@ -34,7 +34,7 @@ export default function Shop() {
         <>
           <h2 className="mb-4 text-sm font-semibold text-ink-100">{products.length} produit{products.length > 1 ? 's' : ''} du catalogue Shopify</h2>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-            {products.map(product => <ProductCard key={product.id} product={product} onClick={() => navigate('product', { productId: product.handle || product.id })} />)}
+            {products.map(product => <ShopifyProductCard key={product.id} product={product} onClick={() => navigate('product', { productId: product.handle || product.id })} />)}
           </div>
         </>
       )}

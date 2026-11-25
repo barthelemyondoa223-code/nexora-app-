@@ -52,7 +52,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function getShopifyCatalog() {
-  return request<ShopifyCatalog>('/catalog');
+  return request<ShopifyCatalog>('/products');
 }
 
 export function getShopifyProduct(handle: string) {
