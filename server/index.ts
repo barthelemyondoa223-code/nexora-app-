@@ -53,6 +53,10 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+app.get('/api/auth/status', (_req, res) => {
+  res.json({ configured: clerkConfigured });
+});
+
 app.use(authRoutes);
 
 app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {

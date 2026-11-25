@@ -79,7 +79,7 @@ async function xaiRequest<T>(path: string, body?: Record<string, unknown>): Prom
     if (error instanceof DOMException && error.name === 'TimeoutError') {
       throw new ProviderError('La requête xAI a dépassé le délai autorisé. Réessayez.', 504, 'xai_timeout');
     }
-    throw new ProviderError('Impossible de joindre xAI. Vérifiez la connexion et réessayez.', 503, 'xai_network');
+    throw new ProviderError('L’intégration xAI est absente ou indisponible. Connectez xAI dans Replit pour activer les réponses et missions réelles.', 503, 'xai_network');
   }
 
   if (!response.ok) throw await readProviderError(response);

@@ -21,9 +21,9 @@ export default function Shop() {
         {catalog?.store.storefrontUrl && <a href={catalog.store.storefrontUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2 text-sm text-white"><ExternalLink size={15} /> Ouvrir la boutique</a>}
       </section>
 
-      {error && <div role="alert" className="mb-5 rounded-2xl border border-red-400/20 p-4 text-sm text-red-200">{error}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>}
+      {(error || catalog?.connectionStatus === 'unavailable') && <div role="status" className="mb-5 rounded-2xl border border-accent-orange/20 p-4 text-sm text-ink-100">{error || catalog?.connectionMessage}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>}
       {loading && <p role="status" className="py-12 text-center text-sm text-ink-300">Chargement des produits…</p>}
-      {!loading && !error && products.length === 0 && (
+      {!loading && !error && catalog?.connectionStatus === 'connected' && products.length === 0 && (
         <div className="card rounded-3xl px-6 py-14 text-center">
           <Store size={32} className="mx-auto mb-4 text-accent-blue" />
           <h2 className="font-semibold text-white">Aucun produit publié</h2>

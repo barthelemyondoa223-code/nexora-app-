@@ -30,6 +30,8 @@ type ShopifyProduct = {
   variants: { nodes: ShopifyVariant[] };
 };
 type CatalogData = {
+  connectionStatus: 'connected' | 'unavailable';
+  connectionMessage?: string;
   store: { name: string; storefrontUrl: string };
   products: ReturnType<typeof normalizeProduct>[];
 };
@@ -103,8 +105,12 @@ let catalogCache: { data: CatalogData; expiresAt: number } | undefined;
 type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
 function asyncHandler(handler: AsyncHandler) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    void handler(req, res, next).catch(next);
+  return (req: Request, res: Response, _next: NextFunction) => {
+    void handler(req, res, _next).catch(() => {
+      if (!res.headersSent) {
+        res.status(503).json({ error: 'La connexion Shopify est absente ou indisponible. Reconnectez Shopify dans Replit pour utiliser cette fonction.' });
+      }
+    });
   };
 }
 
@@ -154,19 +160,31 @@ function normalizeProduct(product: ShopifyProduct, storeName: string) {
 
 export async function getCatalog(): Promise<CatalogData> {
   if (catalogCache && Date.now() < catalogCache.expiresAt) return catalogCache.data;
-  const result = await shopifyStorefrontRequest<{
-    shop: { name: string; primaryDomain: { url: string } };
-    products: { nodes: ShopifyProduct[] };
-  }>(CATALOG_QUERY);
-  const data = {
-    store: {
-      name: result.shop?.name || 'Boutique Shopify',
-      storefrontUrl: result.shop?.primaryDomain?.url || '',
-    },
-    products: result.products.nodes.map((product) => normalizeProduct(product, result.shop?.name || 'Boutique Shopify')),
-  };
-  catalogCache = { data, expiresAt: Date.now() + CATALOG_CACHE_MS };
-  return data;
+  try {
+    const result = await shopifyStorefrontRequest<{
+      shop: { name: string; primaryDomain: { url: string } };
+      products: { nodes: ShopifyProduct[] };
+    }>(CATALOG_QUERY);
+    const data: CatalogData = {
+      connectionStatus: 'connected',
+      store: {
+        name: result.shop?.name || 'Boutique Shopify',
+        storefrontUrl: result.shop?.primaryDomain?.url || '',
+      },
+      products: result.products.nodes.map((product) => normalizeProduct(product, result.shop?.name || 'Boutique Shopify')),
+    };
+    catalogCache = { data, expiresAt: Date.now() + CATALOG_CACHE_MS };
+    return data;
+  } catch {
+    const data: CatalogData = {
+      connectionStatus: 'unavailable',
+      connectionMessage: 'Shopify n’est pas connecté. Reconnectez la boutique dans Replit pour charger le catalogue.',
+      store: { name: 'Boutique Shopify', storefrontUrl: '' },
+      products: [],
+    };
+    catalogCache = { data, expiresAt: Date.now() + 15_000 };
+    return data;
+  }
 }
 
 async function shopifyAdminRequest<T>(query: string): Promise<T> {
@@ -194,6 +212,10 @@ router.get('/product', asyncHandler(async (req, res) => {
     return;
   }
   const catalog = await getCatalog();
+  if (catalog.connectionStatus !== 'connected') {
+    res.status(503).json({ error: catalog.connectionMessage });
+    return;
+  }
   const cachedProduct = catalog.products.find((product) => product.handle === handle);
   if (cachedProduct) {
     res.json({ store: catalog.store, product: cachedProduct });

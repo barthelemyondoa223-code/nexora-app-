@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ClerkProvider, SignIn, SignUp, useAuth } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
@@ -133,26 +134,49 @@ function ClerkRoutes() {
   );
 }
 
-function ClerkSetupRequired() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-nexora px-4 py-10 text-white">
-      <div className="max-w-lg rounded-3xl border border-nexora-500/20 bg-ink-950/70 p-8 text-center">
-        <img src="/nexora.svg" alt="" className="mx-auto mb-4 h-12 w-12" />
-        <h1 className="font-display text-2xl font-bold">NEXORA SOCIAL</h1>
-        <p className="mt-3 text-sm text-ink-200">
-          La connexion sécurisée n’est pas encore configurée. Le projet doit d’abord avoir un nom valide dans Replit.
-        </p>
-      </div>
-    </main>
-  );
+function ClerkReadinessGate() {
+  const [authReady, setAuthReady] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [message, setMessage] = useState('Vérification de la configuration de connexion…');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/auth/status', { cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        const result = await response.json().catch(() => null) as { configured?: boolean } | null;
+        if (!response.ok || result?.configured !== true) {
+          setMessage('La connexion Clerk n’est pas configurée côté serveur. Reconnectez Clerk dans Replit pour réactiver les comptes et les pages privées.');
+          setAuthReady(false);
+          return;
+        }
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setMessage('La configuration de connexion n’a pas pu être vérifiée. Réessayez quand le serveur sera disponible.');
+          setAuthReady(false);
+        }
+      });
+    return () => controller.abort();
+  }, [retry]);
+
+  return authReady
+    ? <ClerkRoutes />
+    : <Auth previewMode previewMessage={message} onRetry={() => setRetry(value => value + 1)} />;
 }
 
 export default function ClerkApp() {
-  if (!hasConfiguredClerkKey || !clerkPublishableKey) return <ClerkSetupRequired />;
+  if (!hasConfiguredClerkKey || !clerkPublishableKey) {
+    return <Auth
+      previewMode
+      previewMessage="La clé publique Clerk est absente. L’aperçu reste public; reconnectez Clerk dans Replit pour permettre les inscriptions et les connexions."
+      onRetry={() => window.location.reload()}
+    />;
+  }
 
   return (
     <WouterRouter base={basePath}>
-      <ClerkRoutes />
+      <ClerkReadinessGate />
     </WouterRouter>
   );
 }

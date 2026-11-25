@@ -43,7 +43,7 @@ export default function Marketplace() {
         </div>
       </div>
 
-      {error && <div role="alert" className="mb-5 rounded-2xl border border-red-400/20 p-4 text-sm text-red-200">{error}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>}
+      {(error || catalog?.connectionStatus === 'unavailable') && <div role="status" className="mb-5 rounded-2xl border border-accent-orange/20 p-4 text-sm text-ink-100">{error || catalog?.connectionMessage}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>}
       {loading && <p role="status" className="py-12 text-center text-sm text-ink-300">Chargement du catalogue Shopify…</p>}
 
       {!loading && !error && categories.length > 0 && (
@@ -53,7 +53,7 @@ export default function Marketplace() {
         </div>
       )}
 
-      {!loading && !error && filtered.length === 0 && (
+      {!loading && !error && catalog?.connectionStatus === 'connected' && filtered.length === 0 && (
         <div className="card rounded-3xl px-6 py-16 text-center">
           <Store size={34} className="mx-auto mb-4 text-accent-blue" />
           <h2 className="text-lg font-semibold text-white">Aucun produit publié</h2>

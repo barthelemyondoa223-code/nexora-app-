@@ -12,7 +12,19 @@
 
 Les dépendances sont installées et le schéma de développement est initialisé. Le workflow démarre sur le port 5000; `npm run typecheck` et `npm run build` réussissent. `/api/health` confirme la connexion PostgreSQL.
 
-Clerk est provisionné dans cet environnement après le renommage du projet en `Nexora Social`. Les pages publiques `/` et `/sign-in` ont été vérifiées visuellement; `/api/health` confirme l’authentification configurée et `/api/me` refuse les visiteurs non connectés (401). L’interface après connexion n’a pas été vérifiée. xAI et Shopify restent des services optionnels à reconnecter pour leurs fonctionnalités.
+L’accueil public fonctionne même si Clerk n’est pas configuré. Dans ce cas, l’application affiche un aperçu sans session de démonstration; l’inscription, la connexion et les API privées restent fermées. La configuration des clés côté navigateur et serveur est vérifiée avant de charger les pages Clerk. Les pages publiques `/` et `/sign-in` ont été vérifiées avec Clerk actif; `/api/me` refuse les visiteurs non connectés (401). L’interface après connexion n’a pas été vérifiée.
+
+Les intégrations externes sont facultatives au démarrage. Les catalogues et pages Boutique restent visibles sans Shopify et indiquent clairement que la boutique doit être reconnectée; les actions dépendantes du fournisseur renvoient une indisponibilité explicite. Le statut xAI peut être indisponible sans bloquer le Command Center; une simulation locale explicitement sélectionnée reste distincte de toute exécution réelle. L’absence d’un fournisseur ne donne aucun accès utilisateur ni rôle supplémentaire.
+
+Pour réactiver les fonctions ultérieurement :
+
+- **Clerk (comptes et espaces privés)** : reconnecter/configurer Clerk dans l’outil Auth de Replit. Les valeurs `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY` et `VITE_CLERK_PUBLISHABLE_KEY` doivent être provisionnées pour le serveur et le navigateur; ne pas les ajouter au code ni remplacer l’authentification par un compte fictif.
+- **Shopify (catalogue, stock/commandes vendeur et checkout Shopify)** : reconnecter le connecteur Replit **Shopify Store**. Aucun accès Shopify n’est requis pour afficher l’aperçu ou démarrer le serveur.
+- **xAI (réponses IA et missions réelles)** : connecter l’intégration Replit **xAI**. Les missions locales de test sont clairement étiquetées, sans appel xAI et sans réponse simulée en cas d’échec du fournisseur.
+- **Chiffrement des connecteurs vendeur propres aux utilisateurs** : conserver `SESSION_SECRET` ou définir `NEXORA_CONNECTOR_ENCRYPTION_KEY`; sans secret, cette fonction refuse de stocker des identifiants.
+- **Premier rôle administrateur** : `NEXORA_ADMIN_EMAILS` est un réglage facultatif, pas une clé de service; il ne s’applique qu’à la création initiale du profil.
+
+PostgreSQL reste une dépendance obligatoire pour les fonctions de compte et les données persistées. Sa vérification et les contrôles d’authentification, de rôle et de propriété côté serveur ne sont pas désactivés en mode aperçu.
 
 L’authentification utilise Clerk géré par Replit. L’accueil public présente le produit; les connexions réelles passent par `/sign-in` et `/sign-up`, puis `/user-portal`. Les API privées vérifient la session et le rôle côté serveur. Les informations de profil se modifient dans Paramètres et persistent dans PostgreSQL.
 

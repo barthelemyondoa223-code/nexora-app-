@@ -1,6 +1,8 @@
 import type { Product } from '@/types';
 
 export interface ShopifyCatalog {
+  connectionStatus: 'connected' | 'unavailable';
+  connectionMessage?: string;
   store: { name: string; storefrontUrl: string };
   products: Product[];
 }
