@@ -1,3 +1,5 @@
+import { normalizeHashtag } from '../../shared/hashtags.js';
+
 export interface GeneratedPostText {
   text: string;
   hashtags: string[];
@@ -20,8 +22,14 @@ export async function generatePostText(idea: string): Promise<GeneratedPostText>
   if (typeof payload?.text !== 'string' || !payload.text.trim()) {
     throw new Error('Google AI n’a pas retourné de texte. Réessayez.');
   }
-  const hashtags = Array.isArray(payload.hashtags)
-    ? payload.hashtags.filter((tag): tag is string => typeof tag === 'string' && /^[\p{L}\p{N}_]{1,40}$/u.test(tag)).slice(0, 12)
-    : [];
+  const uniqueHashtags = new Map<string, string>();
+  if (Array.isArray(payload.hashtags)) {
+    for (const value of payload.hashtags) {
+      const tag = normalizeHashtag(value);
+      if (tag && !uniqueHashtags.has(tag.toLocaleLowerCase())) uniqueHashtags.set(tag.toLocaleLowerCase(), tag);
+      if (uniqueHashtags.size >= 12) break;
+    }
+  }
+  const hashtags = [...uniqueHashtags.values()];
   return { text: payload.text.trim(), hashtags };
 }

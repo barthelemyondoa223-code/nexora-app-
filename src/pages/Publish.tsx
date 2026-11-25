@@ -3,6 +3,7 @@ import { useApp } from '@/context/AppContext';
 import { categories } from '@/data';
 import { createPost } from '@/lib/socialApi';
 import { generatePostText } from '@/lib/aiPostApi';
+import { normalizeHashtag } from '../../shared/hashtags.js';
 import { Video, Image as ImageIcon, FileText, Hash, MapPin, Music2, Sparkles, Clapperboard, LoaderCircle, X } from 'lucide-react';
 import LocalMediaUpload from '@/components/LocalMediaUpload';
 import VideoWatermark from '@/components/VideoWatermark';
@@ -91,17 +92,15 @@ export default function Publish() {
     try {
       const generatedPost = await generatePostText(prompt);
       setCaption(generatedPost.text);
-      if (generatedPost.hashtags.length) {
-        const uniqueTags = new Map<string, string>();
-        for (const tag of [...hashtags.split(/[,\s]+/), ...generatedPost.hashtags]) {
-          const normalized = tag.replace(/^#/, '').trim();
-          if (/^[\p{L}\p{N}_]{1,40}$/u.test(normalized)) {
-            const key = normalized.toLocaleLowerCase();
-            if (!uniqueTags.has(key)) uniqueTags.set(key, normalized);
-          }
+      const uniqueTags = new Map<string, string>();
+      for (const tag of [...hashtags.split(/[,\s]+/), ...generatedPost.hashtags]) {
+        const normalized = normalizeHashtag(tag);
+        if (normalized) {
+          const key = normalized.toLocaleLowerCase();
+          if (!uniqueTags.has(key)) uniqueTags.set(key, normalized);
         }
-        setHashtags([...uniqueTags.values()].slice(0, 12).join(', '));
       }
+      setHashtags([...uniqueTags.values()].slice(0, 12).join(', '));
       setShowAiModal(false);
       setIdea('');
       showToast(
