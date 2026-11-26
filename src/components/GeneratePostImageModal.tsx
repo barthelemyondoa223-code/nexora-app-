@@ -134,7 +134,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
         aria-labelledby="generate-image-title"
         aria-describedby="generate-image-description"
         aria-busy={busy}
-        className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-[1.75rem] border border-accent-blue/15 bg-ink-900 shadow-2xl sm:max-h-[90dvh]"
+        className="post-image-dialog flex max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-[1.75rem] border border-accent-blue/15 bg-ink-900 shadow-2xl sm:max-h-[90dvh]"
       >
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 p-5">
           <div>
@@ -151,7 +151,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
+        <div className="post-image-dialog-content min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
           <label htmlFor="post-image-prompt" className="block text-xs font-medium text-ink-200">Votre description</label>
           <textarea
             ref={promptRef}
@@ -218,7 +218,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
         </div>
 
         <footer className="shrink-0 border-t border-white/10 bg-ink-900 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="post-image-dialog-actions flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button type="button" onClick={close} className="rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-ink-200 transition hover:bg-white/5">
               Annuler
             </button>

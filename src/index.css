@@ -2,6 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+/* On a short phone viewport, a stacked footer plus the fixed header can
+   exceed the entire dialog height and clip confirmation/cancel controls. */
+@media (max-height: 500px) {
+  .post-image-dialog > header {
+    padding: 0.75rem;
+  }
+  .post-image-dialog > header > div > p:first-child {
+    display: none;
+  }
+  .post-image-dialog h2 {
+    margin-top: 0;
+    font-size: 1.125rem;
+  }
+  .post-image-dialog #generate-image-description {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+  .post-image-dialog-content {
+    padding: 0.75rem;
+  }
+  .post-image-dialog > footer {
+    padding: 0.5rem;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .post-image-dialog-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .post-image-dialog-actions > button {
+    padding: 0.5rem 0.625rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+}
+
 @layer base {
   * {
     -webkit-tap-highlight-color: transparent;
