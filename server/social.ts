@@ -1,4 +1,5 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
+import { randomUUID } from 'node:crypto';
 import { pool } from './db.js';
 import { syncUserProfile } from './profiles.js';
 import { internalTestEnabled } from './entitlements.js';
@@ -51,6 +52,18 @@ function validMediaUrl(value: string,kind:'image'|'video') {
     return url.protocol === 'https:' && !url.username && !url.password;
   } catch {
     return false;
+  }
+}
+
+function describeMediaUrl(value: string) {
+  if (!value) return { kind: 'none', length: 0 };
+  if (/^data:(?:image|video)\//i.test(value)) return { kind: 'base64-data-url', length: value.length };
+  if (value.startsWith('/uploads/')) return { kind: 'owned-upload-path', length: value.length };
+  try {
+    const url = new URL(value);
+    return { kind: 'https-url', host: url.hostname, length: value.length };
+  } catch {
+    return { kind: 'invalid', length: value.length };
   }
 }
 
@@ -267,23 +280,56 @@ router.get('/posts', asyncHandler(async (req, res) => {
 }));
 
 router.post('/posts', asyncHandler(async (req, res) => {
-  const input = req.body as Record<string, unknown>;
+  const requestId = randomUUID();
+  const input = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? req.body as Record<string, unknown>
+    : {};
   const caption = typeof input.caption === 'string' ? input.caption.trim() : '';
   const type = input.type;
   const mediaUrl = typeof input.mediaUrl === 'string' ? input.mediaUrl.trim() : '';
+  const status = input.status === undefined ? 'published' : input.status;
+  const visibility = input.visibility === undefined ? 'public' : input.visibility;
+  console.info('[social.post] request received', {
+    requestId,
+    payloadBytes: Buffer.byteLength(JSON.stringify(input), 'utf8'),
+    fields: Object.keys(input).sort(),
+    captionLength: caption.length,
+    type: typeof type === 'string' ? type : 'invalid',
+    media: describeMediaUrl(mediaUrl),
+    hashtagsCount: Array.isArray(input.hashtags) ? input.hashtags.length : 0,
+    categoryLength: typeof input.category === 'string' ? input.category.length : 0,
+    locationLength: typeof input.location === 'string' ? input.location.length : 0,
+    musicLength: typeof input.music === 'string' ? input.music.length : 0,
+    status: typeof status === 'string' ? status : 'invalid',
+    visibility: typeof visibility === 'string' ? visibility : 'invalid',
+  });
   if (!caption || caption.length > 2000) {
+    console.warn('[social.post] request rejected', { requestId, reason: 'invalid-caption', captionLength: caption.length });
     res.status(400).json({ error: 'La publication doit contenir entre 1 et 2 000 caractères.' });
     return;
   }
   if (type !== 'text' && type !== 'image' && type !== 'video') {
+    console.warn('[social.post] request rejected', { requestId, reason: 'invalid-type' });
     res.status(400).json({ error: 'Type de publication non pris en charge.' });
     return;
   }
   if (type === 'text' && mediaUrl) {
+    console.warn('[social.post] request rejected', { requestId, reason: 'media-on-text-post', media: describeMediaUrl(mediaUrl) });
     res.status(400).json({ error: 'Une publication texte ne peut pas contenir de média.' });
     return;
   }
+  if ((type === 'image' || type === 'video') && /^data:(?:image|video)\//i.test(mediaUrl)) {
+    console.warn('[social.post] request rejected', { requestId, reason: 'base64-media-not-accepted', media: describeMediaUrl(mediaUrl) });
+    res.status(400).json({ error: 'Les images Base64 ne sont pas enregistrées dans la base. Utilisez le lien HTTPS généré ou importez le fichier avec le bouton prévu.' });
+    return;
+  }
+  if ((type === 'image' || type === 'video') && mediaUrl.length > 2048) {
+    console.warn('[social.post] request rejected', { requestId, reason: 'media-url-too-long', media: describeMediaUrl(mediaUrl) });
+    res.status(400).json({ error: 'Le lien du média dépasse 2 048 caractères. Utilisez le lien HTTPS ou importez le fichier avec le bouton prévu.' });
+    return;
+  }
   if ((type === 'image' || type === 'video') && !validMediaUrl(mediaUrl,type)) {
+    console.warn('[social.post] request rejected', { requestId, reason: 'invalid-media-url', media: describeMediaUrl(mediaUrl) });
     res.status(400).json({ error: 'Ajoutez un lien HTTPS ou un fichier importé compatible avec ce type de média.' });
     return;
   }
@@ -291,12 +337,12 @@ router.post('/posts', asyncHandler(async (req, res) => {
   const category = typeof input.category === 'string' ? input.category.trim().slice(0, 80) || null : null;
   const location = typeof input.location === 'string' ? input.location.trim().slice(0, 120) || null : null;
   const music = typeof input.music === 'string' ? input.music.trim().slice(0, 160) || null : null;
-  const status = input.status === undefined ? 'published' : input.status;
-  const visibility = input.visibility === undefined ? 'public' : input.visibility;
   if (!['published','draft'].includes(String(status)) || !['public','followers','private'].includes(String(visibility))) {
+    console.warn('[social.post] request rejected', { requestId, reason: 'invalid-status-or-visibility' });
     res.status(400).json({ error: 'État ou visibilité de publication invalide.' }); return;
   }
   if((type==='image'||type==='video')&&!(await ownsLocalUpload(viewerId(req),mediaUrl,type))){
+    console.warn('[social.post] request rejected', { requestId, reason: 'upload-not-owned', media: describeMediaUrl(mediaUrl) });
     res.status(403).json({error:'Le média importé n’appartient pas à votre compte.'});return;
   }
   const client = await pool.connect();
@@ -312,8 +358,31 @@ router.post('/posts', asyncHandler(async (req, res) => {
       [viewerId(req), caption.slice(0, 160), caption, mediaUrl, result.rows[0].id],
     );
     await client.query('COMMIT');
+    console.info('[social.post] saved', {
+      requestId,
+      postId: result.rows[0].id,
+      type,
+      status,
+      visibility,
+      media: describeMediaUrl(mediaUrl),
+    });
     res.status(201).json({ id: result.rows[0].id, createdAt: result.rows[0].created_at,status,visibility });
-  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  } catch (error) {
+    await client.query('ROLLBACK');
+    const databaseError = error && typeof error === 'object' ? error as { code?: unknown; constraint?: unknown; column?: unknown; table?: unknown } : {};
+    console.error('[social.post] database transaction failed', {
+      requestId,
+      type,
+      status,
+      visibility,
+      media: describeMediaUrl(mediaUrl),
+      databaseCode: typeof databaseError.code === 'string' ? databaseError.code : undefined,
+      constraint: typeof databaseError.constraint === 'string' ? databaseError.constraint : undefined,
+      column: typeof databaseError.column === 'string' ? databaseError.column : undefined,
+      table: typeof databaseError.table === 'string' ? databaseError.table : undefined,
+    });
+    throw error;
+  }
   finally { client.release(); }
 }));
 

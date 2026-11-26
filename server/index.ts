@@ -261,8 +261,21 @@ if (isProduction) {
   });
 }
 
-app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   void _next;
+  const parserError = error && typeof error === 'object'
+    ? error as { type?: unknown; status?: unknown }
+    : {};
+  if (req.method === 'POST' && req.path === '/api/social/posts' && parserError.type === 'entity.too.large') {
+    console.warn('[social.post] JSON request rejected as oversized', {
+      contentLength: req.get('content-length') ?? 'unknown',
+      configuredLimit: '32kb',
+    });
+    res.status(413).json({
+      error: 'La demande de publication est trop volumineuse. Importez le fichier avec le bouton prévu; n’envoyez pas son contenu en Base64.',
+    });
+    return;
+  }
   console.error('Request failed:', error instanceof Error ? error.message : 'Unknown server error');
   if (res.headersSent) return;
   res.status(500).json({ error: 'The request could not be completed.' });

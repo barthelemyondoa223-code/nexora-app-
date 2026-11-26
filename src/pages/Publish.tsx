@@ -52,6 +52,14 @@ export default function Publish() {
     if (publishingRef.current || showImageModal) return;
     setError('');
     if(!caption.trim()){setError('Ajoutez un texte avant d’enregistrer.');return;}
+    if(type!=='text'&&/^data:(?:image|video)\//i.test(mediaUrl.trim())){
+      setError('Les images Base64 ne sont pas enregistrées. Importez le fichier avec le bouton prévu ou utilisez son lien HTTPS.');
+      return;
+    }
+    if(type!=='text'&&mediaUrl.trim().length>2048){
+      setError('Le lien du média dépasse 2 048 caractères. Utilisez un lien plus court ou importez le fichier.');
+      return;
+    }
     if(type!=='text'&&!isValidMediaUrl(mediaUrl,type)){
       setError('Ajoutez un lien HTTPS direct ou importez un fichier compatible.');
       return;
@@ -81,7 +89,10 @@ export default function Publish() {
         navigate('profile');
       }
     } catch (failure) {
-      const message = failure instanceof Error ? failure.message : 'La publication n’a pas pu être enregistrée.';
+      const reason = failure instanceof Error ? failure.message : 'Le serveur n’a pas confirmé l’enregistrement.';
+      const message = status === 'published'
+        ? `Erreur lors de la publication. ${reason}`
+        : `Erreur lors de l’enregistrement du brouillon. ${reason}`;
       setError(message);
       showToast(message, 'error');
     } finally {
@@ -174,7 +185,7 @@ export default function Publish() {
               Lien de la {type === 'video' ? 'vidéo' : 'photo'}
               <input required type="text" inputMode="url" value={mediaUrl} onChange={event => setMediaUrl(event.target.value)}
                 placeholder="https://… ou importez depuis l’appareil" className={`${fieldClass} mt-2`} />
-              <span className="mt-1 block text-xs text-ink-300">Collez un lien HTTPS direct ou choisissez un fichier local.</span>
+              <span className="mt-1 block text-xs text-ink-300">Les liens, y compris Pollinations, sont enregistrés comme URL. Pour un fichier local, utilisez l’import ci-dessous : n’envoyez pas l’image en Base64.</span>
             </label>
           )}
           {type!=='text'&&<LocalMediaUpload

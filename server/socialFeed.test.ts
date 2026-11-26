@@ -53,12 +53,39 @@ test('published Discover posts include the owner’s text/photos, hide drafts/pr
     assert.equal(draft.status, 'draft', 'draft action must persist draft rather than published');
     assert.equal(privatePost.visibility, 'private');
     const statusRows = await pool.query(
-      `SELECT id,type,status,visibility FROM social_posts WHERE id=ANY($1::uuid[])`,
+      `SELECT id,type,status,visibility,media_url FROM social_posts WHERE id=ANY($1::uuid[])`,
       [[ownText.id, ownImage.id, draft.id, privatePost.id, otherVideo.id]],
     );
     assert.equal(statusRows.rows.find(row => row.id === ownText.id)?.status, 'published');
     assert.equal(statusRows.rows.find(row => row.id === ownImage.id)?.status, 'published');
     assert.equal(statusRows.rows.find(row => row.id === draft.id)?.status, 'draft');
+    assert.equal(
+      statusRows.rows.find(row => row.id === ownImage.id)?.media_url,
+      'https://image.pollinations.ai/prompt/test?width=1024&height=1024&nologo=true&seed=1',
+      'the generated image URL is persisted as text, not as image bytes',
+    );
+
+    const base64Response = await request('/posts', owner, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        caption: 'Base64 is rejected clearly', type: 'image', hashtags: [],
+        mediaUrl: 'data:image/png;base64,AA==',
+      }),
+    });
+    assert.equal(base64Response.status, 400);
+    assert.match((await base64Response.json() as { error: string }).error, /Base64.*importez le fichier/i);
+
+    const oversizedUrlResponse = await request('/posts', owner, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        caption: 'Long media URL is rejected', type: 'image', hashtags: [],
+        mediaUrl: `https://image.pollinations.ai/prompt/${'x'.repeat(2050)}`,
+      }),
+    });
+    assert.equal(oversizedUrlResponse.status, 400);
+    assert.match((await oversizedUrlResponse.json() as { error: string }).error, /2 048 caractères/);
 
     // Ensure the recently published generated image is newer than the seed video.
     await pool.query(`UPDATE social_posts SET created_at=now()-interval '1 minute' WHERE id=$1`, [otherVideo.id]);
