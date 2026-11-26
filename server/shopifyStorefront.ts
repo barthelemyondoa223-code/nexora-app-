@@ -6,6 +6,8 @@ type StorefrontSettings = {
 type StorefrontConfig = {
   shopDomain: string;
   storefrontAccessToken: string;
+  tokenHeader: 'Shopify-Storefront-Private-Token' | 'X-Shopify-Storefront-Access-Token';
+  source: 'environment' | 'connector';
 };
 
 type ConnectionResponse = {
@@ -18,7 +20,44 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 let cachedConfig: { value: StorefrontConfig; expiresAt: number } | undefined;
 
+function getEnvironmentStorefrontConfig(): StorefrontConfig | null {
+  const shopDomain = process.env.SHOPIFY_STORE_DOMAIN?.trim();
+  const storefrontAccessToken = process.env.SHOPIFY_STOREFRONT_ACCESS_TOKEN?.trim();
+  if (!shopDomain && !storefrontAccessToken) return null;
+  if (!shopDomain || !storefrontAccessToken) {
+    throw new Error('SHOPIFY_STORE_DOMAIN et SHOPIFY_STOREFRONT_ACCESS_TOKEN doivent être configurés ensemble.');
+  }
+
+  const normalizedDomain = shopDomain.includes('://') ? shopDomain : `https://${shopDomain}`;
+  let parsedDomain: URL;
+  try {
+    parsedDomain = new URL(normalizedDomain);
+  } catch {
+    throw new Error('SHOPIFY_STORE_DOMAIN doit être un domaine Shopify valide.');
+  }
+  if (
+    parsedDomain.protocol !== 'https:' ||
+    !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(parsedDomain.hostname) ||
+    parsedDomain.username ||
+    parsedDomain.password ||
+    (parsedDomain.pathname !== '/' && parsedDomain.pathname !== '') ||
+    parsedDomain.search ||
+    parsedDomain.hash
+  ) {
+    throw new Error('SHOPIFY_STORE_DOMAIN doit être le domaine sécurisé de la boutique, au format boutique.myshopify.com.');
+  }
+
+  return {
+    shopDomain: parsedDomain.hostname.toLowerCase(),
+    storefrontAccessToken,
+    tokenHeader: 'Shopify-Storefront-Private-Token',
+    source: 'environment',
+  };
+}
+
 export async function getShopifyStorefrontConfig(forceRefresh = false): Promise<StorefrontConfig> {
+  const environmentConfig = getEnvironmentStorefrontConfig();
+  if (environmentConfig) return environmentConfig;
   if (cachedConfig && !forceRefresh && Date.now() < cachedConfig.expiresAt) return cachedConfig.value;
 
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
@@ -48,7 +87,12 @@ export async function getShopifyStorefrontConfig(forceRefresh = false): Promise<
   }
 
   cachedConfig = {
-    value: { shopDomain: settings.shop_domain, storefrontAccessToken: settings.storefront_access_token },
+    value: {
+      shopDomain: settings.shop_domain,
+      storefrontAccessToken: settings.storefront_access_token,
+      tokenHeader: 'X-Shopify-Storefront-Access-Token',
+      source: 'connector',
+    },
     expiresAt: Date.now() + CONFIG_TTL_MS,
   };
   return cachedConfig.value;
@@ -68,7 +112,7 @@ export async function shopifyStorefrontRequest<T>(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Shopify-Storefront-Access-Token': config.storefrontAccessToken,
+        [config.tokenHeader]: config.storefrontAccessToken,
       },
       body: JSON.stringify({ query, variables }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -81,7 +125,7 @@ export async function shopifyStorefrontRequest<T>(
     throw failure;
   }
 
-  if ((response.status === 401 || response.status === 403) && retryOnUnauthorized) {
+  if ((response.status === 401 || response.status === 403) && retryOnUnauthorized && config.source === 'connector') {
     if (debug) console.warn(`[Shopify ${debugLabel}] received HTTP ${response.status}; refreshing the connection and retrying once.`);
     cachedConfig = undefined;
     await getShopifyStorefrontConfig(true);

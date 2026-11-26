@@ -13,7 +13,7 @@ type ShopifyVariant = {
   id: string;
   title: string;
   availableForSale: boolean;
-  quantityAvailable: number | null;
+  quantityAvailable?: number | null;
   price: ShopifyMoney;
   compareAtPrice: ShopifyMoney | null;
 };
@@ -46,7 +46,7 @@ const CATALOG_QUERY = `#graphql
         images(first: 10) { nodes { url altText } }
         variants(first: 50) {
           nodes {
-            id title availableForSale quantityAvailable
+            id title availableForSale
             price { amount currencyCode }
             compareAtPrice { amount currencyCode }
           }
@@ -64,7 +64,7 @@ const PRODUCT_QUERY = `#graphql
       images(first: 20) { nodes { url altText } }
       variants(first: 100) {
         nodes {
-          id title availableForSale quantityAvailable
+          id title availableForSale
           price { amount currencyCode }
           compareAtPrice { amount currencyCode }
         }
@@ -122,7 +122,7 @@ function normalizeProduct(product: ShopifyProduct, storeName: string) {
     currency: variant.price.currencyCode,
     compareAtPrice: variant.compareAtPrice ? Number(variant.compareAtPrice.amount) : undefined,
     availableForSale: variant.availableForSale,
-    quantityAvailable: variant.quantityAvailable,
+    quantityAvailable: variant.quantityAvailable ?? null,
   }));
   const primaryVariant = variants[0];
   const images = product.images.nodes.map((image) => image.url);
