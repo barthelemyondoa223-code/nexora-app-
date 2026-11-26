@@ -11,6 +11,7 @@ import authRoutes from './authRoutes.js';
 import { updateUserProfile } from './profiles.js';
 import socialRouter from './social.js';
 import generatePostRouter from './generatePost.js';
+import generateImageRouter from './generateImage.js';
 import aiRouter from './ai.js';
 import creatorVideosRouter from './creatorVideos.js';
 import shopifyRouter from './shopify.js';
@@ -202,6 +203,7 @@ app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {
 
 app.use('/api/social', requireAuthenticatedUser, socialRouter);
 app.use('/api/generate-post', generatePostRouter);
+app.use('/api/generate-image', requireAuthenticatedUser, generateImageRouter);
 app.use('/api/creator-videos', requireAuthenticatedUser, creatorVideosRouter);
 app.use('/api/upload', requireAuthenticatedUser, uploadApiRouter);
 app.use('/uploads', (req, _res, next) => {

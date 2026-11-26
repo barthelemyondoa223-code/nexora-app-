@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { categories } from '@/data';
 import { createPost } from '@/lib/socialApi';
@@ -7,6 +7,7 @@ import { normalizeHashtag } from '../../shared/hashtags.js';
 import { Video, Image as ImageIcon, FileText, Hash, MapPin, Music2, Sparkles, Clapperboard, LoaderCircle, X } from 'lucide-react';
 import LocalMediaUpload from '@/components/LocalMediaUpload';
 import VideoWatermark from '@/components/VideoWatermark';
+import GeneratePostImageModal from '@/components/GeneratePostImageModal';
 import { isValidMediaUrl } from '@/lib/mediaUrl';
 
 type PostType = 'video' | 'image' | 'text';
@@ -28,8 +29,10 @@ export default function Publish() {
   const [music, setMusic] = useState('');
   const [visibility,setVisibility]=useState<'public'|'followers'|'private'>('public');
   const [publishing, setPublishing] = useState(false);
+  const publishingRef = useRef(false);
   const [error, setError] = useState('');
   const [showAiModal, setShowAiModal] = useState(false);
+  const [showImageModal, setShowImageModal] = useState(false);
   const [idea, setIdea] = useState('');
   const [aiError, setAiError] = useState('');
   const [generating, setGenerating] = useState(false);
@@ -46,12 +49,14 @@ export default function Publish() {
   }, [showAiModal, generating]);
 
   async function savePost(status:'published'|'draft') {
+    if (publishingRef.current || showImageModal) return;
     setError('');
     if(!caption.trim()){setError('Ajoutez un texte avant d’enregistrer.');return;}
     if(type!=='text'&&!isValidMediaUrl(mediaUrl,type)){
       setError('Ajoutez un lien HTTPS direct ou importez un fichier compatible.');
       return;
     }
+    publishingRef.current = true;
     setPublishing(true);
     try {
       await createPost({
@@ -72,6 +77,7 @@ export default function Publish() {
       setError(message);
       showToast(message, 'error');
     } finally {
+      publishingRef.current = false;
       setPublishing(false);
     }
   }
@@ -139,10 +145,16 @@ export default function Publish() {
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="post-caption" className="text-sm text-ink-200">Votre publication</label>
-              <button type="button" onClick={() => { setAiError(''); setShowAiModal(true); }}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-accent-blue/10 transition hover:brightness-110 sm:text-sm">
-                <Sparkles size={15} /> Générer avec l’IA
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => { setAiError(''); setShowAiModal(true); }}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-accent-blue/10 transition hover:brightness-110 sm:text-sm">
+                  <Sparkles size={15} /> Générer avec l’IA
+                </button>
+                <button type="button" disabled={publishing} onClick={() => setShowImageModal(true)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-accent-blue/25 bg-accent-blue/5 px-3.5 py-2 text-xs font-bold text-accent-blue transition hover:bg-accent-blue/10 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm">
+                  <Sparkles size={15} /> Générer une image
+                </button>
+              </div>
             </div>
             <textarea id="post-caption" required maxLength={2000} value={caption} onChange={event => setCaption(event.target.value)}
               placeholder="Qu’aimeriez-vous partager ?" rows={5} className={`${fieldClass} resize-y`} />
@@ -246,6 +258,19 @@ export default function Publish() {
             </div>
           </section>
         </div>
+      )}
+      {showImageModal && (
+        <GeneratePostImageModal
+          hasExistingMedia={Boolean(mediaUrl)}
+          type={type}
+          onClose={() => setShowImageModal(false)}
+          onUseImage={url => {
+            setType('image');
+            setMediaUrl(url);
+            setPreviewFailed(false);
+            showToast('Image ajoutée à votre brouillon. Relisez et modifiez votre publication avant de l’enregistrer.', 'success');
+          }}
+        />
       )}
     </div>
   );
