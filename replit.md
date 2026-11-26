@@ -6,6 +6,8 @@
 - Les dépendances Node.js sont déclarées dans `package.json` et verrouillées dans `package-lock.json`.
 - `npm run build` construit l’interface et vérifie le code du serveur.
 - `npm run typecheck` vérifie le code React.
+- Les **Temps forts** du profil acceptent des images (15 Mo maximum) et des vidéos MP4/WebM (100 Mo, 60 secondes maximum). Les publications déjà mises en avant sont conservées. Les nouveaux imports utilisent le stockage local sécurisé existant (`uploads/`) et PostgreSQL; ils sont publics seulement après l’ajout au profil. `ffmpeg`/`ffprobe` vérifie la durée côté serveur. Ce stockage local n’est pas une sauvegarde cloud; prévoir une solution durable avant d’en dépendre pour un déploiement.
+- `npx tsx --test server/profileHighlights.test.ts server/profileFeatures.test.ts server/uploads.test.ts` vérifie les imports, la lecture par plages, la persistance, la propriété et la visibilité.
 - `npm run db:push` applique le schéma Drizzle à la base PostgreSQL de développement. Les changements du schéma de production passent par le flux Publish de Replit.
 
 ### État après restauration de l’import

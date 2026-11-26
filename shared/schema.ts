@@ -237,12 +237,15 @@ export const socialPostViews = pgTable('social_post_views', {
 export const socialProfileHighlights = pgTable('social_profile_highlights', {
   id: uuid('id').defaultRandom().primaryKey(),
   ownerId: text('owner_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
-  postId: uuid('post_id').notNull().references(() => socialPosts.id, { onDelete: 'cascade' }),
+  postId: uuid('post_id').references(() => socialPosts.id, { onDelete: 'cascade' }),
+  mediaUrl: text('media_url'),
+  mediaType: varchar('media_type', { length: 5 }),
   title: varchar('title', { length: 32 }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [
   uniqueIndex('social_profile_highlights_post_unique').on(table.ownerId, table.postId),
   index('social_profile_highlights_owner_idx').on(table.ownerId, table.createdAt),
+  check('highlight_source_check', sql`(${table.postId} IS NOT NULL AND ${table.mediaUrl} IS NULL AND ${table.mediaType} IS NULL) OR (${table.postId} IS NULL AND ${table.mediaUrl} IS NOT NULL AND ${table.mediaType} IS NOT NULL AND ${table.mediaType} IN ('image','video'))`),
 ]);
 
 export const socialProfilePins = pgTable('social_profile_pins', {

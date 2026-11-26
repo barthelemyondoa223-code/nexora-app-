@@ -10,6 +10,9 @@ import {
   type CreatorAnalytics, type ProfileHighlight, type ProfilePin, type ProfileProduct, type SocialPost, type SocialUser,
 } from '@/lib/socialApi';
 import VideoWatermark from '@/components/VideoWatermark';
+import ProfileHighlightModal, { type HighlightInput } from '@/components/ProfileHighlightModal';
+import ProfileHighlightViewer from '@/components/ProfileHighlightViewer';
+import ProfileHighlightCover from '@/components/ProfileHighlightCover';
 import {
   ArrowLeft, ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
   Clapperboard, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
@@ -43,9 +46,14 @@ export default function Profile() {
   const [highlights,setHighlights]=useState<ProfileHighlight[]>([]);
   const [highlightsLoading,setHighlightsLoading]=useState(true);
   const [showHighlightForm,setShowHighlightForm]=useState(false);
-  const [highlightTitle,setHighlightTitle]=useState('');
-  const [highlightPostId,setHighlightPostId]=useState('');
   const [savingHighlight,setSavingHighlight]=useState(false);
+  const [highlightError,setHighlightError]=useState('');
+  const [highlightViewerIndex,setHighlightViewerIndex]=useState<number|null>(null);
+  useEffect(()=>{
+    setHighlightViewerIndex(null);
+    setShowHighlightForm(false);
+    setHighlightError('');
+  },[viewedUserId]);
   const [busyPostId,setBusyPostId]=useState('');
   const [pins,setPins]=useState<ProfilePin[]>([]);
   const [products,setProducts]=useState<ProfileProduct[]>([]);
@@ -202,17 +210,17 @@ export default function Profile() {
     }
   }
 
-  async function saveHighlight(){
-    if(!currentUser||!highlightPostId||!highlightTitle.trim()||savingHighlight)return;
+  async function saveHighlight(input:HighlightInput){
+    if(!currentUser||savingHighlight||highlights.length>=12)return;
     setSavingHighlight(true);
+    setHighlightError('');
     try {
-      await addProfileHighlight(currentUser.id,{postId:highlightPostId,title:highlightTitle.trim()});
-      setHighlightTitle('');
-      setHighlightPostId('');
+      await addProfileHighlight(currentUser.id,input);
       setShowHighlightForm(false);
       await refreshProfile();
       showToast('Temps fort ajouté au profil.');
     } catch(failure) {
+      setHighlightError(failure instanceof Error?failure.message:'Temps fort impossible à ajouter.');
       showToast(failure instanceof Error?failure.message:'Temps fort impossible à ajouter.','error');
     } finally {setSavingHighlight(false);}
   }
@@ -280,7 +288,7 @@ export default function Profile() {
   const selectedPosts=tab==='videos'||tab==='posts'
     ?[...sourcePosts].sort((a,b)=>(pinOrder.get(a.id)??Number.MAX_SAFE_INTEGER)-(pinOrder.get(b.id)??Number.MAX_SAFE_INTEGER))
     :sourcePosts;
-  const highlightedPostIds=new Set(highlights.map(item=>item.postId));
+  const highlightedPostIds=new Set(highlights.map(item=>item.postId).filter((id):id is string=>!!id));
   const availableForHighlight=posts.posts.filter(post=>post.visibility==='public'&&!highlightedPostIds.has(post.id));
   const pinnedPostIds=new Set(pins.map(item=>item.postId));
   const joinedLabel=viewedUser.createdAt
@@ -388,21 +396,19 @@ export default function Profile() {
     <section className="mt-6 animate-fade-in-up" aria-label="Temps forts">
       <div className="mb-3 flex items-center justify-between">
         <div><h2 className="font-display text-sm font-semibold text-white">Temps forts</h2><p className="mt-0.5 text-[11px] text-ink-400">Les moments à garder sur votre profil</p></div>
-        {isMe&&<button onClick={()=>setShowHighlightForm(true)} disabled={highlights.length>=12||!availableForHighlight.length} className="inline-flex items-center gap-1.5 rounded-full border border-accent-blue/25 px-3 py-2 text-xs font-semibold text-accent-blue disabled:opacity-40"><Plus size={14}/>Ajouter</button>}
+        {isMe&&<button onClick={()=>setShowHighlightForm(true)} disabled={highlights.length>=12} className="inline-flex items-center gap-1.5 rounded-full border border-accent-blue/25 px-3 py-2 text-xs font-semibold text-accent-blue transition hover:bg-accent-blue/10 disabled:opacity-40"><Plus size={14}/>Ajouter</button>}
       </div>
       {highlightsLoading?<p className="py-3 text-xs text-ink-400" role="status">Chargement des temps forts…</p>:
         <div className="flex gap-4 overflow-x-auto pb-2">
-          {highlights.map(item=><div key={item.id} className="relative w-[76px] shrink-0 text-center">
-            <button onClick={()=>navigate('home',{postId:item.postId})} className="mx-auto block rounded-full bg-gradient-accent p-[2px]">
-              <span className="flex h-[68px] w-[68px] items-center justify-center overflow-hidden rounded-full border-2 border-ink-900 bg-ink-800">
-                {item.coverUrl?<img src={item.coverUrl} alt="" className="h-full w-full object-cover"/>:<span className="line-clamp-2 px-2 text-[10px] text-white">{item.caption}</span>}
-              </span>
+          {highlights.map((item,index)=><div key={item.id} className="relative w-[76px] shrink-0 text-center">
+            <button onClick={()=>setHighlightViewerIndex(index)} aria-label={`Voir le temps fort ${item.title}`} className="mx-auto block rounded-full bg-gradient-accent p-[2px] transition duration-300 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue">
+              <ProfileHighlightCover highlight={item} className="h-[68px] w-[68px] border-2 border-ink-900"/>
             </button>
             <span className="mt-1.5 block truncate text-[10px] text-ink-200">{item.title}</span>
             {isMe&&<button onClick={()=>void removeHighlight(item)} aria-label={`Supprimer le temps fort ${item.title}`} className="absolute right-0 top-0 rounded-full bg-ink-900 p-1 text-ink-200"><X size={11}/></button>}
           </div>)}
-          {isMe&&!highlights.length&&<button onClick={()=>setShowHighlightForm(true)} disabled={!availableForHighlight.length} className="w-[76px] shrink-0 text-center disabled:opacity-50">
-            <span className="mx-auto flex h-[72px] w-[72px] items-center justify-center rounded-full border border-dashed border-ink-500 bg-ink-800/60 text-ink-300"><Plus size={22}/></span><span className="mt-1.5 block text-[10px] text-ink-300">Nouveau</span>
+          {isMe&&!highlights.length&&<button onClick={()=>setShowHighlightForm(true)} disabled={highlights.length>=12} className="w-[76px] shrink-0 text-center disabled:opacity-50">
+            <span className="mx-auto flex h-[72px] w-[72px] items-center justify-center rounded-full border border-dashed border-accent-blue/35 bg-ink-800/60 text-accent-blue transition hover:bg-accent-blue/10"><Plus size={22}/></span><span className="mt-1.5 block text-[10px] text-ink-300">Nouveau</span>
           </button>}
           {!isMe&&!highlights.length&&<p className="py-5 text-xs text-ink-400">Aucun temps fort pour le moment.</p>}
         </div>}
@@ -497,8 +503,10 @@ export default function Profile() {
 
       {tab==='moments'&&<div className="grid grid-cols-2 gap-3 pt-5 sm:grid-cols-3 lg:grid-cols-4">
         {highlights.map(item=><article key={item.id} className="group relative aspect-[4/5] overflow-hidden rounded-2xl border border-white/10 bg-ink-800">
-          <button onClick={()=>navigate('home',{postId:item.postId})} className="absolute inset-0 text-left">
-            {item.coverUrl?<img src={item.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/>:<span className="flex h-full items-center justify-center bg-gradient-to-br from-accent-blue/20 via-ink-800 to-accent-purple/20 p-5 text-center text-sm text-white">{item.caption}</span>}
+          <button onClick={()=>setHighlightViewerIndex(highlights.findIndex(highlight=>highlight.id===item.id))} aria-label={`Voir le temps fort ${item.title}`} className="absolute inset-0 text-left">
+            {item.mediaUrl&&item.mediaType==='video'?<video src={item.mediaUrl} poster={item.coverUrl||undefined} muted playsInline preload="metadata" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/>:
+              item.coverUrl||item.mediaUrl?<img src={item.coverUrl||item.mediaUrl||''} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/>:
+              <span className="flex h-full items-center justify-center bg-gradient-to-br from-accent-blue/20 via-ink-800 to-accent-purple/20 p-5 text-center text-sm text-white">{item.caption}</span>}
             <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-12"><span className="block text-sm font-semibold text-white">{item.title}</span><span className="mt-1 block line-clamp-2 text-xs text-white/75">{item.caption}</span></span>
           </button>
           {isMe&&<button onClick={()=>void removeHighlight(item)} aria-label={`Supprimer le moment ${item.title}`} className="absolute right-2 top-2 rounded-full bg-black/70 p-2 text-white"><X size={13}/></button>}
@@ -529,16 +537,8 @@ export default function Profile() {
       </form>
     </div>}
 
-    {showHighlightForm&&<div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3 sm:items-center" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setShowHighlightForm(false);}}>
-      <section role="dialog" aria-modal="true" aria-labelledby="highlight-dialog-title" className="card w-full max-w-md rounded-3xl p-5 shadow-2xl">
-        <div className="mb-4 flex items-start justify-between"><div><h2 id="highlight-dialog-title" className="font-display text-lg font-semibold text-white">Nouveau temps fort</h2><p className="mt-1 text-xs text-ink-300">Choisissez une publication publique déjà publiée.</p></div><button onClick={()=>setShowHighlightForm(false)} aria-label="Fermer" className="rounded-full glass p-2 text-ink-200"><X size={16}/></button></div>
-        <label className="block text-xs text-ink-200">Nom du temps fort<input autoFocus value={highlightTitle} onChange={event=>setHighlightTitle(event.target.value)} maxLength={32} placeholder="Ex. Nouveau, Créations…" className="mt-1.5 w-full rounded-xl border border-nexora-500/20 bg-ink-900 px-3 py-2.5 text-sm text-white outline-none focus:border-accent-blue/50"/></label>
-        <label className="mt-4 block text-xs text-ink-200">Publication à mettre en avant<select value={highlightPostId} onChange={event=>setHighlightPostId(event.target.value)} className="mt-1.5 w-full rounded-xl border border-nexora-500/20 bg-ink-900 px-3 py-2.5 text-sm text-white">
-          <option value="">Choisir une publication</option>{availableForHighlight.map(post=><option key={post.id} value={post.id}>{post.caption.slice(0,70)}</option>)}
-        </select></label>
-        <div className="mt-5 flex gap-2"><button onClick={()=>setShowHighlightForm(false)} className="flex-1 rounded-xl glass px-4 py-2.5 text-sm text-ink-100">Annuler</button><button onClick={()=>void saveHighlight()} disabled={savingHighlight||!highlightPostId||!highlightTitle.trim()} className="flex-1 rounded-xl bg-gradient-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{savingHighlight?'Enregistrement…':'Ajouter au profil'}</button></div>
-      </section>
-    </div>}
+    {showHighlightForm&&<ProfileHighlightModal posts={availableForHighlight} saving={savingHighlight} serverError={highlightError} onClose={()=>{setShowHighlightForm(false);setHighlightError('');}} onSave={input=>void saveHighlight(input)}/>}
+    {highlightViewerIndex!==null&&<ProfileHighlightViewer items={highlights} index={highlightViewerIndex} onChange={setHighlightViewerIndex} onClose={()=>setHighlightViewerIndex(null)}/>}
   </div>;
 }
 

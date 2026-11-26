@@ -21,4 +21,21 @@ export async function ensureProfileExperienceSchema() {
       CONSTRAINT social_profile_pins_position_unique UNIQUE (owner_id, position)
     )
   `);
+  // Keep post-linked highlights intact; standalone uploads have no post_id.
+  await pool.query(`
+    ALTER TABLE social_profile_highlights
+      ALTER COLUMN post_id DROP NOT NULL,
+      ADD COLUMN IF NOT EXISTS media_url text,
+      ADD COLUMN IF NOT EXISTS media_type varchar(5)
+  `);
+  await pool.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='social_profile_highlights'::regclass AND conname='highlight_source_check') THEN
+        ALTER TABLE social_profile_highlights ADD CONSTRAINT highlight_source_check CHECK (
+          (post_id IS NOT NULL AND media_url IS NULL AND media_type IS NULL) OR
+          (post_id IS NULL AND media_url IS NOT NULL AND media_type IS NOT NULL AND media_type IN ('image','video'))
+        );
+      END IF;
+    END $$
+  `);
 }

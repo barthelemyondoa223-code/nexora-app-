@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { LoaderCircle, Upload } from 'lucide-react';
 import type { MediaKind } from '@/lib/mediaUrl';
 
@@ -13,14 +13,16 @@ interface Props {
   accept:string;
   onUploaded:(media:UploadedMedia)=>void;
   disabled?:boolean;
+  onUploadingChange?:(uploading:boolean)=>void;
 }
 
-export default function LocalMediaUpload({kind,accept,onUploaded,disabled=false}:Props){
+export default function LocalMediaUpload({kind,accept,onUploaded,disabled=false,onUploadingChange}:Props){
   const inputId=useId();
   const [uploading,setUploading]=useState(false);
   const [progress,setProgress]=useState(0);
   const [error,setError]=useState('');
   const [uploadedName,setUploadedName]=useState('');
+  useEffect(()=>{onUploadingChange?.(uploading);},[uploading,onUploadingChange]);
   const maxBytes=kind==='video'?100*1024*1024:15*1024*1024;
 
   function upload(file:File){

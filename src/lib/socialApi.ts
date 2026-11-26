@@ -47,8 +47,9 @@ export interface ProfilePin {
 export interface ProfileHighlight {
   id: string;
   title: string;
-  postId: string;
+  postId: string | null;
   mediaType: 'text' | 'image' | 'video';
+  mediaUrl: string | null;
   coverUrl: string | null;
   caption: string;
 }
@@ -165,8 +166,11 @@ export function getProfileHighlights(userId:string){
   return request<{highlights:ProfileHighlight[]}>(`/users/${encodeURIComponent(userId)}/highlights`);
 }
 
-export function addProfileHighlight(userId:string,input:{postId:string;title:string}){
-  return request<{highlight:ProfileHighlight}>(`/users/${encodeURIComponent(userId)}/highlights`,{method:'POST',body:JSON.stringify(input)});
+export function addProfileHighlight(userId:string,input:
+  | {postId:string;title:string}
+  | {mediaUrl:string;mediaType:'image'|'video';title:string}
+){
+  return request<{highlight:{id:string;title:string}}>(`/users/${encodeURIComponent(userId)}/highlights`,{method:'POST',body:JSON.stringify(input)});
 }
 
 export function deleteProfileHighlight(userId:string,highlightId:string){

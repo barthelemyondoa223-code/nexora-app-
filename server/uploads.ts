@@ -147,6 +147,11 @@ uploadedMediaRouter.get('/:filename',asyncHandler(async(req,res)=>{
             AND ${sellerIsVisibleSql}
         ) OR
         EXISTS(
+          SELECT 1 FROM social_profile_highlights h
+           WHERE h.owner_id=m.owner_id AND h.post_id IS NULL
+             AND h.media_url='/uploads/'||m.filename
+             AND m.mime_type LIKE h.media_type||'/%'
+        ) OR EXISTS(
           SELECT 1 FROM social_posts p
            WHERE p.author_id=m.owner_id
              AND p.media_url='/uploads/'||m.filename

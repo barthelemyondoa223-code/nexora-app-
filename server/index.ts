@@ -2,7 +2,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import express from 'express';
-import { clerkMiddleware } from '@clerk/express';
+import { clerkMiddleware, getAuth } from '@clerk/express';
 import { publishableKeyFromHost } from '@clerk/shared/keys';
 import { createServer as createViteServer } from 'vite';
 import { pool } from './db.js';
@@ -204,7 +204,11 @@ app.use('/api/social', requireAuthenticatedUser, socialRouter);
 app.use('/api/generate-post', generatePostRouter);
 app.use('/api/creator-videos', requireAuthenticatedUser, creatorVideosRouter);
 app.use('/api/upload', requireAuthenticatedUser, uploadApiRouter);
-app.use('/uploads', uploadedMediaRouter);
+app.use('/uploads', (req, _res, next) => {
+  // Uploaded previews are private until attached to visible content.
+  if (clerkConfigured) req.authUserId = getAuth(req).userId ?? undefined;
+  next();
+}, uploadedMediaRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/shopify', shopifyRouter);
 app.use('/api/preferences', requireAuthenticatedUser, preferencesRouter);

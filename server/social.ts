@@ -6,6 +6,7 @@ import { featuredVideoSql } from './creatorVideoPolicy.js';
 import { readVideoProducts } from './videoProducts.js';
 import { ownsLocalUpload } from './uploads.js';
 import { sellerIsVisibleSql } from './storeVisibility.js';
+import { validateHighlightMedia } from './highlightMedia.js';
 
 const router = Router();
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -728,16 +729,23 @@ router.get('/users/:userId/analytics', asyncHandler(async (req, res) => {
 router.get('/users/:userId/highlights', asyncHandler(async (req, res) => {
   const profileId=routeParam(req,'userId');
   const result=await pool.query(
-    `SELECT h.id,h.title,h.post_id,p.type,p.media_url,cv.poster_url,p.caption
+    `SELECT h.id,h.title,h.post_id,COALESCE(h.media_type,p.type::text) AS type,
+            COALESCE(h.media_url,p.media_url) AS media_url,cv.poster_url,COALESCE(p.caption,h.title) AS caption
        FROM social_profile_highlights h
-       JOIN social_posts p ON p.id=h.post_id
+       LEFT JOIN social_posts p ON p.id=h.post_id AND p.author_id=h.owner_id
        LEFT JOIN creator_videos cv ON cv.post_id=p.id
-      WHERE h.owner_id=$1 AND p.status='published' AND p.visibility='public'
+      WHERE h.owner_id=$1 AND (
+        (h.post_id IS NOT NULL AND p.status='published' AND p.visibility='public') OR
+        (h.post_id IS NULL AND EXISTS (
+          SELECT 1 FROM media_uploads m WHERE m.owner_id=h.owner_id
+            AND '/uploads/'||m.filename=h.media_url AND m.mime_type LIKE h.media_type||'/%'
+        ))
+      )
       ORDER BY h.created_at DESC LIMIT 12`,[profileId],
   );
   res.json({highlights:result.rows.map(row=>({
     id:row.id,title:row.title,postId:row.post_id,mediaType:row.type,
-    coverUrl:row.poster_url??row.media_url??null,caption:row.caption,
+    mediaUrl:row.media_url??null,coverUrl:row.type==='video'?(row.poster_url??null):(row.media_url??null),caption:row.caption,
   }))});
 }));
 
@@ -746,19 +754,39 @@ router.post('/users/:userId/highlights', asyncHandler(async (req,res)=>{
   const title=typeof req.body?.title==='string'?req.body.title.trim():'';
   const postId=typeof req.body?.postId==='string'?req.body.postId:'';
   if(profileId!==viewerId(req)){res.status(403).json({error:'Vous ne pouvez modifier que vos propres temps forts.'});return;}
-  if(!validUuid(postId)||!title||title.length>32){res.status(400).json({error:'Choisissez une publication publique et un titre de 1 à 32 caractères.'});return;}
-  const count=await pool.query('SELECT count(*)::int AS count FROM social_profile_highlights WHERE owner_id=$1',[viewerId(req)]);
-  if(count.rows[0].count>=12){res.status(409).json({error:'Vous avez atteint la limite de 12 temps forts.'});return;}
-  const result=await pool.query(
-    `INSERT INTO social_profile_highlights(owner_id,post_id,title)
-     SELECT p.author_id,p.id,$3 FROM social_posts p
-      WHERE p.id=$2 AND p.author_id=$1 AND p.status='published' AND p.visibility='public'
-     ON CONFLICT(owner_id,post_id) DO UPDATE SET title=EXCLUDED.title
-     RETURNING id,title,post_id,created_at`,
-    [viewerId(req),postId,title],
-  );
-  if(!result.rowCount){res.status(404).json({error:'Publication publique introuvable.'});return;}
-  res.status(201).json({highlight:result.rows[0]});
+  const mediaUrl=typeof req.body?.mediaUrl==='string'?req.body.mediaUrl:'';
+  const mediaType=req.body?.mediaType;
+  if(!title||title.length>32||Boolean(postId)===Boolean(mediaUrl)||
+     (postId&&!validUuid(postId))||(mediaUrl&&mediaType!=='image'&&mediaType!=='video')){
+    res.status(400).json({error:'Choisissez un média importé ou une publication publique et un titre de 1 à 32 caractères.'});return;
+  }
+  if(mediaUrl){
+    const error=await validateHighlightMedia(viewerId(req),mediaUrl,mediaType);
+    if(error){res.status(400).json({error});return;}
+  }
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext('nexora-highlights:'||$1))`,[profileId]);
+    const count=await client.query('SELECT count(*)::int AS count FROM social_profile_highlights WHERE owner_id=$1',[profileId]);
+    const existing=postId ? await client.query('SELECT 1 FROM social_profile_highlights WHERE owner_id=$1 AND post_id=$2',[profileId,postId]) : null;
+    if(count.rows[0].count>=12&&!existing?.rowCount){
+      await client.query('ROLLBACK');res.status(409).json({error:'Vous avez atteint la limite de 12 temps forts.'});return;
+    }
+    const result=postId ? await client.query(
+      `INSERT INTO social_profile_highlights(owner_id,post_id,title)
+       SELECT p.author_id,p.id,$3 FROM social_posts p
+        WHERE p.id=$2 AND p.author_id=$1 AND p.status='published' AND p.visibility='public'
+       ON CONFLICT(owner_id,post_id) DO UPDATE SET title=EXCLUDED.title
+       RETURNING id,title,post_id,created_at`,[profileId,postId,title],
+    ) : await client.query(
+      `INSERT INTO social_profile_highlights(owner_id,media_url,media_type,title)
+       VALUES($1,$2,$3,$4) RETURNING id,title,media_url,media_type,created_at`,[profileId,mediaUrl,mediaType,title],
+    );
+    if(!result.rowCount){await client.query('ROLLBACK');res.status(404).json({error:'Publication publique introuvable.'});return;}
+    await client.query('COMMIT');
+    res.status(201).json({highlight:result.rows[0]});
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }));
 
 router.delete('/users/:userId/highlights/:highlightId', asyncHandler(async(req,res)=>{
