@@ -13,14 +13,17 @@ import VideoWatermark from '@/components/VideoWatermark';
 import ProfileHighlightModal, { type HighlightInput } from '@/components/ProfileHighlightModal';
 import ProfileHighlightViewer from '@/components/ProfileHighlightViewer';
 import ProfileHighlightCover from '@/components/ProfileHighlightCover';
+import ProfileEditorModal from '@/components/ProfileEditorModal';
+import CreatorFollowerTrendChart from '@/components/CreatorFollowerTrendChart';
 import {
   ArrowLeft, ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
   Clapperboard, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
   MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
-  ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink,
+  ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink, Pencil,
 } from 'lucide-react';
 
 type ProfileTab='videos'|'posts'|'shop'|'about'|'moments'|'drafts'|'reposts'|'saved'|'liked';
+type PublicationFilter='all'|'photos'|'videos'|'reels'|'liked';
 
 const tabItems:Array<{key:ProfileTab;label:string;icon:typeof FileText}>=[
   {key:'videos',label:'Vidéos',icon:Video},
@@ -34,6 +37,14 @@ const tabItems:Array<{key:ProfileTab;label:string;icon:typeof FileText}>=[
   {key:'liked',label:'J’aime',icon:Heart},
 ];
 
+const publicationFilters:Array<{key:PublicationFilter;label:string;icon:typeof FileText}>=[
+  {key:'all',label:'Toutes les publications',icon:FileText},
+  {key:'photos',label:'Photos',icon:ImageIcon},
+  {key:'videos',label:'Vidéos',icon:Video},
+  {key:'reels',label:'Reels',icon:Clapperboard},
+  {key:'liked',label:'J’aime',icon:Heart},
+];
+
 export default function Profile() {
   const {pageData,navigate,showToast,currentUser,addToCart}=useApp();
   const viewedUserId=pageData?.userId||currentUser?.id||'';
@@ -41,7 +52,9 @@ export default function Profile() {
   const [viewedUser,setViewedUser]=useState<SocialUser|null>(null);
   const [loadingUser,setLoadingUser]=useState(true);
   const [userError,setUserError]=useState('');
-  const [tab,setTab]=useState<ProfileTab>('videos');
+  const [tab,setTab]=useState<ProfileTab>('posts');
+  const [publicationFilter,setPublicationFilter]=useState<PublicationFilter>('all');
+  const [profileEditor,setProfileEditor]=useState<'bio'|'banner'|null>(null);
   const [followPending,setFollowPending]=useState(false);
   const [highlights,setHighlights]=useState<ProfileHighlight[]>([]);
   const [highlightsLoading,setHighlightsLoading]=useState(true);
@@ -53,6 +66,7 @@ export default function Profile() {
     setHighlightViewerIndex(null);
     setShowHighlightForm(false);
     setHighlightError('');
+    setProfileEditor(null);
   },[viewedUserId]);
   const [busyPostId,setBusyPostId]=useState('');
   const [pins,setPins]=useState<ProfilePin[]>([]);
@@ -70,7 +84,8 @@ export default function Profile() {
 
   const posts=useSocialPosts({authorId:viewedUserId});
   const videos=useSocialPosts({authorId:viewedUserId,mediaType:'video'});
-  const publicationPosts=useSocialPosts({authorId:viewedUserId,mediaType:'non-video'});
+  const photoPosts=useSocialPosts({authorId:viewedUserId,mediaType:'image'});
+  const reelPosts=useSocialPosts({authorId:viewedUserId,mediaType:'reel'});
   const drafts=useSocialPosts({collection:'drafts',authorId:viewedUserId,enabled:isMe});
   const reposts=useSocialPosts({collection:'reposts',authorId:viewedUserId});
   const likedPosts=useSocialPosts({liked:true,enabled:isMe});
@@ -281,11 +296,16 @@ export default function Profile() {
   if(loadingUser)return <div className="flex h-full items-center justify-center p-12 text-sm text-ink-200" role="status">Chargement du profil…</div>;
   if(userError||!viewedUser)return <div className="mx-auto max-w-xl p-12 text-center text-ink-200"><p role="alert">{userError||'Profil introuvable.'}</p><div className="mt-4 flex justify-center gap-3"><button onClick={()=>{setLoadingUser(true);void refreshProfile();}} className="rounded-xl border border-accent-blue/20 px-4 py-2 text-sm text-accent-blue transition hover:bg-accent-blue/10">Réessayer</button><button onClick={()=>navigate('home')} className="rounded-xl glass px-4 py-2 text-sm text-ink-100">Retour au flux</button></div></div>;
 
-  const activeFeed=tab==='videos'?videos:tab==='posts'?publicationPosts:tab==='drafts'?drafts:tab==='reposts'?reposts:tab==='saved'?savedPosts:tab==='liked'?likedPosts:posts;
+  const publicationFeed=publicationFilter==='photos'?photoPosts
+    :publicationFilter==='videos'?videos
+    :publicationFilter==='reels'?reelPosts
+    :publicationFilter==='liked'?likedPosts
+    :posts;
+  const activeFeed=tab==='videos'?videos:tab==='posts'?publicationFeed:tab==='drafts'?drafts:tab==='reposts'?reposts:tab==='saved'?savedPosts:tab==='liked'?likedPosts:posts;
   const showingFeed=['videos','posts','drafts','reposts','saved','liked'].includes(tab);
-  const sourcePosts=tab==='videos'?videos.posts:tab==='posts'?publicationPosts.posts:activeFeed.posts;
+  const sourcePosts=tab==='posts'?publicationFeed.posts:tab==='videos'?videos.posts:activeFeed.posts;
   const pinOrder=new Map(pins.map(pin=>[pin.postId,pin.position]));
-  const selectedPosts=tab==='videos'||tab==='posts'
+  const selectedPosts=tab==='videos'||(tab==='posts'&&publicationFilter!=='liked')
     ?[...sourcePosts].sort((a,b)=>(pinOrder.get(a.id)??Number.MAX_SAFE_INTEGER)-(pinOrder.get(b.id)??Number.MAX_SAFE_INTEGER))
     :sourcePosts;
   const highlightedPostIds=new Set(highlights.map(item=>item.postId).filter((id):id is string=>!!id));
@@ -295,7 +315,7 @@ export default function Profile() {
     ?new Date(viewedUser.createdAt).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})
     :'';
 
-  return <div className="relative isolate mx-auto max-w-6xl px-3 pb-28 pt-4 animate-fade-in sm:px-5 lg:px-8 lg:pb-10">
+  return <div className="relative isolate mx-auto max-w-6xl px-3 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 animate-fade-in sm:px-5 lg:px-8 lg:pb-10">
     <div aria-hidden="true" className="pointer-events-none absolute -top-20 left-1/2 -z-10 h-72 w-72 -translate-x-1/2 rounded-full bg-accent-blue/5 blur-3xl"/>
     <div aria-hidden="true" className="pointer-events-none absolute right-0 top-[28rem] -z-10 h-64 w-64 rounded-full bg-accent-purple/5 blur-3xl"/>
     <div className="mb-3 flex items-center justify-between">
@@ -312,6 +332,9 @@ export default function Profile() {
         <div className="absolute inset-0 bg-gradient-to-b from-[#060b16]/15 via-[#080b14]/60 to-[#080b14]"/>
         <div className="absolute inset-0 bg-gradient-to-r from-accent-blue/15 via-transparent to-[#2563eb]/15 mix-blend-screen"/>
         <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-accent-blue/50 to-transparent"/>
+        {isMe&&<button type="button" onClick={()=>setProfileEditor('banner')} className="absolute right-4 top-4 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-xl transition hover:border-accent-blue/40">
+          <ImageIcon size={14}/>Modifier la bannière
+        </button>}
         <span className="absolute left-5 top-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.2em] text-white/80 backdrop-blur-xl sm:left-8">
           <span className="h-1.5 w-1.5 rounded-full bg-accent-blue shadow-[0_0_12px_rgba(0,212,255,0.9)]"/>NEXORA CREATOR
         </span>
@@ -335,8 +358,9 @@ export default function Profile() {
             </div>
             <p className="mt-1 text-sm font-medium text-ink-200">@{viewedUser.username}</p>
             {viewedUser.creatorCategory&&<p className="mt-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-blue">{viewedUser.creatorCategory}</p>}
-            {viewedUser.bio?<p className="mx-auto mt-4 max-w-2xl whitespace-pre-line text-sm leading-6 text-ink-100 sm:mx-0">{viewedUser.bio}</p>:
-              isMe&&<button onClick={()=>navigate('settings')} className="mt-4 text-sm text-ink-300 underline decoration-dotted underline-offset-4">Ajoutez une bio pour présenter votre univers</button>}
+            {isMe?<button type="button" onClick={()=>setProfileEditor('bio')} aria-label="Modifier la biographie" className={`mx-auto mt-4 inline-flex max-w-2xl items-start gap-2 whitespace-pre-line text-left text-sm leading-6 transition hover:text-white sm:mx-0 ${viewedUser.bio?'text-ink-100':'text-ink-300 underline decoration-dotted underline-offset-4'}`}>
+              <span>{viewedUser.bio||'Ajoutez une bio pour présenter votre univers'}</span><Pencil size={13} className="mt-1 shrink-0 text-accent-blue"/>
+            </button>:viewedUser.bio&&<p className="mx-auto mt-4 max-w-2xl whitespace-pre-line text-sm leading-6 text-ink-100 sm:mx-0">{viewedUser.bio}</p>}
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-ink-300 sm:justify-start">
               {countryName&&<span className="inline-flex items-center gap-1.5"><MapPin size={13} className="text-accent-blue"/>{countryName}</span>}
               {joinedLabel&&<span className="inline-flex items-center gap-1.5"><CalendarDays size={13} className="text-accent-blue"/>Membre depuis {joinedLabel}</span>}
@@ -425,11 +449,20 @@ export default function Profile() {
         })}
       </div>
 
+      {tab==='posts'&&<div className="mt-3 flex gap-2 overflow-x-auto pb-1 scrollbar-hide" role="tablist" aria-label="Filtres des publications">
+        {publicationFilters.filter(item=>isMe||item.key!=='liked').map(item=>{
+          const Icon=item.icon,selected=publicationFilter===item.key;
+          return <button key={item.key} type="button" role="tab" aria-selected={selected} onClick={()=>setPublicationFilter(item.key)} className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition ${selected?'border-accent-blue/30 bg-accent-blue/10 text-accent-blue':'border-white/[.07] bg-white/[.02] text-ink-300 hover:text-white'}`}>
+            <Icon size={13}/>{item.label}
+          </button>;
+        })}
+      </div>}
+
       {showingFeed&&activeFeed.error&&<div className="py-8 text-center text-sm text-red-300" role="alert">{activeFeed.error}<button onClick={()=>void activeFeed.refresh()} className="ml-2 underline">Réessayer</button></div>}
       {showingFeed&&activeFeed.loading&&<div className="py-10 text-center text-sm text-ink-300" role="status">Chargement des contenus…</div>}
       {showingFeed&&!activeFeed.loading&&!activeFeed.error&&!selectedPosts.length&&<div className="py-16 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-ink-800 text-ink-300"><EmptyIcon tab={tab}/></div>
-        <p className="mt-3 text-sm font-medium text-ink-200">{emptyCopy(tab,isMe)}</p>
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-ink-800 text-ink-300">{tab==='posts'?(()=>{const Icon=publicationFilters.find(item=>item.key===publicationFilter)?.icon||FileText;return <Icon size={20}/>;})():<EmptyIcon tab={tab}/>}</div>
+        <p className="mt-3 text-sm font-medium text-ink-200">{tab==='posts'?emptyPublicationCopy(publicationFilter,isMe):emptyCopy(tab,isMe)}</p>
         {isMe&&(tab==='posts'||tab==='videos')&&<button onClick={()=>navigate('publish')} className="mt-4 rounded-xl bg-gradient-accent px-4 py-2.5 text-xs font-semibold text-white"><Plus size={14} className="mr-1 inline"/>Créer une publication</button>}
       </div>}
 
@@ -458,7 +491,7 @@ export default function Profile() {
             {post.mediaType==='video'&&<span className="absolute bottom-[4.8rem] left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[9px] text-white"><AudioLines size={11}/>{post.music?'Audio lié':'Sans audio'}</span>}
           </button>
           <div className="flex items-center justify-between gap-1 px-2.5 py-2">
-            <span className="truncate text-[10px] text-ink-400">{new Date(post.createdAt).toLocaleDateString('fr-FR')}</span>
+            <span className="truncate text-[10px] text-ink-400">{new Date(post.createdAt).toLocaleDateString('fr-FR')}{post.isReel?' · Reel':''}</span>
             {tab==='drafts'&&isMe&&<button disabled={busyPostId===post.id} onClick={()=>void publishSelectedDraft(post)} className="shrink-0 rounded-lg bg-accent-blue/10 px-2 py-1 text-[10px] font-semibold text-accent-blue disabled:opacity-50">{busyPostId===post.id?'…':'Publier'}</button>}
             {tab==='reposts'&&isMe&&<button disabled={busyPostId===post.id} onClick={()=>void toggleRepost(post)} aria-label="Retirer le repost" className="shrink-0 rounded-lg p-1 text-ink-300 hover:text-white disabled:opacity-50"><Repeat size={14}/></button>}
             {isMe&&(tab==='videos'||tab==='posts')&&post.status==='published'&&post.visibility==='public'&&<button disabled={busyPostId===post.id} onClick={()=>void togglePin(post)} aria-label={pinnedPostIds.has(post.id)?'Désépingler cette publication':'Épingler cette publication'} className={`shrink-0 rounded-lg p-1.5 disabled:opacity-50 ${pinnedPostIds.has(post.id)?'text-accent-blue':'text-ink-400 hover:text-white'}`}><Pin size={14}/></button>}
@@ -537,6 +570,8 @@ export default function Profile() {
       </form>
     </div>}
 
+    {profileEditor==='bio'&&<ProfileEditorModal mode="bio" initialBio={viewedUser.bio} initialBannerUrl={viewedUser.bannerUrl} onClose={()=>setProfileEditor(null)} onSaved={value=>setViewedUser(current=>current?{...current,bio:value}:current)}/>}
+    {profileEditor==='banner'&&<ProfileEditorModal mode="banner" initialBio={viewedUser.bio} initialBannerUrl={viewedUser.bannerUrl} onClose={()=>setProfileEditor(null)} onSaved={value=>setViewedUser(current=>current?{...current,bannerUrl:value}:current)}/>}
     {showHighlightForm&&<ProfileHighlightModal posts={availableForHighlight} saving={savingHighlight} serverError={highlightError} onClose={()=>{setShowHighlightForm(false);setHighlightError('');}} onSave={saveHighlight}/>}
     {highlightViewerIndex!==null&&<ProfileHighlightViewer items={highlights} index={highlightViewerIndex} onChange={setHighlightViewerIndex} onClose={()=>setHighlightViewerIndex(null)}/>}
   </div>;
@@ -554,14 +589,17 @@ function AnalyticsDetail({analytics,detail,onOpenPost}:{analytics:CreatorAnalyti
     detail==='interactions'?
     [{label:'J’aime',value:summary.likes},{label:'Commentaires',value:summary.comments},{label:'Partages',value:summary.shares},{label:'Sur 30 jours',value:summary.likes30d+summary.comments30d+summary.shares30d}]:
     detail==='posts'?
-    [{label:'Publications',value:summary.posts},{label:'Vidéos',value:summary.videos}]:
-    [{label:'Abonnés',value:summary.followers},{label:'Nouveaux · 30 jours',value:summary.newFollowers30d}];
+    [{label:'Publications',value:summary.posts},{label:'Vidéos',value:summary.videos},{label:'Reels',value:summary.reels}]:
+    [{label:'Abonnés',value:summary.followers},{label:'Abonnements',value:summary.following},{label:'Évolution nette · 30 jours',value:summary.followerChange30d}];
   return <div className="space-y-5">
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{tiles.map(tile=><div key={tile.label} className="rounded-xl border border-white/[.07] bg-white/[.025] p-3"><p className="font-display text-xl font-semibold text-white">{formatNumber(tile.value)}</p><p className="mt-1 text-[10px] leading-4 text-ink-300">{tile.label}</p></div>)}</div>
     {detail==='views'&&<div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p className="text-xs font-semibold text-white">Vues par publication</p>{analytics.topPosts.length?<div className="mt-3 space-y-2">{analytics.topPosts.slice().sort((a,b)=>b.views-a.views).map(post=><button key={post.id} onClick={()=>onOpenPost(post.id)} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-white/[.04]"><span className="min-w-0 truncate text-xs text-ink-200">{post.caption||'Publication sans légende'}</span><span className="shrink-0 text-xs font-semibold text-accent-blue">{formatNumber(post.views)} vues</span></button>)}</div>:<p className="mt-3 text-xs text-ink-400">Aucune publication à afficher pour le moment.</p>}</div>}
     {detail==='interactions'&&<div className="rounded-xl border border-accent-purple/15 bg-accent-purple/[.04] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-white">Engagement par vue</p><p className="font-display text-lg font-semibold text-accent-purple">{summary.engagementRate===null?'—':`${(summary.engagementRate*100).toLocaleString('fr-FR',{maximumFractionDigits:2})} %`}</p></div><p className="mt-1 text-[11px] text-ink-300">{summary.views===0?'Aucune vue enregistrée : le taux reste indisponible.':'Calculé à partir des interactions et des vues réelles.'}</p></div>}
     {detail==='posts'&&<div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p className="text-xs font-semibold text-white">Publications les plus consultées</p>{analytics.topPosts.length?<div className="mt-3 divide-y divide-white/[.06]">{analytics.topPosts.slice().sort((a,b)=>b.views-a.views).map((post,index)=><button key={post.id} onClick={()=>onOpenPost(post.id)} className="flex w-full items-center gap-3 py-3 text-left transition hover:bg-white/[.025]"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-blue/10 text-[10px] font-bold text-accent-blue">{String(index+1).padStart(2,'0')}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-ink-100">{post.caption||'Publication sans légende'}</span><span className="mt-1 block text-[10px] text-ink-400">{post.mediaType==='video'?'Vidéo':post.mediaType==='image'?'Image':'Publication'} · {post.visibility==='public'?'Public':post.visibility==='followers'?'Abonnés':'Privé'}</span></span><span className="shrink-0 text-right text-[10px] text-ink-300">{formatNumber(post.views)} vues<br/>{formatNumber(post.likes+post.comments+post.shares)} interactions</span></button>)}</div>:<p className="mt-3 text-xs text-ink-400">Aucune publication classée pour le moment.</p>}</div>}
-    {detail==='audience'&&<div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-white">Pays de votre audience</p><Globe2 size={15} className="text-accent-purple"/></div>{analytics.audienceCountries.length?<div className="mt-3 space-y-3">{analytics.audienceCountries.map(country=><div key={country.countryCode}><div className="mb-1 flex justify-between gap-3 text-xs"><span className="text-ink-200">{countries.find(item=>item.code===country.countryCode)?.nameFr||country.countryCode}</span><span className="font-mono text-ink-300">{formatNumber(country.followers)}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full rounded-full bg-gradient-to-r from-accent-blue to-accent-purple" style={{width:`${Math.max(4,Math.min(100,(country.followers/Math.max(...analytics.audienceCountries.map(item=>item.followers)))*100))}%`}}/></div></div>)}</div>:<p className="mt-3 text-xs leading-5 text-ink-400">Aucun pays ne franchit encore le seuil de visibilité de l’audience.</p>}<p className="mt-4 border-t border-white/[.06] pt-3 text-[10px] leading-4 text-ink-400">Les pays sont affichés uniquement lorsque l’audience compte au moins cinq abonnés dans la zone.</p></div>}
+     {detail==='audience'&&<div className="space-y-3">
+       <div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><div className="mb-2"><p className="text-xs font-semibold text-white">Évolution des abonnés</p><p className="mt-1 text-[10px] text-ink-400">Le suivi commence au premier relevé réel.</p></div><CreatorFollowerTrendChart points={analytics.followerTrend} trackingStartedAt={analytics.trendTrackingStartedAt}/></div>
+       <div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-white">Pays de votre audience</p><Globe2 size={15} className="text-accent-purple"/></div>{analytics.audienceCountries.length?<div className="mt-3 space-y-3">{analytics.audienceCountries.map(country=><div key={country.countryCode}><div className="mb-1 flex justify-between gap-3 text-xs"><span className="text-ink-200">{countries.find(item=>item.code===country.countryCode)?.nameFr||country.countryCode}</span><span className="font-mono text-ink-300">{formatNumber(country.followers)}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full rounded-full bg-gradient-to-r from-accent-blue to-accent-purple" style={{width:`${Math.max(4,Math.min(100,(country.followers/Math.max(...analytics.audienceCountries.map(item=>item.followers)))*100))}%`}}/></div></div>)}</div>:<p className="mt-3 text-xs leading-5 text-ink-400">Aucun pays ne franchit encore le seuil de visibilité de l’audience.</p>}<p className="mt-4 border-t border-white/[.06] pt-3 text-[10px] leading-4 text-ink-400">Les pays sont affichés uniquement lorsque l’audience compte au moins cinq abonnés dans la zone.</p></div>
+     </div>}
   </div>;
 }
 
@@ -580,4 +618,12 @@ function emptyCopy(tab:ProfileTab,isMe:boolean){
   if(tab==='saved')return 'Vos favoris apparaîtront ici.';
   if(tab==='liked')return 'Les publications que vous aimez apparaîtront ici.';
   return isMe?'Votre prochaine publication commencera ici.':'Aucune publication publique pour le moment.';
+}
+
+function emptyPublicationCopy(filter:PublicationFilter,isMe:boolean){
+  if(filter==='photos')return isMe?'Vos photos publiées apparaîtront ici.':'Aucune photo publique pour le moment.';
+  if(filter==='videos')return isMe?'Vos vidéos publiées apparaîtront ici.':'Aucune vidéo publique pour le moment.';
+  if(filter==='reels')return isMe?'Vos Reels apparaîtront ici.':'Aucun Reel public pour le moment.';
+  if(filter==='liked')return 'Les publications que vous aimez apparaîtront ici.';
+  return isMe?'Vos publications apparaîtront ici.':'Aucune publication publique pour le moment.';
 }

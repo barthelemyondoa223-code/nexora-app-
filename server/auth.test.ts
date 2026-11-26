@@ -11,6 +11,7 @@ import { createServer as createViteServer } from 'vite';
 import { pool } from './db.js';
 import { clerkConfigured } from './auth.js';
 import authRoutes from './authRoutes.js';
+import { updateUserProfile } from './profiles.js';
 
 function makeFixtureToken(userId: string, privateKey: string) {
   const now = Math.floor(Date.now() / 1000);
@@ -139,6 +140,19 @@ test('Clerk auth provisions a profile, rejects anonymous calls, and denies membe
       clerk_user_id: fixtureId,
       display_name: 'Auth Fixture',
       role: 'member',
+    }]);
+
+    await updateUserProfile(fixtureId, {
+      bio: 'Biographie de test persistée',
+      bannerUrl: 'https://images.example.invalid/profile-banner.webp',
+    });
+    const editedProfile = await pool.query(
+      'SELECT bio, banner_url FROM user_profiles WHERE clerk_user_id = $1',
+      [fixtureId],
+    );
+    assert.deepEqual(editedProfile.rows, [{
+      bio: 'Biographie de test persistée',
+      banner_url: 'https://images.example.invalid/profile-banner.webp',
     }]);
 
     const signedInAdmin = await fetch(`${baseUrl}/api/admin/health`, {

@@ -112,7 +112,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
   if (collection === 'drafts' && authorId && authorId !== userId) {
     res.status(403).json({ error: 'Les brouillons et publications privées sont réservés à leur propriétaire.' }); return;
   }
-  if (mediaType !== undefined && (typeof mediaType !== 'string' || !['text','image','video','non-video'].includes(mediaType))) {
+  if (mediaType !== undefined && (typeof mediaType !== 'string' || !['text','image','video','reel','non-video'].includes(mediaType))) {
     res.status(400).json({ error: 'Filtre de média invalide.' }); return;
   }
   if (postId && !validUuid(postId)) {
@@ -162,7 +162,8 @@ router.get('/posts', asyncHandler(async (req, res) => {
     ))`);
   }
   if (mediaType) {
-    if(mediaType==='non-video')filters.push(`p.type<>'video'`);
+    if(mediaType==='reel')filters.push(`p.type='video' AND p.is_reel=true`);
+    else if(mediaType==='non-video')filters.push(`p.type<>'video'`);
     else{
       params.push(mediaType);
       filters.push(`p.type=$${params.length}`);
@@ -192,7 +193,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
        COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC`
     : `COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC`;
   const posts = await pool.query(
-    `SELECT p.id, p.author_id, p.caption, p.type, p.media_url, p.hashtags, p.category,
+     `SELECT p.id, p.author_id, p.caption, p.type, p.media_url, p.is_reel, p.hashtags, p.category,
             p.status, p.visibility,
             cv.id AS creator_video_id, cv.poster_url, COALESCE(${featuredVideoSql}, false) AS is_featured,
             p.location, p.music, p.created_at, u.username, u.display_name, u.avatar_url, u.country_code,
@@ -254,6 +255,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
       isVerified: post.is_verified,
       videoUrl: post.type === 'video' ? post.media_url ?? '' : '',
       mediaType: post.type,
+      isReel: post.is_reel,
       mediaUrl: post.media_url,
       posterUrl: post.type === 'video' ? post.poster_url ?? undefined : post.media_url ?? '/nexora.svg',
       isFeatured: post.is_featured,
@@ -286,6 +288,7 @@ router.post('/posts', asyncHandler(async (req, res) => {
     : {};
   const caption = typeof input.caption === 'string' ? input.caption.trim() : '';
   const type = input.type;
+  const isReel = input.isReel === true;
   const mediaUrl = typeof input.mediaUrl === 'string' ? input.mediaUrl.trim() : '';
   const status = input.status === undefined ? 'published' : input.status;
   const visibility = input.visibility === undefined ? 'public' : input.visibility;
@@ -295,6 +298,7 @@ router.post('/posts', asyncHandler(async (req, res) => {
     fields: Object.keys(input).sort(),
     captionLength: caption.length,
     type: typeof type === 'string' ? type : 'invalid',
+    isReel,
     media: describeMediaUrl(mediaUrl),
     hashtagsCount: Array.isArray(input.hashtags) ? input.hashtags.length : 0,
     categoryLength: typeof input.category === 'string' ? input.category.length : 0,
@@ -311,6 +315,11 @@ router.post('/posts', asyncHandler(async (req, res) => {
   if (type !== 'text' && type !== 'image' && type !== 'video') {
     console.warn('[social.post] request rejected', { requestId, reason: 'invalid-type' });
     res.status(400).json({ error: 'Type de publication non pris en charge.' });
+    return;
+  }
+  if ((input.isReel !== undefined && typeof input.isReel !== 'boolean') || (isReel && type !== 'video')) {
+    console.warn('[social.post] request rejected', { requestId, reason: 'invalid-reel-classification', type });
+    res.status(400).json({ error: 'Un Reel doit être une publication vidéo.' });
     return;
   }
   if (type === 'text' && mediaUrl) {
@@ -349,13 +358,13 @@ router.post('/posts', asyncHandler(async (req, res) => {
   try {
     await client.query('BEGIN');
     const result = await client.query(
-      `INSERT INTO social_posts (author_id, caption, type, media_url, hashtags, category, location, music,status,visibility)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8,$9,$10) RETURNING id, created_at`,
-      [viewerId(req), caption, type, type === 'text' ? null : mediaUrl, hashtags, category, location, music,status,visibility],
+      `INSERT INTO social_posts (author_id, caption, type, media_url, is_reel, hashtags, category, location, music,status,visibility)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, created_at`,
+      [viewerId(req), caption, type, type === 'text' ? null : mediaUrl, isReel, hashtags, category, location, music,status,visibility],
     );
     if (type === 'video' && status === 'published') await client.query(
-      `INSERT INTO creator_videos (owner_id,title,caption,media_url,post_id) VALUES ($1,$2,$3,$4,$5)`,
-      [viewerId(req), caption.slice(0, 160), caption, mediaUrl, result.rows[0].id],
+      `INSERT INTO creator_videos (owner_id,title,caption,media_url,post_id,is_reel) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [viewerId(req), caption.slice(0, 160), caption, mediaUrl, result.rows[0].id, isReel],
     );
     await client.query('COMMIT');
     console.info('[social.post] saved', {
@@ -695,10 +704,18 @@ router.get('/users/:userId/analytics', asyncHandler(async (req, res) => {
     return;
   }
 
-  const [summary, audience, topPosts] = await Promise.all([
+  // Establish a truthful starting point. Older follows cannot be presented as
+  // a historical trend because the relationship table has no past snapshots.
+  await pool.query(
+    `INSERT INTO creator_follower_baselines (user_id, follower_count)
+     SELECT $1, count(*)::int FROM social_follows WHERE followed_id=$1
+     ON CONFLICT (user_id) DO NOTHING`,
+    [userId],
+  );
+  const [summary, audience, topPosts, followerTrend, baseline] = await Promise.all([
     pool.query(
       `WITH own_posts AS (
-         SELECT id, type FROM social_posts
+         SELECT id, type, is_reel FROM social_posts
          WHERE author_id=$1 AND status='published'
        )
        SELECT
@@ -706,12 +723,15 @@ router.get('/users/:userId/analytics', asyncHandler(async (req, res) => {
          (SELECT count(*)::int FROM social_follows WHERE follower_id=$1) AS following,
          (SELECT count(*)::int FROM own_posts) AS posts,
          (SELECT count(*)::int FROM own_posts WHERE type='video') AS videos,
+          (SELECT count(*)::int FROM own_posts WHERE is_reel) AS reels,
          (SELECT count(*)::int FROM social_post_views v JOIN own_posts p ON p.id=v.post_id) AS views,
          (SELECT count(*)::int FROM social_post_likes l JOIN own_posts p ON p.id=l.post_id) AS likes,
          (SELECT count(*)::int FROM social_comments c JOIN own_posts p ON p.id=c.post_id) AS comments,
          (SELECT count(*)::int FROM social_post_shares sh JOIN own_posts p ON p.id=sh.post_id) AS shares,
-         (SELECT count(*)::int FROM social_follows
-           WHERE followed_id=$1 AND created_at >= now() - interval '30 days') AS new_followers_30d,
+          (SELECT COALESCE(sum(CASE WHEN e.event_type='follow' THEN 1 ELSE -1 END), 0)::int FROM creator_follower_events e
+            JOIN creator_follower_baselines b ON b.user_id=e.creator_id
+            WHERE e.creator_id=$1
+              AND e.created_at >= GREATEST(b.captured_at, now() - interval '30 days')) AS new_followers_30d,
          (SELECT count(*)::int FROM social_post_views v JOIN own_posts p ON p.id=v.post_id
            WHERE v.created_at >= now() - interval '30 days') AS views_30d,
          (SELECT count(*)::int FROM social_post_likes l JOIN own_posts p ON p.id=l.post_id
@@ -734,7 +754,7 @@ router.get('/users/:userId/analytics', asyncHandler(async (req, res) => {
       [userId],
     ),
     pool.query(
-      `SELECT p.id, p.caption, p.type, p.visibility,
+      `SELECT p.id, p.caption, p.type, p.is_reel, p.visibility,
               (SELECT count(*)::int FROM social_post_views v WHERE v.post_id=p.id) AS views,
               (SELECT count(*)::int FROM social_post_likes l WHERE l.post_id=p.id) AS likes,
               (SELECT count(*)::int FROM social_comments c WHERE c.post_id=p.id) AS comments,
@@ -750,6 +770,35 @@ router.get('/users/:userId/analytics', asyncHandler(async (req, res) => {
         LIMIT 5`,
       [userId],
     ),
+    pool.query(
+      `WITH baseline AS (
+         SELECT user_id, follower_count, captured_at,
+                GREATEST(captured_at, now() - interval '29 days') AS start_at,
+                now() AS end_at
+           FROM creator_follower_baselines
+          WHERE user_id=$1
+       ), points AS (
+         SELECT start_at AS recorded_at FROM baseline
+         UNION
+         SELECT day AS recorded_at
+           FROM baseline
+           CROSS JOIN LATERAL generate_series(start_at + interval '1 day', end_at, interval '1 day') AS day
+         UNION
+         SELECT end_at AS recorded_at FROM baseline
+       )
+       SELECT points.recorded_at,
+              (baseline.follower_count + COALESCE((
+                SELECT sum(CASE WHEN event_type='follow' THEN 1 ELSE -1 END)
+                  FROM creator_follower_events
+                 WHERE creator_id=$1
+                   AND created_at > baseline.captured_at
+                   AND created_at <= points.recorded_at
+              ), 0))::int AS followers
+         FROM points CROSS JOIN baseline
+        ORDER BY points.recorded_at`,
+      [userId],
+    ),
+    pool.query('SELECT captured_at FROM creator_follower_baselines WHERE user_id=$1', [userId]),
   ]);
 
   const row = summary.rows[0] ?? {};
@@ -764,18 +813,26 @@ router.get('/users/:userId/analytics', asyncHandler(async (req, res) => {
       following: Number(row.following ?? 0),
       posts: Number(row.posts ?? 0),
       videos: Number(row.videos ?? 0),
+      reels: Number(row.reels ?? 0),
       views,
       likes,
       comments,
       shares,
       engagements,
       engagementRate: views > 0 ? engagements / views : null,
-      newFollowers30d: Number(row.new_followers_30d ?? 0),
+      followerChange30d: Number(row.new_followers_30d ?? 0),
       views30d: Number(row.views_30d ?? 0),
       likes30d: Number(row.likes_30d ?? 0),
       comments30d: Number(row.comments_30d ?? 0),
       shares30d: Number(row.shares_30d ?? 0),
     },
+    followerTrend: followerTrend.rows.map(point => ({
+      recordedAt: new Date(point.recorded_at).toISOString(),
+      followers: Number(point.followers),
+    })),
+    trendTrackingStartedAt: baseline.rows[0]?.captured_at
+      ? new Date(baseline.rows[0].captured_at).toISOString()
+      : new Date().toISOString(),
     audienceCountries: audience.rows.map(country => ({
       countryCode: country.country_code,
       followers: Number(country.followers),
@@ -784,16 +841,13 @@ router.get('/users/:userId/analytics', asyncHandler(async (req, res) => {
       id: post.id,
       caption: post.caption,
       mediaType: post.type,
+      isReel: post.is_reel,
       visibility: post.visibility,
       views: Number(post.views),
       likes: Number(post.likes),
       comments: Number(post.comments),
       shares: Number(post.shares),
     })),
-    revenue: {
-      status: 'unavailable',
-      message: 'Aucune source de paiement réelle vérifiée n’est reliée à ce profil. Les commandes de test sont exclues.',
-    },
   });
 }));
 
@@ -1021,25 +1075,59 @@ router.put('/users/:userId/follow', asyncHandler(async (req, res) => {
     res.status(404).json({ error: 'Ce profil n’existe plus.' });
     return;
   }
-  if (following) {
-    const result = await pool.query(
-      `INSERT INTO social_follows (follower_id, followed_id)
-       SELECT $1, u.clerk_user_id FROM user_profiles u WHERE u.clerk_user_id = $2
-       ON CONFLICT DO NOTHING RETURNING followed_id`,
-      [viewerId(req), followedId],
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO creator_follower_baselines (user_id, follower_count, captured_at)
+       SELECT $1, count(*)::int, clock_timestamp() FROM social_follows WHERE followed_id=$1
+       ON CONFLICT (user_id) DO NOTHING`,
+      [followedId],
     );
-    if (result.rowCount) {
-      await pool.query(
-        `INSERT INTO social_notifications (recipient_id, actor_id, type)
-         SELECT $1, $2, 'follow'
-          WHERE COALESCE((SELECT follows FROM user_preferences WHERE user_id = $1), true)`,
-        [followedId, viewerId(req)],
+    let changed = false;
+    if (following) {
+      const result = await client.query(
+        `INSERT INTO social_follows (follower_id, followed_id)
+         SELECT $1, u.clerk_user_id FROM user_profiles u WHERE u.clerk_user_id = $2
+         ON CONFLICT DO NOTHING RETURNING followed_id`,
+        [viewerId(req), followedId],
       );
+      changed = Boolean(result.rowCount);
+      if (changed) {
+        await client.query(
+          `INSERT INTO creator_follower_events (creator_id, follower_id, event_type, created_at)
+           VALUES ($1, $2, 'follow', clock_timestamp())`,
+          [followedId, viewerId(req)],
+        );
+        await client.query(
+          `INSERT INTO social_notifications (recipient_id, actor_id, type)
+           SELECT $1, $2, 'follow'
+            WHERE COALESCE((SELECT follows FROM user_preferences WHERE user_id = $1), true)`,
+          [followedId, viewerId(req)],
+        );
+      }
+    } else {
+      const result = await client.query(
+        'DELETE FROM social_follows WHERE follower_id = $1 AND followed_id = $2 RETURNING followed_id',
+        [viewerId(req), followedId],
+      );
+      changed = Boolean(result.rowCount);
+      if (changed) {
+        await client.query(
+          `INSERT INTO creator_follower_events (creator_id, follower_id, event_type, created_at)
+           VALUES ($1, $2, 'unfollow', clock_timestamp())`,
+          [followedId, viewerId(req)],
+        );
+      }
     }
-  } else {
-    await pool.query('DELETE FROM social_follows WHERE follower_id = $1 AND followed_id = $2', [viewerId(req), followedId]);
+    await client.query('COMMIT');
+    res.json({ following, changed });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
-  res.json({ following });
 }));
 
 router.get('/conversations', asyncHandler(async (req, res) => {

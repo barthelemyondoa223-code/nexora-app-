@@ -7,8 +7,9 @@ import { pool } from './db.js';
 import videosRouter from './creatorVideos.js';
 import socialRouter from './social.js';
 import { decideMissionApproval } from './aiApprovals.js';
+import { ensureProfileExperienceSchema } from './profileExperienceSchema.js';
 
-type Video = { id: string; owner_id: string; post_id: string | null; featured: boolean; effective_featured?: boolean };
+type Video = { id: string; owner_id: string; post_id: string | null; featured: boolean; is_reel: boolean; effective_featured?: boolean };
 const payload = async <T>(response: Response) => await response.json() as T;
 
 test('creator videos persist, publish once, respect owners/tiers and support offline linked missions', async () => {
@@ -36,10 +37,11 @@ test('creator videos persist, publish once, respect owners/tiers and support off
     method, headers: { 'Content-Type': 'application/json', 'x-fixture-user': owner },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const form = { title: 'Temporary clip', caption: 'Une légende de test', mediaUrl: 'https://example.invalid/video.mp4', posterUrl: null, featured: false };
+  const form = { title: 'Temporary clip', caption: 'Une légende de test', mediaUrl: 'https://example.invalid/video.mp4', posterUrl: null, featured: false, isReel: true };
   const mine = async (owner = first) => payload<{ videos: Video[]; canFeature: boolean; canSimulate: boolean }>(await request('/videos/mine', 'GET', undefined, owner));
   const catalog = async () => payload<{ videos: Video[] }>(await request('/videos/catalog'));
   try {
+    await ensureProfileExperienceSchema();
     await pool.query(`INSERT INTO user_profiles (clerk_user_id,display_name) VALUES ($1,'Temporary creator'),($2,'Temporary creator')`, [first, second]);
     assert.equal((await request('/videos', 'POST', { ...form, ownerId: second })).status, 400);
     assert.equal((await request('/videos', 'POST', { ...form, mediaUrl: 'javascript:alert(1)' })).status, 400);
@@ -60,6 +62,7 @@ test('creator videos persist, publish once, respect owners/tiers and support off
     const video = (await payload<{ video: Video }>(created)).video;
     assert.equal(video.owner_id, first);
     assert.equal(video.post_id, null);
+    assert.equal(video.is_reel, true);
     assert.equal((await mine()).videos.length, 1);
     assert.equal((await mine(second)).videos.length, 0);
     assert.ok(!(await catalog()).videos.some(item => item.id === video.id));
@@ -75,9 +78,10 @@ test('creator videos persist, publish once, respect owners/tiers and support off
     const updated = await request(`/videos/${video.id}`, 'PUT', { ...form, caption: 'Nouvelle légende', posterUrl: 'https://example.invalid/poster.jpg' });
     assert.equal(updated.status, 200);
     assert.equal((await pool.query('SELECT caption FROM social_posts WHERE id=$1', [postIds[0]])).rows[0].caption, 'Nouvelle légende');
-    const feed = await payload<{ posts: { id: string; userId: string; posterUrl: string }[] }>(await request(`/social/posts?postId=${postIds[0]}`));
+    const feed = await payload<{ posts: { id: string; userId: string; posterUrl: string; isReel: boolean }[] }>(await request(`/social/posts?postId=${postIds[0]}`));
     assert.equal(feed.posts[0].userId, first);
     assert.equal(feed.posts[0].posterUrl, 'https://example.invalid/poster.jpg');
+    assert.equal(feed.posts[0].isReel, true);
     const normalPost = await request('/social/posts', 'POST', { caption: 'Autre vidéo', type: 'video', mediaUrl: form.mediaUrl });
     assert.equal(normalPost.status, 201);
     const normalId = (await payload<{ id: string }>(normalPost)).id;

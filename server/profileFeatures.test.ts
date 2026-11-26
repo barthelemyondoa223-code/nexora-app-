@@ -36,8 +36,8 @@ test('profile collections, highlights, views, reposts, shop links and unread cou
     const store=(await pool.query(`INSERT INTO seller_stores(owner_id,name) VALUES($1,'Boutique profile test') RETURNING id`,[owner])).rows[0].id;
     await pool.query(`INSERT INTO seller_products(store_id,name,price_cents,stock,published) VALUES($1,'Produit test réel',1200,2,true)`,[store]);
 
-    const create=async(caption:string,status='published',visibility='public',user=owner,type:'text'|'image'|'video'='text',mediaUrl?:string)=>{
-      const response=await request('/social/posts','POST',{caption,type,mediaUrl,hashtags:[],status,visibility},user);
+    const create=async(caption:string,status='published',visibility='public',user=owner,type:'text'|'image'|'video'='text',mediaUrl?:string,isReel=false)=>{
+      const response=await request('/social/posts','POST',{caption,type,mediaUrl,isReel,hashtags:[],status,visibility},user);
       assert.equal(response.status,201);
       return (await json<{id:string}>(response)).id;
     };
@@ -46,8 +46,10 @@ test('profile collections, highlights, views, reposts, shop links and unread cou
     const privatePost=await create('Publication privée','published','private');
     const draft=await create('Brouillon de profil','draft');
     const publicVideo=await create('Vidéo publique de découverte','published','public',owner,'video','https://example.invalid/demo.mp4');
+    const publicReel=await create('Reel public de découverte','published','public',owner,'video','https://example.invalid/reel.mp4',true);
     const followersVideo=await create('Vidéo du fil suivi','published','followers',owner,'video','https://example.invalid/followers.mp4');
     const candidateVideo=await create('Vidéo du créateur à découvrir','published','public',stranger,'video','https://example.invalid/creator.mp4');
+    assert.equal((await request('/social/posts','POST',{caption:'Reel sur une photo',type:'image',mediaUrl:'https://example.invalid/photo.jpg',isReel:true,hashtags:[]},owner)).status,400);
     await pool.query(`UPDATE social_posts SET hashtags=ARRAY['culture','nexora'] WHERE id=$1`,[publicPost]);
     await pool.query(`UPDATE social_posts SET hashtags=ARRAY['culture','creation'] WHERE id=$1`,[candidateVideo]);
     await pool.query(
@@ -74,21 +76,24 @@ test('profile collections, highlights, views, reposts, shop links and unread cou
     assert.equal(likedProfile.user.likesCount,1);
 
     const publicItems=await json<{posts:Array<{id:string}>}>(await request(`/social/posts?authorId=${owner}`,'GET',undefined,stranger));
-    assert.deepEqual(new Set(publicItems.posts.map(post=>post.id)),new Set([publicPost,publicVideo]));
+    assert.deepEqual(new Set(publicItems.posts.map(post=>post.id)),new Set([publicPost,publicVideo,publicReel]));
     const nonVideoItems=await json<{posts:Array<{id:string;mediaType:string}>}>(await request(`/social/posts?authorId=${owner}&mediaType=non-video`,'GET',undefined,stranger));
     assert.ok(nonVideoItems.posts.some(post=>post.id===publicPost));
     assert.ok(nonVideoItems.posts.every(post=>post.mediaType!=='video'));
+    const reels=await json<{posts:Array<{id:string;mediaType:string;isReel:boolean}>}>(await request(`/social/posts?authorId=${owner}&mediaType=reel`,'GET',undefined,stranger));
+    assert.deepEqual(reels.posts.map(post=>post.id),[publicReel]);
+    assert.ok(reels.posts.every(post=>post.mediaType==='video'&&post.isReel));
     const forYou=await json<{posts:Array<{id:string}>}>(await request('/social/posts?feed=discover&mediaType=video&sort=for-you','GET',undefined,follower));
     assert.ok(forYou.posts.some(post=>post.id===candidateVideo));
     const popular=await json<{posts:Array<{id:string}>}>(await request('/social/posts?feed=discover&mediaType=video&sort=popular','GET',undefined,stranger));
     assert.ok(popular.posts.some(post=>post.id===publicVideo));
     const followerItems=await json<{posts:Array<{id:string}>}>(await request(`/social/posts?authorId=${owner}`,'GET',undefined,follower));
-    assert.deepEqual(new Set(followerItems.posts.map(post=>post.id)),new Set([publicPost,followersPost,publicVideo,followersVideo]));
+    assert.deepEqual(new Set(followerItems.posts.map(post=>post.id)),new Set([publicPost,followersPost,publicVideo,followersVideo,publicReel]));
     const discoveryFeed=await json<{posts:Array<{id:string;mediaType:string}>}>(await request('/social/posts?feed=discover&mediaType=video','GET',undefined,stranger));
     assert.ok(discoveryFeed.posts.some(post=>post.id===publicVideo));
     assert.ok(discoveryFeed.posts.every(post=>post.id!==followersVideo));
     const followingFeed=await json<{posts:Array<{id:string}>}>(await request('/social/posts?feed=following','GET',undefined,follower));
-    assert.deepEqual(new Set(followingFeed.posts.map(post=>post.id)),new Set([publicPost,followersPost,publicVideo,followersVideo]));
+    assert.deepEqual(new Set(followingFeed.posts.map(post=>post.id)),new Set([publicPost,followersPost,publicVideo,followersVideo,publicReel]));
     const emptyFollowingFeed=await json<{posts:Array<{id:string}>}>(await request('/social/posts?feed=following','GET',undefined,stranger));
     assert.equal(emptyFollowingFeed.posts.length,0);
     const drafts=await json<{posts:Array<{id:string;status:string;visibility:string}>}>(await request('/social/posts?collection=drafts','GET',undefined,owner));
@@ -126,21 +131,38 @@ test('profile collections, highlights, views, reposts, shop links and unread cou
     await pool.query(`INSERT INTO social_comments(post_id,author_id,content) VALUES($1,$2,'Commentaire analytics')`,[publicPost,follower]);
     await pool.query(`INSERT INTO social_post_shares(post_id,user_id) VALUES($1,$2)`,[publicPost,follower]);
     const analytics=await json<{
-      summary:{followers:number;posts:number;videos:number;views:number;likes:number;comments:number;shares:number;engagements:number;engagementRate:number|null;newFollowers30d:number;views30d:number};
-      revenue:{status:string;message:string};
+      summary:{followers:number;posts:number;videos:number;reels:number;views:number;likes:number;comments:number;shares:number;engagements:number;engagementRate:number|null;followerChange30d:number;views30d:number};
+      followerTrend:Array<{recordedAt:string;followers:number}>;
+      trendTrackingStartedAt:string;
       topPosts:Array<{id:string}>;
     }>(await request(`/social/users/${owner}/analytics`,'GET',undefined,owner));
     assert.deepEqual({
-      followers:analytics.summary.followers,posts:analytics.summary.posts,videos:analytics.summary.videos,
+      followers:analytics.summary.followers,posts:analytics.summary.posts,videos:analytics.summary.videos,reels:analytics.summary.reels,
       views:analytics.summary.views,likes:analytics.summary.likes,comments:analytics.summary.comments,
       shares:analytics.summary.shares,engagements:analytics.summary.engagements,
-      engagementRate:analytics.summary.engagementRate,newFollowers30d:analytics.summary.newFollowers30d,
+      engagementRate:analytics.summary.engagementRate,followerChange30d:analytics.summary.followerChange30d,
       views30d:analytics.summary.views30d,
-    },{followers:1,posts:7,videos:2,views:2,likes:1,comments:1,shares:1,engagements:3,engagementRate:1.5,newFollowers30d:1,views30d:2});
+    },{followers:1,posts:8,videos:3,reels:1,views:2,likes:1,comments:1,shares:1,engagements:3,engagementRate:1.5,followerChange30d:0,views30d:2});
+    assert.equal(analytics.followerTrend.at(-1)?.followers,1);
+    assert.ok(Number.isFinite(new Date(analytics.trendTrackingStartedAt).getTime()));
     assert.equal(analytics.topPosts[0].id,publicPost);
-    assert.equal(analytics.revenue.status,'unavailable');
-    assert.match(analytics.revenue.message,/commandes de test/);
+    assert.equal('revenue' in analytics,false);
     assert.equal((await request(`/social/users/${owner}/analytics`,'GET',undefined,stranger)).status,403);
+
+    const followed=await json<{following:boolean;changed:boolean}>(await request(`/social/users/${owner}/follow`,'PUT',{following:true},stranger));
+    assert.deepEqual(followed,{following:true,changed:true});
+    const afterFollow=await json<{summary:{followers:number;followerChange30d:number};followerTrend:Array<{followers:number}>}>(await request(`/social/users/${owner}/analytics`,'GET',undefined,owner));
+    assert.equal(afterFollow.summary.followers,2);
+    assert.equal(afterFollow.summary.followerChange30d,1);
+    assert.equal(afterFollow.followerTrend.at(-1)?.followers,2);
+    const duplicateFollow=await json<{changed:boolean}>(await request(`/social/users/${owner}/follow`,'PUT',{following:true},stranger));
+    assert.equal(duplicateFollow.changed,false);
+    const unfollowed=await json<{following:boolean;changed:boolean}>(await request(`/social/users/${owner}/follow`,'PUT',{following:false},stranger));
+    assert.deepEqual(unfollowed,{following:false,changed:true});
+    const afterUnfollow=await json<{summary:{followers:number;followerChange30d:number};followerTrend:Array<{followers:number}>}>(await request(`/social/users/${owner}/analytics`,'GET',undefined,owner));
+    assert.equal(afterUnfollow.summary.followers,1);
+    assert.equal(afterUnfollow.summary.followerChange30d,0);
+    assert.equal(afterUnfollow.followerTrend.at(-1)?.followers,1);
 
     assert.equal((await request(`/social/posts/${publicPost}/repost`,'PUT',{reposted:true},follower)).status,200);
     const reposts=await json<{posts:Array<{id:string;reposted:boolean}>}>(await request(`/social/posts?collection=reposts&authorId=${follower}`,'GET',undefined,follower));

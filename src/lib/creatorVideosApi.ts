@@ -16,6 +16,7 @@ export interface CreatorVideo {
   media_url: string;
   poster_url: string | null;
   featured: boolean;
+  is_reel: boolean;
   post_id: string | null;
   created_at: string;
   updated_at: string;
@@ -76,6 +77,7 @@ export interface CreatorVideoInput {
   mediaUrl: string;
   posterUrl: string | null;
   featured: boolean;
+  isReel: boolean;
 }
 
 export function createCreatorVideo(input: CreatorVideoInput) {

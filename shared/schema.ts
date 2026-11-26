@@ -186,6 +186,7 @@ export const socialPosts = pgTable('social_posts', {
   caption: varchar('caption', { length: 2000 }).notNull(),
   type: socialPostType('type').notNull().default('text'),
   mediaUrl: text('media_url'),
+  isReel: boolean('is_reel').notNull().default(false),
   hashtags: text('hashtags').array().notNull().default([]),
   category: varchar('category', { length: 80 }),
   location: varchar('location', { length: 120 }),
@@ -194,7 +195,11 @@ export const socialPosts = pgTable('social_posts', {
   visibility: socialPostVisibility('visibility').notNull().default('public'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [index('social_posts_created_idx').on(table.createdAt), index('social_posts_author_idx').on(table.authorId)]);
+}, (table) => [
+  index('social_posts_created_idx').on(table.createdAt),
+  index('social_posts_author_idx').on(table.authorId),
+  check('social_posts_reel_video_check', sql`NOT ${table.isReel} OR ${table.type} = 'video'`),
+]);
 
 export const demoVideoSeeds = pgTable('demo_video_seeds', {
   seedKey: varchar('seed_key', { length: 80 }).primaryKey(),
@@ -264,6 +269,23 @@ export const socialFollows = pgTable('social_follows', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex('social_follows_unique').on(table.followerId, table.followedId)]);
 
+export const creatorFollowerBaselines = pgTable('creator_follower_baselines', {
+  userId: text('user_id').primaryKey().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  followerCount: integer('follower_count').notNull().default(0),
+  capturedAt: timestamp('captured_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const creatorFollowerEvents = pgTable('creator_follower_events', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  creatorId: text('creator_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  followerId: text('follower_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  eventType: varchar('event_type', { length: 8 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('creator_follower_events_creator_time_idx').on(table.creatorId, table.createdAt),
+  check('creator_follower_events_type_check', sql`${table.eventType} IN ('follow', 'unfollow')`),
+]);
+
 export const socialConversations = pgTable('social_conversations', {
   id: uuid('id').defaultRandom().primaryKey(),
   participantAId: text('participant_a_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
@@ -306,6 +328,7 @@ export const creatorVideos = pgTable('creator_videos', {
   mediaUrl: text('media_url').notNull(),
   posterUrl: text('poster_url'),
   featured: boolean('featured').notNull().default(false),
+  isReel: boolean('is_reel').notNull().default(false),
   postId: uuid('post_id').unique().references(() => socialPosts.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

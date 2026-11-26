@@ -38,4 +38,43 @@ export async function ensureProfileExperienceSchema() {
       END IF;
     END $$
   `);
+  await pool.query(`
+    ALTER TABLE social_posts
+      ADD COLUMN IF NOT EXISTS is_reel boolean NOT NULL DEFAULT false
+  `);
+  await pool.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='social_posts'::regclass AND conname='social_posts_reel_video_check') THEN
+        ALTER TABLE social_posts ADD CONSTRAINT social_posts_reel_video_check CHECK (NOT is_reel OR type='video');
+      END IF;
+    END $$
+  `);
+  await pool.query(`
+    ALTER TABLE creator_videos
+      ADD COLUMN IF NOT EXISTS is_reel boolean NOT NULL DEFAULT false
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS creator_follower_baselines (
+      user_id text PRIMARY KEY REFERENCES user_profiles(clerk_user_id) ON DELETE CASCADE,
+      follower_count integer NOT NULL DEFAULT 0,
+      captured_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS creator_follower_events (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      creator_id text NOT NULL REFERENCES user_profiles(clerk_user_id) ON DELETE CASCADE,
+      follower_id text NOT NULL REFERENCES user_profiles(clerk_user_id) ON DELETE CASCADE,
+      event_type varchar(8) NOT NULL CHECK (event_type IN ('follow','unfollow')),
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await pool.query(`
+    ALTER TABLE creator_follower_events
+      ALTER COLUMN event_type TYPE varchar(8)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS creator_follower_events_creator_time_idx
+      ON creator_follower_events(creator_id, created_at)
+  `);
 }

@@ -25,6 +25,7 @@ export default function Publish() {
   const [hashtags, setHashtags] = useState('');
   const [category, setCategory] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
+  const [isReel, setIsReel] = useState(false);
   const [location, setLocation] = useState('');
   const [music, setMusic] = useState('');
   const [visibility,setVisibility]=useState<'public'|'followers'|'private'>('public');
@@ -70,6 +71,7 @@ export default function Publish() {
       const createdPost = await createPost({
         caption,
         type,
+        isReel: type === 'video' && isReel,
         mediaUrl: type === 'text' ? undefined : mediaUrl,
         hashtags: hashtags.split(/[,\s]+/).filter(Boolean),
         category: category || undefined,
@@ -153,7 +155,7 @@ export default function Publish() {
       <form onSubmit={handlePublish}>
         <div className="mb-6 grid grid-cols-3 gap-2">
           {postTypes.map(({ key, label, icon: Icon }) => (
-            <button key={key} type="button" onClick={() => setType(key)} aria-pressed={type === key}
+            <button key={key} type="button" onClick={() => { setType(key); if (key !== 'video') setIsReel(false); }} aria-pressed={type === key}
               className={`flex flex-col items-center gap-2 rounded-2xl p-4 ${type === key ? 'glass-strong border border-accent-blue/40 text-white' : 'card text-ink-300'}`}>
               <Icon size={20} /> <span className="text-xs font-medium">{label}</span>
             </button>
@@ -199,6 +201,10 @@ export default function Publish() {
           {type==='image'&&mediaUrl&&isValidMediaUrl(mediaUrl,'image')&&!previewFailed&&
             <img src={mediaUrl} alt="Aperçu de l’image importée" onError={()=>setPreviewFailed(true)} className="max-h-80 w-full rounded-xl bg-ink-900 object-contain"/>}
           {previewFailed&&<p className="rounded-lg border border-accent-orange/20 bg-accent-orange/5 p-3 text-xs text-ink-200" role="status">L’aperçu est indisponible pour ce lien. Vous pouvez quand même enregistrer la publication.</p>}
+          {type === 'video' && <label className="flex items-start gap-3 rounded-xl border border-accent-blue/15 bg-accent-blue/[.035] p-3 text-xs text-ink-200">
+            <input type="checkbox" checked={isReel} onChange={event => setIsReel(event.target.checked)} className="mt-0.5 accent-blue-500" />
+            <span><strong className="block text-white">Classer cette vidéo comme Reel</strong>Le Reel restera un format vidéo distinct dans les publications du profil.</span>
+          </label>}
 
           <label className="block text-sm text-ink-200">
             <span className="mb-2 flex items-center gap-2"><Hash size={15} className="text-accent-blue" /> Hashtags</span>

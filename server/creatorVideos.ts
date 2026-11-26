@@ -27,14 +27,15 @@ function validMediaUrl(value: string,kind:'image'|'video') {
 function parseVideo(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const input = body as Record<string, unknown>;
-  if (Object.keys(input).some(key => !['title', 'caption', 'mediaUrl', 'posterUrl', 'featured'].includes(key))) return null;
+  if (Object.keys(input).some(key => !['title', 'caption', 'mediaUrl', 'posterUrl', 'featured', 'isReel'].includes(key))) return null;
   if (typeof input.title !== 'string' || typeof input.caption !== 'string' || typeof input.mediaUrl !== 'string') return null;
   if (input.featured !== undefined && typeof input.featured !== 'boolean') return null;
+  if (input.isReel !== undefined && typeof input.isReel !== 'boolean') return null;
   if (input.posterUrl !== undefined && input.posterUrl !== null && typeof input.posterUrl !== 'string') return null;
   const title = input.title.trim(), caption = input.caption.trim(), mediaUrl = input.mediaUrl.trim();
   const posterUrl = typeof input.posterUrl === 'string' ? input.posterUrl.trim() : '';
   if (!title || title.length > 160 || !caption || caption.length > 2000 || !validMediaUrl(mediaUrl,'video') || (posterUrl && !validMediaUrl(posterUrl,'image'))) return null;
-  return { title, caption, mediaUrl, posterUrl: posterUrl || null, featured: input.featured === true };
+  return { title, caption, mediaUrl, posterUrl: posterUrl || null, featured: input.featured === true, isReel: input.isReel === true };
 }
 
 // Basic retains its existing unlimited publishing access. No role is assigned here.
@@ -50,8 +51,8 @@ router.get('/mine', wrap(async (req, res) => {
   // Include videos published before the Studio existed, retaining the original
   // post and author, without creating duplicate publications or reactions.
   await pool.query(
-    `INSERT INTO creator_videos (owner_id,title,caption,media_url,post_id,created_at)
-     SELECT author_id,left(caption,160),caption,media_url,id,created_at FROM social_posts
+    `INSERT INTO creator_videos (owner_id,title,caption,media_url,post_id,created_at,is_reel)
+     SELECT author_id,left(caption,160),caption,media_url,id,created_at,is_reel FROM social_posts
      WHERE author_id=$1 AND type='video' AND media_url IS NOT NULL AND status='published'
      ON CONFLICT (post_id) DO NOTHING`, [req.authUserId],
   );
@@ -84,8 +85,8 @@ router.post('/', wrap(async (req, res) => {
   }
   if (input.featured && !canFeature(await getAccountAccess(req.authUserId!))) { res.status(403).json({ error: 'La mise en avant nécessite Business Studio ou un rôle Admin validé.' }); return; }
   const video = await pool.query(
-    `INSERT INTO creator_videos (owner_id, title, caption, media_url, poster_url, featured) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [req.authUserId, input.title, input.caption, input.mediaUrl, input.posterUrl, input.featured],
+    `INSERT INTO creator_videos (owner_id, title, caption, media_url, poster_url, featured, is_reel) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    [req.authUserId, input.title, input.caption, input.mediaUrl, input.posterUrl, input.featured, input.isReel],
   );
   res.status(201).json({ video: video.rows[0] });
 }));
@@ -105,14 +106,14 @@ router.put('/:id', wrap(async (req, res) => {
   try {
     await client.query('BEGIN');
     const result = await client.query(
-      `UPDATE creator_videos SET title=$3,caption=$4,media_url=$5,poster_url=$6,featured=$7,updated_at=now()
+      `UPDATE creator_videos SET title=$3,caption=$4,media_url=$5,poster_url=$6,featured=$7,is_reel=$8,updated_at=now()
        WHERE id=$1 AND owner_id=$2 RETURNING *`,
-      [idOf(req), req.authUserId, input.title, input.caption, input.mediaUrl, input.posterUrl, input.featured],
+      [idOf(req), req.authUserId, input.title, input.caption, input.mediaUrl, input.posterUrl, input.featured, input.isReel],
     );
     const video = result.rows[0];
     if (video?.post_id) await client.query(
-      `UPDATE social_posts SET caption=$3,media_url=$4,updated_at=now() WHERE id=$1 AND author_id=$2`,
-      [video.post_id, req.authUserId, input.caption, input.mediaUrl],
+      `UPDATE social_posts SET caption=$3,media_url=$4,is_reel=$5,updated_at=now() WHERE id=$1 AND author_id=$2`,
+      [video.post_id, req.authUserId, input.caption, input.mediaUrl, input.isReel],
     );
     await client.query('COMMIT');
     if (!video) { res.status(404).json({ error: 'Vidéo introuvable dans votre compte.' }); return; }
@@ -129,8 +130,8 @@ router.post('/:id/publish', wrap(async (req, res) => {
     // Row lock makes publishing idempotent even with concurrent clicks.
     if (!video.post_id) {
       const post = await client.query(
-        `INSERT INTO social_posts (author_id,caption,type,media_url) VALUES ($1,$2,'video',$3) RETURNING id`,
-        [req.authUserId, video.caption, video.media_url],
+        `INSERT INTO social_posts (author_id,caption,type,media_url,is_reel) VALUES ($1,$2,'video',$3,$4) RETURNING id`,
+        [req.authUserId, video.caption, video.media_url, video.is_reel],
       );
       video.post_id = post.rows[0].id;
       await client.query('UPDATE creator_videos SET post_id=$2,updated_at=now() WHERE id=$1', [video.id, video.post_id]);

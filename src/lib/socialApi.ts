@@ -2,6 +2,7 @@ import type { Comment, NotificationItem, User, VideoPost, Conversation, Message 
 
 export interface SocialPost extends VideoPost {
   mediaType: 'text' | 'image' | 'video';
+  isReel: boolean;
   mediaUrl: string | null;
   createdAt: string;
   isFollowing: boolean;
@@ -60,33 +61,33 @@ export interface CreatorAnalytics {
     following: number;
     posts: number;
     videos: number;
+    reels: number;
     views: number;
     likes: number;
     comments: number;
     shares: number;
     engagements: number;
     engagementRate: number | null;
-    newFollowers30d: number;
+    followerChange30d: number;
     views30d: number;
     likes30d: number;
     comments30d: number;
     shares30d: number;
   };
+  followerTrend: Array<{ recordedAt: string; followers: number }>;
+  trendTrackingStartedAt: string;
   audienceCountries: Array<{ countryCode: string; followers: number }>;
   topPosts: Array<{
     id: string;
     caption: string;
     mediaType: 'text' | 'image' | 'video';
+    isReel: boolean;
     visibility: 'public' | 'followers' | 'private';
     views: number;
     likes: number;
     comments: number;
     shares: number;
   }>;
-  revenue: {
-    status: 'unavailable';
-    message: string;
-  };
 }
 
 export interface SocialMessage extends Message {
@@ -113,7 +114,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video' | 'non-video'; collection?: 'posts'|'drafts'|'reposts'; feed?:'discover'|'following'; sort?:'recent'|'popular'|'for-you' } = {}) {
+export function getPosts(options: { mine?: boolean; authorId?: string; query?: string; saved?: boolean; liked?: boolean; postId?: string; mediaType?: 'text' | 'image' | 'video' | 'reel' | 'non-video'; collection?: 'posts'|'drafts'|'reposts'; feed?:'discover'|'following'; sort?:'recent'|'popular'|'for-you' } = {}) {
   const params = new URLSearchParams();
   if (options.mine) params.set('mine', 'true');
   if (options.authorId) params.set('authorId', options.authorId);
@@ -136,6 +137,7 @@ export function recordPostShare(postId: string) {
 export function createPost(input: {
   caption: string;
   type: 'text' | 'image' | 'video';
+  isReel?: boolean;
   mediaUrl?: string;
   hashtags: string[];
   category?: string;

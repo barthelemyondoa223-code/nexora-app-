@@ -3,6 +3,7 @@ import { useApp } from '@/context/AppContext';
 import VideoProductPicker from '@/components/VideoProductPicker';
 import LocalMediaUpload from '@/components/LocalMediaUpload';
 import VideoWatermark from '@/components/VideoWatermark';
+import CreatorFollowerTrendChart from '@/components/CreatorFollowerTrendChart';
 import { isValidMediaUrl } from '@/lib/mediaUrl';
 import { countries, formatNumber } from '@/data';
 import {
@@ -13,8 +14,8 @@ import {
 import { getCreatorAnalytics, type CreatorAnalytics } from '@/lib/socialApi';
 import { ArrowUpRight, BarChart3, Clapperboard, Eye, ExternalLink, Globe2, Heart, LoaderCircle, MessageCircle, Pencil, Plus, RefreshCw, Save, Share2, Star, Trash2, Users, Video, X } from 'lucide-react';
 
-type VideoForm = { title: string; caption: string; mediaUrl: string; posterUrl: string; featured: boolean };
-const initialForm: VideoForm = { title: '', caption: '', mediaUrl: '', posterUrl: '', featured: false };
+type VideoForm = { title: string; caption: string; mediaUrl: string; posterUrl: string; featured: boolean; isReel: boolean };
+const initialForm: VideoForm = { title: '', caption: '', mediaUrl: '', posterUrl: '', featured: false, isReel: false };
 const fieldClass = 'mt-1.5 w-full rounded-xl border border-nexora-500/15 bg-ink-800/70 px-3.5 py-3 text-sm text-white placeholder:text-ink-400 outline-none focus:border-accent-blue/50';
 
 function secureUrl(value: string, required: boolean) {
@@ -85,7 +86,7 @@ export default function CreatorStudio() {
   const openCreate = () => { setEditing(null); setForm(initialForm); setFormError(''); setFormOpen(true); };
   const openEdit = (video: CreatorVideo) => {
     setEditing(video);
-    setForm({ title: video.title, caption: video.caption, mediaUrl: video.media_url, posterUrl: video.poster_url || '', featured: canFeature && video.featured });
+    setForm({ title: video.title, caption: video.caption, mediaUrl: video.media_url, posterUrl: video.poster_url || '', featured: canFeature && video.featured, isReel: video.is_reel });
     setFormError('');
     setFormOpen(true);
   };
@@ -100,7 +101,7 @@ export default function CreatorStudio() {
     setSaving(true);
     const input: CreatorVideoInput = {
       title: form.title.trim(), caption: form.caption.trim(), mediaUrl: form.mediaUrl.trim(),
-      posterUrl: form.posterUrl.trim() || null, featured: canFeature && form.featured,
+      posterUrl: form.posterUrl.trim() || null, featured: canFeature && form.featured, isReel: form.isReel,
     };
     try {
       if (editing) await updateCreatorVideo(editing.id, input);
@@ -137,7 +138,7 @@ export default function CreatorStudio() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 pb-24 lg:px-6 lg:pb-8">
+    <div className="mx-auto max-w-6xl px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:px-6 lg:pb-8">
       <header className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent-blue"><Clapperboard size={14} /> Création vidéo</p>
@@ -208,7 +209,10 @@ export default function CreatorStudio() {
           <label className="block text-xs text-ink-200">Légende<textarea required maxLength={2000} rows={3} value={form.caption} onChange={event => setForm({ ...form, caption: event.target.value })} className={fieldClass} placeholder="Quelques mots sur cette vidéo…" /></label>
           <label className="block text-xs text-ink-200">Lien HTTPS de l’affiche (facultatif)<input type="text" inputMode="url" value={form.posterUrl} onChange={event => setForm({ ...form, posterUrl: event.target.value })} className={fieldClass} placeholder="https://…" /></label>
           <LocalMediaUpload kind="image" accept="image/*" disabled={saving} onUploaded={media=>setForm(current=>({...current,posterUrl:media.url}))}/>
-          <label className={`flex items-start gap-3 rounded-xl border border-nexora-500/15 p-3 text-xs ${canFeature ? 'text-ink-100' : 'text-ink-400'}`}><input type="checkbox" checked={canFeature && form.featured} disabled={!canFeature} onChange={event => setForm({ ...form, featured: event.target.checked })} className="mt-0.5 accent-blue-500" /><span><strong className="block text-ink-100">Mettre en avant</strong>{canFeature ? 'Priorité de présentation dans la vitrine.' : 'Cette option nécessite l’accès Business. Vos vidéos restent publiables sans priorité.'}</span></label>
+           <div className="grid gap-2 sm:grid-cols-2">
+             <label className="flex items-start gap-3 rounded-xl border border-accent-blue/20 bg-accent-blue/[.035] p-3 text-xs text-ink-100"><input type="checkbox" checked={form.isReel} onChange={event => setForm({ ...form, isReel: event.target.checked })} className="mt-0.5 accent-blue-500" /><span><strong className="block">Classer comme Reel</strong>Ce format restera distinct des autres vidéos du profil.</span></label>
+             <label className={`flex items-start gap-3 rounded-xl border border-nexora-500/15 p-3 text-xs ${canFeature ? 'text-ink-100' : 'text-ink-400'}`}><input type="checkbox" checked={canFeature && form.featured} disabled={!canFeature} onChange={event => setForm({ ...form, featured: event.target.checked })} className="mt-0.5 accent-blue-500" /><span><strong className="block text-ink-100">Mettre en avant</strong>{canFeature ? 'Priorité de présentation dans la vitrine.' : 'Cette option nécessite l’accès Business. Vos vidéos restent publiables sans priorité.'}</span></label>
+           </div>
           {secureUrl(form.mediaUrl, true) && form.mediaUrl.trim() && <div><p className="mb-2 text-xs font-medium text-ink-200">Aperçu vidéo</p><VideoPreview video={{ media_url: form.mediaUrl, poster_url: form.posterUrl || null, title: form.title }} compact username={currentUser?.username} /></div>}
           {formError && <p role="alert" className="rounded-lg border border-accent-red/20 p-3 text-xs text-red-200">{formError}</p>}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setFormOpen(false)} disabled={saving} className="rounded-xl glass px-4 py-3 text-sm text-ink-100 disabled:opacity-50">Annuler</button><button type="submit" disabled={saving || !form.title.trim() || !form.mediaUrl.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-accent px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? <><LoaderCircle size={15} className="animate-spin" /> Enregistrement…</> : <><Save size={15} /> {editing ? 'Enregistrer les modifications' : 'Enregistrer le brouillon'}</>}</button></div>
@@ -223,11 +227,12 @@ function StudioAnalytics({analytics}:{analytics:CreatorAnalytics}){
   const interactions=summary.likes+summary.comments+summary.shares;
   const hasData=summary.followers>0||summary.posts>0||summary.views>0||interactions>0||analytics.topPosts.length>0||analytics.audienceCountries.length>0;
   const rate=summary.views===0?null:summary.engagementRate;
+  const followerChange=summary.followerChange30d;
   const metrics=[
     {label:'Vues totales',value:summary.views,detail:`${formatNumber(summary.views30d)} sur 30 jours`,icon:Eye,tint:'text-accent-blue',wash:'bg-accent-blue/10'},
     {label:'Interactions',value:interactions,detail:`${formatNumber(summary.likes30d+summary.comments30d+summary.shares30d)} sur 30 jours`,icon:Heart,tint:'text-accent-purple',wash:'bg-accent-purple/10'},
-    {label:'Abonnés',value:summary.followers,detail:`+${formatNumber(summary.newFollowers30d)} sur 30 jours`,icon:Users,tint:'text-[#91d9f0]',wash:'bg-[#91d9f0]/10'},
-    {label:'Publications',value:summary.posts,detail:`${formatNumber(summary.videos)} vidéos`,icon:BarChart3,tint:'text-[#c3a5ff]',wash:'bg-[#c3a5ff]/10'},
+    {label:'Abonnés',value:summary.followers,detail:`${followerChange>0?'+':''}${formatNumber(followerChange)} net · 30 jours`,icon:Users,tint:'text-[#91d9f0]',wash:'bg-[#91d9f0]/10'},
+    {label:'Publications',value:summary.posts,detail:`${formatNumber(summary.videos)} vidéos · ${formatNumber(summary.reels)} Reels`,icon:BarChart3,tint:'text-[#c3a5ff]',wash:'bg-[#c3a5ff]/10'},
   ];
   return <div className="space-y-4">
     {!hasData&&<div className="rounded-xl border border-dashed border-white/10 bg-white/[.015] px-4 py-5 text-center"><p className="text-sm font-medium text-ink-100">Vos performances démarrent ici.</p><p className="mt-1 text-xs text-ink-400">Les statistiques apparaîtront dès que votre activité aura généré des vues ou des interactions.</p></div>}
@@ -238,12 +243,17 @@ function StudioAnalytics({analytics}:{analytics:CreatorAnalytics}){
       </article>;})}
     </div>
 
+    <article className="rounded-2xl border border-white/[.07] bg-[#090f1d]/65 p-4 sm:p-5">
+      <div className="mb-3"><h3 className="text-sm font-semibold text-white">Évolution des abonnés</h3><p className="mt-1 text-[11px] text-ink-400">Historique mesuré à partir des abonnements et désabonnements enregistrés.</p></div>
+      <CreatorFollowerTrendChart points={analytics.followerTrend} trackingStartedAt={analytics.trendTrackingStartedAt} />
+    </article>
+
     <div className="grid gap-3 lg:grid-cols-[1.2fr_.8fr]">
       <article className="rounded-2xl border border-white/[.07] bg-[#090f1d]/65 p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Contenus les plus performants</h3><p className="mt-1 text-[11px] text-ink-400">Classement fourni par vos statistiques de contenu.</p></div><span className="rounded-full border border-accent-blue/15 bg-accent-blue/[.06] px-2.5 py-1 text-[10px] font-semibold text-accent-blue">{analytics.topPosts.length} contenu{analytics.topPosts.length===1?'':'s'}</span></div>
         {analytics.topPosts.length?<div className="mt-3 divide-y divide-white/[.06]">{[...analytics.topPosts].sort((a,b)=>b.views-a.views).map((post,index)=><div key={post.id} className="flex items-center gap-3 py-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[.06] bg-white/[.03] font-mono text-[10px] text-ink-300">{String(index+1).padStart(2,'0')}</span>
-          <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-ink-100">{post.caption||'Publication sans légende'}</p><p className="mt-1 text-[10px] text-ink-400">{post.mediaType==='video'?'Vidéo':post.mediaType==='image'?'Image':'Publication'} · {post.visibility==='public'?'Public':post.visibility==='followers'?'Abonnés':'Privé'}</p></div>
+           <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-ink-100">{post.caption||'Publication sans légende'}</p><p className="mt-1 text-[10px] text-ink-400">{post.isReel?'Reel':post.mediaType==='video'?'Vidéo':post.mediaType==='image'?'Image':'Publication'} · {post.visibility==='public'?'Public':post.visibility==='followers'?'Abonnés':'Privé'}</p></div>
           <div className="grid shrink-0 grid-cols-2 gap-x-3 gap-y-1 text-[10px] text-ink-300"><span><Eye size={11} className="mr-1 inline text-accent-blue"/>{formatNumber(post.views)}</span><span><Heart size={11} className="mr-1 inline text-accent-purple"/>{formatNumber(post.likes)}</span><span><MessageCircle size={11} className="mr-1 inline"/>{formatNumber(post.comments)}</span><span><Share2 size={11} className="mr-1 inline"/>{formatNumber(post.shares)}</span></div>
         </div>)}</div>:<div className="mt-4 rounded-xl border border-dashed border-white/[.08] py-7 text-center text-xs text-ink-400">Aucun contenu classé pour le moment.</div>}
       </article>
@@ -255,8 +265,5 @@ function StudioAnalytics({analytics}:{analytics:CreatorAnalytics}){
       </article>
     </div>
 
-    <aside className="flex gap-3 rounded-xl border border-accent-purple/15 bg-accent-purple/[.045] px-4 py-3.5" role="note">
-      <span className="mt-0.5 h-fit rounded-lg bg-accent-purple/10 p-1.5 text-accent-purple"><Share2 size={14}/></span><div><p className="text-xs font-semibold text-white">Revenus</p><p className="mt-1 text-xs leading-5 text-ink-300">{analytics.revenue.message}</p></div>
-    </aside>
   </div>;
 }
