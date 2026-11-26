@@ -57,11 +57,15 @@ const CATALOG_QUERY = `#graphql
 `;
 
 const PRODUCT_QUERY = `#graphql
-  query NexoraProduct($handle: String!) {
+  query NexoraProduct($handle: String!, $after: String) {
+    shop { name primaryDomain { url } }
     product(handle: $handle) {
       id handle title description productType vendor tags
       featuredImage { url altText }
-      images(first: 20) { nodes { url altText } }
+      images(first: 100, after: $after) {
+        nodes { url altText }
+        pageInfo { hasNextPage endCursor }
+      }
       variants(first: 100) {
         nodes {
           id title availableForSale
@@ -222,22 +226,38 @@ router.get('/product', asyncHandler(async (req, res) => {
     res.status(400).json({ error: 'Référence de produit invalide.' });
     return;
   }
-  const catalog = await getCatalog();
-  if (catalog.connectionStatus !== 'connected') {
-    res.status(503).json({ error: catalog.connectionMessage });
-    return;
-  }
-  const cachedProduct = catalog.products.find((product) => product.handle === handle);
-  if (cachedProduct) {
-    res.json({ store: catalog.store, product: cachedProduct });
-    return;
-  }
-  const result = await shopifyStorefrontRequest<{ product: ShopifyProduct | null }>(PRODUCT_QUERY, { handle });
+  type ProductDetailResult = {
+    shop: { name: string; primaryDomain: { url: string } };
+    product: (ShopifyProduct & {
+      images: ShopifyProduct['images'] & {
+        pageInfo: { hasNextPage: boolean; endCursor: string | null };
+      };
+    }) | null;
+  };
+  const result = await shopifyStorefrontRequest<ProductDetailResult>(PRODUCT_QUERY, { handle });
   if (!result.product) {
     res.status(404).json({ error: 'Ce produit n’est pas disponible dans la boutique.' });
     return;
   }
-  res.json({ store: catalog.store, product: normalizeProduct(result.product, catalog.store.name) });
+  let pageInfo = result.product.images.pageInfo;
+  const cursors = new Set<string>();
+  while (pageInfo.hasNextPage) {
+    if (!pageInfo.endCursor || cursors.has(pageInfo.endCursor)) {
+      throw new Error('La pagination des images Shopify est invalide.');
+    }
+    cursors.add(pageInfo.endCursor);
+    const next = await shopifyStorefrontRequest<ProductDetailResult>(PRODUCT_QUERY, { handle, after: pageInfo.endCursor });
+    if (!next.product) {
+      res.status(404).json({ error: 'Ce produit n’est plus disponible dans la boutique.' });
+      return;
+    }
+    result.product.images.nodes.push(...next.product.images.nodes);
+    pageInfo = next.product.images.pageInfo;
+  }
+  res.json({
+    store: { name: result.shop.name, storefrontUrl: result.shop.primaryDomain.url },
+    product: normalizeProduct(result.product, result.shop.name),
+  });
 }));
 
 router.post('/checkout', requireAuthenticatedUser, previewCheckoutGuard, asyncHandler(async (req, res) => {

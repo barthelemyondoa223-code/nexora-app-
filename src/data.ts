@@ -20,6 +20,9 @@ export const formatNumber = (value: number): string => (
 );
 
 export const formatPrice = (price: number, currency = 'USD'): string => {
+  if (currency === 'XAF' || currency === 'XOF') {
+    return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(price)} FCFA`;
+  }
   try {
     return new Intl.NumberFormat('fr-FR', { style: 'currency', currency }).format(price);
   } catch {

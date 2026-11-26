@@ -1,14 +1,19 @@
 import { ArrowRight } from 'lucide-react';
 import { formatPrice } from '@/data';
 import type { Product } from '@/types';
+import { productDetailPath } from '@/lib/productRoutes';
 
 export function ShopifyProductCard({ product, onClick }: { product: Product; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <a
+      href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${productDetailPath(product.handle || product.id)}`}
+      onClick={event => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        onClick();
+      }}
       aria-label={`Voir ${product.name}`}
-      className="card card-hover group w-full overflow-hidden rounded-2xl text-left"
+      className="card card-hover group block w-full overflow-hidden rounded-2xl text-left"
     >
       <div className="aspect-square overflow-hidden bg-ink-800">
         <img
@@ -28,6 +33,6 @@ export function ShopifyProductCard({ product, onClick }: { product: Product; onC
           </span>
         </div>
       </div>
-    </button>
+    </a>
   );
 }

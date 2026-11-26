@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import { useClerk, useUser } from '@clerk/react';
+import { useLocation } from 'wouter';
+import { productDetailPath, productHandleFromPath } from '@/lib/productRoutes';
 import type { Page, CartItem, Product, User } from '@/types';
 import { countries } from '@/data';
 import { fetchSubscription, setTestPlan } from '@/lib/subscriptionsApi';
@@ -70,12 +72,22 @@ interface AppState {
 const AppContext = createContext<AppState | undefined>(undefined);
 
 export function AppProvider({ children }: { children: ReactNode }) {
+  const [location, setLocation] = useLocation();
   const { isLoaded, isSignedIn, user } = useUser();
   const clerkUserId = user?.id;
   const { signOut } = useClerk();
   const [page, setPage] = useState<Page>('home');
   const [pageData, setPageData] = useState<PageData | null>(null);
   const [history, setHistory] = useState<{ page: Page; data: PageData | null }[]>([]);
+  useEffect(() => {
+    const productHandle = productHandleFromPath(location);
+    if (productHandle !== null) {
+      setPage('product');
+      setPageData({ productId: productHandle });
+    } else if (location === '/user-portal') {
+      setPage(current => current === 'product' ? 'marketplace' : current);
+    }
+  }, [location]);
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -208,8 +220,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHistory((items) => [...items, { page, data: pageData }]);
     setPage(nextPage);
     setPageData(data ?? null);
+    if (nextPage === 'product' && typeof data?.productId === 'string') {
+      setLocation(productDetailPath(data.productId));
+    } else if (productHandleFromPath(location) !== null) {
+      setLocation('/user-portal');
+    }
     window.scrollTo({ top: 0 });
-  }, [page, pageData]);
+  }, [page, pageData, location, setLocation]);
 
   const goBack = useCallback(() => {
     setHistory((items) => {

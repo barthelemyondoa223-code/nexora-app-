@@ -127,7 +127,7 @@ function ClerkRoutes() {
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
         <Route path="/" component={HomeRedirect} />
-        <Route path="/user-portal" component={UserPortal} />
+        <Route path="/user-portal/*?" component={UserPortal} />
         <Route component={() => <Redirect to="/" />} />
       </Switch>
     </ClerkProvider>
