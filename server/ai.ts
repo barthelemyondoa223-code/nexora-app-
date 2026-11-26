@@ -8,6 +8,10 @@ import { getAccountAccess, internalTestEnabled, requireEntitlement } from './ent
 import { createLocalMission } from './aiSimulation.js';
 import { decideMissionApproval } from './aiApprovals.js';
 import { isSensitiveAction } from '../shared/aiMissionPolicy.js';
+import {
+  AiProviderError, getRoutedProviderStatus, isAgentProviderAvailable, routeAgentMessages,
+  type AiProviderMessage,
+} from './aiProviders.js';
 
 const router = Router();
 const modelsCacheMs = 60_000;
@@ -137,8 +141,7 @@ function extractText(content: unknown): string {
   return '';
 }
 
-async function complete(messages: ChatMessage[], agentId?: string, toolContext?: string) {
-  const available = await getModels();
+function buildPromptMessages(messages: ChatMessage[], agentId?: string, toolContext?: string): AiProviderMessage[] {
   const agent = agentId ? aiAgentDefinitions.find((item) => item.id === agentId) : undefined;
   const assistantName = agent?.name ?? 'NEXORA AI';
   const agentInstructions = agent?.instructions ?? 'Aide les créateurs et vendeurs à analyser des informations fournies et à rédiger des brouillons utiles.';
@@ -151,16 +154,26 @@ async function complete(messages: ChatMessage[], agentId?: string, toolContext?:
     'Pour toute action externe, financière, liée à un compte, irréversible ou de publication, produis au besoin un brouillon ou un plan et précise qu’une validation humaine et un outil autorisé sont nécessaires.',
     'N’invente ni données internes, ni résultats d’outils, ni métriques. Réponds dans la langue de la demande.',
   ].join('\n');
+  return [
+    { role: 'system', content: systemMessage },
+    ...(toolContext ? [{ role: 'user' as const, content: `Données commerciales réelles (lecture seule) :\n${toolContext}` }] : []),
+    ...messages,
+  ];
+}
+
+async function complete(messages: ChatMessage[], agentId?: string, toolContext?: string) {
+  return routeAgentMessages(buildPromptMessages(messages, agentId, toolContext), agentId);
+}
+
+async function completeWithXai(messages: ChatMessage[], agentId?: string, toolContext?: string) {
+  const available = await getModels();
+  const promptMessages = buildPromptMessages(messages, agentId, toolContext);
   const result = await xaiRequest<{
     choices?: Array<{ message?: { content?: unknown } }>;
     usage?: XaiUsage;
   }>('/v1/chat/completions', {
     model: available.selectedModel,
-    messages: [
-      { role: 'system', content: systemMessage },
-      ...(toolContext ? [{ role: 'user' as const, content: `Données commerciales réelles (lecture seule) :\n${toolContext}` }] : []),
-      ...messages,
-    ],
+    messages: promptMessages,
     temperature: 0.6,
     max_completion_tokens: 1200,
   });
@@ -170,6 +183,7 @@ async function complete(messages: ChatMessage[], agentId?: string, toolContext?:
   return {
     reply,
     model: available.selectedModel,
+    provider: 'xAI' as const,
     usage: {
       promptTokens: usage.prompt_tokens ?? 0,
       completionTokens: usage.completion_tokens ?? 0,
@@ -305,16 +319,7 @@ router.get('/status', asyncHandler(async (req, res) => {
     res.status(429).json({ error: 'Limite de vérification atteinte. Réessayez dans une minute.' });
     return;
   }
-  try {
-    const available = await getModels();
-    res.json({ provider: 'xAI', status: 'available', model: available.selectedModel, models: available.modelIds });
-  } catch (error) {
-    if (error instanceof ProviderError) {
-      res.json({ provider: 'xAI', status: error.code === 'xai_credits' ? 'credits_required' : 'unavailable', error: error.message });
-      return;
-    }
-    res.json({ provider: 'xAI', status: 'unavailable', error: 'Le statut du service xAI n’a pas pu être vérifié.' });
-  }
+  res.json(getRoutedProviderStatus());
 }));
 
 router.post('/chat', requireEntitlement('basicAgents'), asyncHandler(async (req, res) => {
@@ -363,7 +368,9 @@ router.post('/chat', requireEntitlement('basicAgents'), asyncHandler(async (req,
     );
     res.json(output);
   } catch (error) {
-    const failure = error instanceof ProviderError ? error : new ProviderError('La réponse IA n’a pas pu être générée.', 502, 'ai_unknown');
+    const failure = error instanceof ProviderError || error instanceof AiProviderError
+      ? error
+      : new ProviderError('La réponse IA n’a pas pu être générée.', 502, 'ai_unknown');
     res.status(failure.status).json({ error: failure.message, code: failure.code });
   }
 }));
@@ -399,16 +406,7 @@ router.get('/command-center', requireEntitlement('commandCenter'), asyncHandler(
     ),
   ]);
 
-  let model = { provider: 'xAI', status: 'local_only', model: null as string | null, models: [] as string[], error: 'Mode local : aucun appel xAI, même pour vérifier les modèles. L’accès réel reste non vérifié; les erreurs 403 ou crédits ne sont pas résolues par la simulation.' };
-  if (req.query.localOnly === 'false') {
-    try {
-      const available = await getModels();
-      model = { provider: 'xAI', status: 'available', model: available.selectedModel, models: available.modelIds, error: '' };
-    } catch (error) {
-      model.error = error instanceof ProviderError ? error.message : 'Le statut xAI ne peut pas être vérifié.';
-      model.status = error instanceof ProviderError && error.code === 'xai_credits' ? 'credits_required' : 'unavailable';
-    }
-  }
+  const model = getRoutedProviderStatus();
 
   const statuses = new Map<string, string>(settings.rows.map((row) => [row.agent_id, row.status]));
   res.json({
@@ -418,7 +416,7 @@ router.get('/command-center', requireEntitlement('commandCenter'), asyncHandler(
       return {
         ...publicAgent,
         tools: agent.id === 'commerce' && !['seller', 'admin'].includes(account.role) ? ['read_own_seller_catalog'] : [...agent.tools],
-        status: statuses.get(agent.id) === 'paused' ? 'paused' : model.status === 'available' ? 'active' : 'standby',
+        status: statuses.get(agent.id) === 'paused' ? 'paused' : isAgentProviderAvailable(agent.id, model.providers) ? 'active' : 'standby',
       };
     }),
     model,
@@ -528,7 +526,7 @@ router.post('/missions', requireEntitlement('commandCenter'), asyncHandler(async
       `INSERT INTO ai_mission_logs (owner_id, mission_id, agent_id, kind, action)
        VALUES ($1, $2, $3, $4, $5)`,
       [owner, missionRow.id, agentId, approvalRequired ? 'warning' : 'info',
-        approvalRequired ? 'Mission retenue pour validation humaine; aucune action externe n’a été exécutée.' : 'Mission créée; préparation de la demande au modèle xAI.'],
+         approvalRequired ? 'Mission retenue pour validation humaine; aucune action externe n’a été exécutée.' : 'Mission créée; le fournisseur IA sera choisi selon le rôle de l’agent.'],
     );
     if (approvalRequired) {
       const approval = await client.query(
@@ -581,9 +579,12 @@ router.post('/missions', requireEntitlement('commandCenter'), asyncHandler(async
       toolContext = JSON.stringify({ source: 'Catalogue Nexora du demandeur', currency: 'USD', products: ownProducts.rows });
       toolsUsed = ['read_own_seller_catalog'];
     }
-    const output = await complete([
+    const prompt = [
       { role: 'user', content: `Mission: ${title}\nPriorité: ${priority}\n\nConsigne:\n${description}` },
-    ], agentId, toolContext);
+    ] satisfies ChatMessage[];
+    const output = useShopifyData
+      ? await completeWithXai(prompt, agentId, toolContext)
+      : await complete(prompt, agentId, toolContext);
     const updated = await pool.query(
       `UPDATE ai_missions
           SET status = 'done', result = $3, prompt_tokens = $4, completion_tokens = $5, tools_used = $6,
@@ -601,13 +602,21 @@ router.post('/missions', requireEntitlement('commandCenter'), asyncHandler(async
       ),
       pool.query(
         `INSERT INTO ai_mission_logs (owner_id, mission_id, agent_id, kind, action)
-         VALUES ($1, $2, $3, 'success', $4)`,
-        [owner, mission.id, agentId, `Mission terminée par ${output.model}.`],
+          VALUES ($1, $2, $3, 'success', $4)`,
+         [owner, mission.id, agentId, `Mission terminée par ${output.provider} (${output.model})${'fallbackFrom' in output && output.fallbackFrom ? ` après bascule depuis ${output.fallbackFrom}` : ''}.`],
       ),
     ]);
-    res.status(201).json({ mission: serializeMission(updated.rows[0]), model: output.model, usage: output.usage });
+    res.status(201).json({
+      mission: serializeMission(updated.rows[0]),
+      provider: output.provider,
+      model: output.model,
+      ...('fallbackFrom' in output && output.fallbackFrom ? { fallbackFrom: output.fallbackFrom } : {}),
+      usage: output.usage,
+    });
   } catch (error) {
-    const failure = error instanceof ProviderError ? error : new ProviderError('La mission n’a pas pu être exécutée.', 502, 'ai_unknown');
+    const failure = error instanceof ProviderError || error instanceof AiProviderError
+      ? error
+      : new ProviderError('La mission n’a pas pu être exécutée.', 502, 'ai_unknown');
     await Promise.all([
       pool.query(
         `UPDATE ai_missions

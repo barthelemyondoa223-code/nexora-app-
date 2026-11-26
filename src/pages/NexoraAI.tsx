@@ -11,6 +11,8 @@ interface ChatMsg {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  provider?: string;
+  fallbackFrom?: string;
 }
 
 const starterPrompts = [
@@ -25,13 +27,14 @@ const starterPrompts = [
 const welcome: ChatMsg = {
   id: 'welcome',
   role: 'assistant',
-  text: 'Bonjour. Je suis NEXORA AI, propulsé par xAI lorsque le service est disponible. Je peux rédiger, analyser ou structurer vos idées. Je ne réalise aucune action externe.',
+  text: 'Bonjour. Je suis NEXORA AI. DeepSeek traite les demandes de code et de raisonnement; Gemini prend en charge la rédaction et sert de secours. Je ne réalise aucune action externe.',
 };
 
 export default function NexoraAI() {
   const { subscription, navigate } = useApp();
   const [agentId, setAgentId] = useState('creator');
   const availableAgents = aiAgentDefinitions.filter(agent => subscription?.access.advancedAgents || ['creator', 'support'].includes(agent.id));
+  const isWritingTask = ['creator', 'marketing', 'support'].includes(agentId);
   const [messages, setMessages] = useState<ChatMsg[]>([welcome]);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
@@ -46,7 +49,7 @@ export default function NexoraAI() {
     try {
       setStatus(await getAiStatus());
     } catch (failure) {
-      setStatus({ provider: 'xAI', status: 'unavailable', error: failure instanceof Error ? failure.message : 'Le statut xAI ne peut pas être vérifié.' });
+      setStatus({ provider: 'DeepSeek + Gemini', status: 'unavailable', error: failure instanceof Error ? failure.message : 'Le statut des fournisseurs IA ne peut pas être vérifié.' });
     } finally {
       setStatusLoading(false);
     }
@@ -57,7 +60,10 @@ export default function NexoraAI() {
 
   const handleSend = async (text?: string) => {
     const content = (text ?? input).trim();
-    if (!content || thinking || status?.status !== 'available' || !subscription?.access.basicAgents) return;
+    const selectedProviderReady = isWritingTask
+      ? status?.providers?.geminiConfigured ?? status?.status === 'available'
+      : (status?.providers?.deepseekConfigured || status?.providers?.geminiConfigured) ?? status?.status === 'available';
+    if (!content || thinking || status?.status !== 'available' || !selectedProviderReady || !subscription?.access.basicAgents) return;
     if (content.length > 4_000) {
       setError('Votre message dépasse la limite de 4 000 caractères.');
       return;
@@ -74,9 +80,12 @@ export default function NexoraAI() {
     setThinking(true);
     try {
       const response = await sendAiMessage(conversation, agentId);
-      setMessages(previous => [...previous, { id: `a_${crypto.randomUUID()}`, role: 'assistant', text: response.reply }]);
+      setMessages(previous => [...previous, {
+        id: `a_${crypto.randomUUID()}`, role: 'assistant', text: response.reply,
+        provider: response.provider, fallbackFrom: response.fallbackFrom,
+      }]);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'La réponse xAI n’a pas pu être générée.');
+      setError(failure instanceof Error ? failure.message : 'La réponse IA n’a pas pu être générée.');
       void refreshStatus();
     } finally {
       setThinking(false);
@@ -93,7 +102,12 @@ export default function NexoraAI() {
     }
   };
 
-  const canSend = status?.status === 'available' && !thinking && Boolean(input.trim());
+  const selectedProviderReady = isWritingTask
+    ? status?.providers?.geminiConfigured ?? status?.status === 'available'
+    : (status?.providers?.deepseekConfigured || status?.providers?.geminiConfigured) ?? status?.status === 'available';
+  const canUseSelectedAgent = status?.status === 'available' && selectedProviderReady;
+  const canSend = canUseSelectedAgent && !thinking && Boolean(input.trim());
+  const missingSelectedProvider = isWritingTask ? 'GOOGLE_API_KEY manque pour les agents de rédaction.' : 'Configurez DEEPSEEK_API_KEY ou GOOGLE_API_KEY pour cet agent.';
 
   if (!subscription?.access.basicAgents) return <div className="mx-auto max-w-3xl px-4 py-10">
     <h1 className="text-2xl font-bold text-white">Agents NEXORA AI</h1>
@@ -114,28 +128,28 @@ export default function NexoraAI() {
         <div className="glow-purple flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-purple"><Bot size={25} className="text-white" /></div>
         <div>
           <h1 className="font-display text-2xl font-bold text-gradient">NEXORA AI</h1>
-          <p className="text-sm text-ink-300">Assistant réel via xAI</p>
+          <p className="text-sm text-ink-300">DeepSeek pour le raisonnement · Gemini pour la rédaction</p>
         </div>
       </div>
 
-      <div className={`mb-5 flex items-start gap-3 rounded-2xl border p-4 ${status?.status === 'available' ? 'border-accent-green/20 bg-accent-green/5' : 'border-accent-orange/20 bg-accent-orange/5'}`}>
-        {status?.status === 'available' ? <Sparkles size={17} className="mt-0.5 shrink-0 text-accent-green" /> : <AlertCircle size={17} className="mt-0.5 shrink-0 text-accent-orange" />}
+        <div className={`mb-5 flex items-start gap-3 rounded-2xl border p-4 ${canUseSelectedAgent ? 'border-accent-green/20 bg-accent-green/5' : 'border-accent-orange/20 bg-accent-orange/5'}`}>
+        {canUseSelectedAgent ? <Sparkles size={17} className="mt-0.5 shrink-0 text-accent-green" /> : <AlertCircle size={17} className="mt-0.5 shrink-0 text-accent-orange" />}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-white">
-            {statusLoading ? 'Vérification de xAI…' : status?.status === 'available' ? `xAI disponible · ${status.model}` : 'NEXORA AI est temporairement indisponible'}
+            {statusLoading ? 'Vérification de la configuration…' : canUseSelectedAgent ? `${status?.provider} configurés · ${status.model}` : 'Fournisseur requis non configuré'}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-ink-200">
-            {statusLoading ? 'Le serveur vérifie le connecteur sécurisé.' : status?.status === 'available' ? 'Les demandes sont envoyées au modèle côté serveur. Aucune action externe n’est exécutée.' : status?.error || 'Le connecteur xAI ne peut pas être joint.'}
+            {statusLoading ? 'Le serveur vérifie les Secrets sans appeler les fournisseurs.' : canUseSelectedAgent ? 'Les demandes sont routées côté serveur. Aucune action externe n’est exécutée.' : missingSelectedProvider}
           </p>
         </div>
-        <button onClick={() => void refreshStatus()} disabled={statusLoading} aria-label="Vérifier à nouveau xAI" className="rounded-lg p-2 text-ink-200 hover:bg-ink-700/40 disabled:opacity-50"><RefreshCw size={15} className={statusLoading ? 'animate-spin' : ''} /></button>
+        <button onClick={() => void refreshStatus()} disabled={statusLoading} aria-label="Actualiser les fournisseurs" className="rounded-lg p-2 text-ink-200 hover:bg-ink-700/40 disabled:opacity-50"><RefreshCw size={15} className={statusLoading ? 'animate-spin' : ''} /></button>
       </div>
 
       <div className="mb-5 grid grid-cols-3 gap-2 md:grid-cols-6">
         {starterPrompts.map(item => {
           const Icon = item.icon;
           return (
-            <button key={item.id} onClick={() => void handleSend(item.prompt)} disabled={status?.status !== 'available' || thinking}
+            <button key={item.id} onClick={() => void handleSend(item.prompt)} disabled={!canUseSelectedAgent || thinking}
               className="card card-hover flex flex-col items-center gap-2 rounded-2xl p-3 text-center disabled:cursor-not-allowed disabled:opacity-50">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-purple"><Icon size={16} className="text-white" /></span>
               <span className="text-[10px] font-medium text-ink-100">{item.label}</span>
@@ -151,12 +165,13 @@ export default function NexoraAI() {
               {message.role === 'assistant' && <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-purple"><Sparkles size={15} className="text-white" /></div>}
               <div className={`relative max-w-[82%] rounded-2xl px-4 py-3 ${message.role === 'user' ? 'rounded-br-md bg-gradient-accent text-white' : 'rounded-bl-md glass text-ink-100'}`}>
                 <p className="whitespace-pre-wrap pr-4 text-sm">{message.text}</p>
+                {message.provider && <p className="mt-2 text-[10px] text-ink-400">{message.provider}{message.fallbackFrom ? ` · secours (${message.fallbackFrom})` : ''}</p>}
                 {message.role === 'assistant' && message.id !== welcome.id && <button onClick={() => void handleCopy(message.id, message.text)} aria-label="Copier la réponse" className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg glass">{copiedId === message.id ? <Check size={12} className="text-accent-green" /> : <Copy size={12} className="text-ink-200" />}</button>}
               </div>
             </div>
           ))}
 
-          {thinking && <div role="status" className="flex items-center gap-3 text-xs text-ink-200"><Sparkles size={16} className="animate-pulse text-accent-purple" />Réponse en cours depuis xAI…</div>}
+          {thinking && <div role="status" className="flex items-center gap-3 text-xs text-ink-200"><Sparkles size={16} className="animate-pulse text-accent-purple" />Réponse IA en cours…</div>}
           {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-xs text-red-200"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</div>}
           <div ref={endRef} />
         </div>
@@ -164,8 +179,8 @@ export default function NexoraAI() {
         <div className="flex items-center gap-2 border-t border-nexora-500/15 p-3">
           <input value={input} maxLength={4000} onChange={event => setInput(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void handleSend(); } }}
-            placeholder={status?.status === 'available' ? 'Posez votre question à NEXORA AI…' : 'xAI indisponible; vérifiez le statut ci-dessus'}
-            disabled={status?.status !== 'available' || thinking}
+            placeholder={canUseSelectedAgent ? 'Posez votre question à NEXORA AI…' : missingSelectedProvider}
+            disabled={!canUseSelectedAgent || thinking}
             className="flex-1 rounded-full border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white outline-none placeholder:text-ink-300 focus:border-accent-blue/40 disabled:opacity-50" />
           <button onClick={() => void handleSend()} disabled={!canSend} aria-label="Envoyer le message" className="glow-purple flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-purple disabled:cursor-not-allowed disabled:opacity-40"><Send size={18} className="text-white" /></button>
         </div>
@@ -173,7 +188,7 @@ export default function NexoraAI() {
 
       <div className="mt-4 flex items-start gap-2 rounded-xl glass p-3 text-xs text-ink-200">
         <FileText size={14} className="mt-0.5 shrink-0 text-accent-purple" />
-        <p>Les conversations passent par le serveur et le connecteur xAI; les clés ne sont jamais envoyées au navigateur. Évitez de transmettre des données sensibles.</p>
+        <p>Les conversations passent par le serveur vers DeepSeek ou Google AI selon l’agent. Les clés restent côté serveur. Évitez de transmettre des données sensibles.</p>
       </div>
     </div>
   );

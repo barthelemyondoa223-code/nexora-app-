@@ -8,10 +8,11 @@ export interface AiMessage {
 }
 
 export interface AiStatus {
-  provider: 'xAI';
+  provider: 'DeepSeek + Gemini';
   status: 'available' | 'credits_required' | 'unavailable' | 'local_only';
   model?: string;
   models?: string[];
+  providers?: { deepseekConfigured: boolean; geminiConfigured: boolean };
   error?: string;
 }
 
@@ -100,7 +101,7 @@ export function getAiStatus() {
 }
 
 export function sendAiMessage(messages: AiMessage[], agentId?: string) {
-  return request<{ reply: string; model: string; usage: { promptTokens: number; completionTokens: number; totalTokens: number } }>('/chat', {
+  return request<{ reply: string; model: string; provider: string; fallbackFrom?: string; usage: { promptTokens: number; completionTokens: number; totalTokens: number } }>('/chat', {
     method: 'POST',
     body: JSON.stringify({ messages, agentId }),
   });
@@ -118,7 +119,7 @@ export function setAiAgentStatus(agentId: string, status: 'active' | 'paused') {
 }
 
 export function createAiMission(input: { agentId: string; title: string; description: string; priority: MissionPriority; useShopifyData?: boolean; executionMode?: 'xai' | 'local_test'; requireApproval?: boolean }) {
-  return request<{ mission: AiMission; approval?: AiApproval; model?: string; usage?: { totalTokens: number } }>('/missions', {
+  return request<{ mission: AiMission; approval?: AiApproval; provider?: string; model?: string; fallbackFrom?: string; usage?: { totalTokens: number } }>('/missions', {
     method: 'POST',
     body: JSON.stringify(input),
   });

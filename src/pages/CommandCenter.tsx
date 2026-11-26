@@ -120,7 +120,7 @@ export default function CommandCenter() {
       setMissionDescription('');
       showToast(result.approval
         ? result.mission.executionMode === 'local_test' ? 'Simulation locale en attente d’approbation de test.' : 'Mission mise en attente d’approbation humaine.'
-        : result.mission.executionMode === 'local_test' ? 'Simulation locale terminée, sans appel xAI.' : 'Mission envoyée à xAI.');
+        : result.mission.executionMode === 'local_test' ? 'Simulation locale terminée, sans fournisseur externe.' : 'Mission envoyée au fournisseur IA routé.');
     } catch (failure) {
       setActionError(failure instanceof Error ? failure.message : 'La mission n’a pas pu être exécutée.');
     } finally {
@@ -164,9 +164,9 @@ export default function CommandCenter() {
 
   const modelStatus = dashboard?.model.status ?? 'unavailable';
   const modelStatusLabel = modelStatus === 'local_only'
-    ? 'Mode local · xAI non vérifié'
+    ? 'Mode local · aucun fournisseur appelé'
     : modelStatus === 'available'
-      ? 'Disponible'
+      ? 'Clés configurées'
       : modelStatus === 'credits_required'
         ? 'Crédits/licence requis'
         : 'Indisponible';
@@ -188,12 +188,12 @@ export default function CommandCenter() {
       {dashboard?.model.error && <div role="status" className="mb-5 flex items-start gap-2 rounded-2xl border border-accent-orange/20 bg-accent-orange/5 p-4 text-sm text-ink-100"><AlertTriangle size={17} className="mt-0.5 shrink-0 text-accent-orange" /><div><strong>{modelStatusLabel}</strong><p className="mt-1 text-xs leading-relaxed text-ink-200">{dashboard.model.error}</p></div></div>}
       <VideoCommandPanel onMissionCreated={() => refresh(true)} />
       {dashboard?.localSimulationAvailable && <section className="mb-5 rounded-2xl border border-accent-purple/30 bg-accent-purple/5 p-4">
-        <h2 className="text-sm font-semibold text-white">Test local des missions · sans crédits xAI</h2>
-        <p className="mt-2 text-xs leading-relaxed text-ink-200">Ce mode produit un résultat de test déterministe, pas une réponse IA réelle. Missions, journal et décisions sont enregistrés dans PostgreSQL. Aucun appel de génération xAI ni outil externe n’est exécuté. Le statut réel du fournisseur reste celui indiqué ci-dessus.</p>
+        <h2 className="text-sm font-semibold text-white">Test local des missions · sans fournisseur externe</h2>
+        <p className="mt-2 text-xs leading-relaxed text-ink-200">Ce mode produit un résultat de test déterministe, pas une réponse IA réelle. Missions, journal et décisions sont enregistrés dans PostgreSQL. Aucun appel de génération ni outil externe n’est exécuté.</p>
         <button onClick={() => {
           setExecutionMode('local_test'); setUseShopifyData(false); setTestApproval(false);
           setMissionAgentId('creator'); setMissionTitle('Vérifier une mission locale Creator');
-          setMissionDescription('Tester l’affichage du résultat et la persistance du journal sans utiliser xAI.');
+          setMissionDescription('Tester l’affichage du résultat et la persistance du journal sans utiliser de fournisseur externe.');
           setShowNewMission(true);
         }} className="mt-3 rounded-xl glass px-4 py-2.5 text-sm text-white">Lancer une mission de test locale</button>
       </section>}
@@ -237,10 +237,10 @@ export default function CommandCenter() {
           </section>
           <aside className="space-y-5">
             <section className="card rounded-2xl p-5">
-              <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold text-white">Connexion modèle</h2><span className={`rounded-full px-2 py-1 text-[10px] ${statusClass(modelStatus)}`}>{modelStatusLabel}</span></div>
+              <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold text-white">Fournisseurs IA</h2><span className={`rounded-full px-2 py-1 text-[10px] ${statusClass(modelStatus)}`}>{modelStatusLabel}</span></div>
               <p className="text-sm font-medium text-white">{dashboard?.model.provider}</p>
               {dashboard?.model.model && <p className="mt-1 text-xs text-ink-300">Modèle utilisé : {dashboard.model.model}</p>}
-              <p className="mt-2 text-xs text-ink-300">{modelStatus === 'local_only' ? 'Mode local actif. Aucun modèle ni statut fournisseur n’a été vérifié.' : modelStatus === 'available' ? `${dashboard?.model.models?.length ?? 0} modèle(s) détecté(s) via l’API xAI.` : dashboard?.model.error || 'Aucun modèle vérifié.'}</p>
+              <p className="mt-2 text-xs text-ink-300">{modelStatus === 'local_only' ? 'Mode local actif. Les fournisseurs ne sont pas appelés.' : modelStatus === 'available' ? 'État lu depuis les Secrets. Les modèles ne sont pas contactés avant une mission.' : dashboard?.model.error || 'Aucun fournisseur IA configuré.'}</p>
             </section>
             <section className="card rounded-2xl p-5">
               <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold text-white">Activité récente</h2><button onClick={() => setTab('logs')} className="text-xs text-accent-blue">Journal</button></div>
@@ -253,7 +253,7 @@ export default function CommandCenter() {
       {tab === 'missions' && (
         <section>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="text-sm font-semibold text-white">Missions persistantes</h2><p className="mt-1 text-xs text-ink-300">Les missions xAI et les simulations locales sont distinctes et étiquetées. Les demandes sensibles attendent une approbation.</p></div>
+          <div><h2 className="text-sm font-semibold text-white">Missions persistantes</h2><p className="mt-1 text-xs text-ink-300">Les missions IA réelles et les simulations locales sont distinctes et étiquetées. Les demandes sensibles attendent une approbation.</p></div>
             <button onClick={() => { setUseShopifyData(false); setShowNewMission(true); }} className="inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2.5 text-sm font-semibold text-white"><Plus size={16} /> Nouvelle mission</button>
           </div>
           {missions.length ? <div className="space-y-3">{missions.map(mission => <MissionCard key={mission.id} mission={mission} agent={agentsById.get(mission.agentId)} />)}</div> : <EmptyState text="Aucune mission n’a encore été exécutée." />}
@@ -269,7 +269,7 @@ export default function CommandCenter() {
 
       {tab === 'approvals' && (
         <section className="space-y-3">
-          <div className="mb-3"><h2 className="text-sm font-semibold text-white">Approbations humaines</h2><p className="mt-1 text-xs text-ink-300">Pour une simulation locale, approuver termine le test et rejeter le bloque. Aucune décision ne déclenche d’action externe ou d’appel xAI.</p></div>
+          <div className="mb-3"><h2 className="text-sm font-semibold text-white">Approbations humaines</h2><p className="mt-1 text-xs text-ink-300">Pour une simulation locale, approuver termine le test et rejeter le bloque. Aucune décision ne déclenche d’action externe ou d’appel fournisseur.</p></div>
           {approvals.length ? approvals.map(approval => {
             const agent = agentsById.get(approval.agentId || '');
             return (
@@ -278,7 +278,7 @@ export default function CommandCenter() {
                   <div className="min-w-0 flex-1">
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-semibold text-white">{approval.action}</h3>
-                      {approval.executionMode === 'local_test' && <span className="rounded-full border border-accent-purple/30 px-2 py-1 text-[10px] text-ink-100">Simulation locale · sans xAI</span>}
+              {approval.executionMode === 'local_test' && <span className="rounded-full border border-accent-purple/30 px-2 py-1 text-[10px] text-ink-100">Simulation locale · sans fournisseur externe</span>}
                       <span className={`rounded-full px-2 py-1 text-[10px] ${statusClass(approval.status)}`}>{approval.status === 'pending' ? 'En attente' : approval.status === 'approved' ? 'Approuvée' : 'Rejetée'}</span>
                     </div>
                     <p className="text-xs text-ink-200">{approval.detail}</p>
@@ -298,23 +298,23 @@ export default function CommandCenter() {
       {tab === 'models' && (
         <section className="card rounded-2xl p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
-             <div><h2 className="text-sm font-semibold text-white">Modèles xAI détectés</h2><p className="mt-1 text-xs text-ink-300">{modelStatus === 'local_only' ? 'Aucune requête fournisseur n’est effectuée en mode local.' : 'La liste provient de l’API xAI; aucune connexion fictive n’est préremplie.'}</p></div>
+              <div><h2 className="text-sm font-semibold text-white">Fournisseurs IA configurés</h2><p className="mt-1 text-xs text-ink-300">Les modèles affichés suivent les Secrets configurés; aucune requête de vérification n’est envoyée aux fournisseurs.</p></div>
             <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] ${statusClass(modelStatus)}`}>{modelStatusLabel}</span>
           </div>
-          {dashboard?.model.models?.length ? <div className="grid gap-3 sm:grid-cols-2">{dashboard.model.models.map(model => <div key={model} className="rounded-xl border border-nexora-500/10 p-4"><p className="text-sm font-medium text-white">{model}</p><p className="mt-1 text-xs text-ink-400">{model === dashboard.model.model ? 'Sélectionné automatiquement par le serveur' : 'Disponible via l’intégration'}</p></div>)}</div> : <div role="status" className="rounded-xl border border-accent-orange/15 p-4 text-sm text-ink-200">{modelStatus === 'local_only' ? 'Mode local actif : xAI n’a pas été contacté et aucun modèle n’a été vérifié.' : dashboard?.model.error || 'Aucun modèle retourné par xAI.'}</div>}
-          <button onClick={() => void refresh(true)} disabled={refreshing} className="mt-4 inline-flex items-center gap-2 rounded-xl glass px-4 py-2 text-xs text-white disabled:opacity-50"><RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} /> Actualiser les modèles</button>
+          {dashboard?.model.models?.length ? <div className="grid gap-3 sm:grid-cols-2">{dashboard.model.models.map(model => <div key={model} className="rounded-xl border border-nexora-500/10 p-4"><p className="text-sm font-medium text-white">{model}</p><p className="mt-1 text-xs text-ink-400">{model.startsWith('gemini-') ? 'Rédaction classique et secours pour les quotas DeepSeek' : 'Fournisseur prioritaire pour le code et le raisonnement'}</p></div>)}</div> : <div role="status" className="rounded-xl border border-accent-orange/15 p-4 text-sm text-ink-200">{dashboard?.model.error || 'Aucun fournisseur IA configuré.'}</div>}
+          <button onClick={() => void refresh(true)} disabled={refreshing} className="mt-4 inline-flex items-center gap-2 rounded-xl glass px-4 py-2 text-xs text-white disabled:opacity-50"><RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} /> Actualiser la configuration</button>
         </section>
       )}
 
       {showNewMission && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm md:items-center md:p-4" onClick={() => setShowNewMission(false)}>
           <form onSubmit={submitMission} className="glass-strong w-full max-w-lg space-y-3 rounded-t-3xl p-6 md:rounded-3xl" onClick={event => event.stopPropagation()}>
-            <div className="mb-1 flex items-center justify-between"><h2 className="text-lg font-bold text-white">{executionMode === 'local_test' ? 'Mission de test locale' : 'Lancer une mission xAI'}</h2><button type="button" onClick={() => setShowNewMission(false)} aria-label="Fermer" className="text-ink-300"><XCircle size={21} /></button></div>
+            <div className="mb-1 flex items-center justify-between"><h2 className="text-lg font-bold text-white">{executionMode === 'local_test' ? 'Mission de test locale' : 'Lancer une mission IA'}</h2><button type="button" onClick={() => setShowNewMission(false)} aria-label="Fermer" className="text-ink-300"><XCircle size={21} /></button></div>
             {dashboard?.localSimulationAvailable && <label className="block text-xs text-ink-200">Mode d’exécution<select value={executionMode} onChange={event => { setExecutionMode(event.target.value as 'xai' | 'local_test'); setUseShopifyData(false); }} className="mt-1.5 w-full rounded-xl border border-nexora-500/10 bg-ink-800 px-4 py-3 text-sm text-white">
-              <option value="xai">xAI réel · crédits du fournisseur requis</option>
-              <option value="local_test">Simulation locale · aucun crédit xAI</option>
+              <option value="xai">IA réelle · fournisseur routé automatiquement</option>
+              <option value="local_test">Simulation locale · aucun fournisseur appelé</option>
             </select></label>}
-            <p className="text-xs leading-relaxed text-ink-300">{executionMode === 'local_test' ? 'SIMULATION : résultat déterministe de test, sans génération IA, sans lecture de catalogue ni action externe. Le fournisseur xAI peut rester indisponible.' : 'Les agents rédigent des réponses via xAI. Le catalogue est lu uniquement par Commerce selon vos autorisations.'}</p>
+            <p className="text-xs leading-relaxed text-ink-300">{executionMode === 'local_test' ? 'SIMULATION : résultat déterministe de test, sans génération IA, sans lecture de catalogue ni action externe.' : 'DeepSeek traite le code et le raisonnement; Gemini traite la rédaction et prend le relais si DeepSeek reçoit une erreur de quota (402/429).'}</p>
             {executionMode === 'local_test' && <label className="flex items-start gap-3 text-xs text-ink-200"><input type="checkbox" checked={testApproval} onChange={event => setTestApproval(event.target.checked)} /> Tester aussi le parcours d’approbation humaine avant de terminer la simulation</label>}
             <label className="block text-xs text-ink-200">Agent<select value={missionAgentId} onChange={event => { setMissionAgentId(event.target.value); setUseShopifyData(false); }} className="mt-1.5 w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white">
               {agents.map(agent => <option key={agent.id} value={agent.id} className="bg-ink-850">{agent.name} — {agent.role}</option>)}
@@ -323,7 +323,7 @@ export default function CommandCenter() {
             <label className="block text-xs text-ink-200">Consigne<textarea required maxLength={4000} rows={4} value={missionDescription} onChange={event => setMissionDescription(event.target.value)} placeholder="Décrivez le résultat attendu et les informations disponibles…" className="mt-1.5 w-full resize-none rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white placeholder:text-ink-400" /></label>
             <label className="block text-xs text-ink-200">Priorité<select value={missionPriority} onChange={event => setMissionPriority(event.target.value as MissionPriority)} className="mt-1.5 w-full rounded-xl border border-nexora-500/10 bg-ink-800/60 px-4 py-3 text-sm text-white"><option value="low">Basse</option><option value="medium">Moyenne</option><option value="high">Haute</option></select></label>
             {executionMode === 'xai' && missionAgentId === 'commerce' && (currentUser?.isAdmin || currentUser?.isSeller) && <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-accent-blue/15 p-3 text-xs text-ink-200"><input type="checkbox" checked={useShopifyData} onChange={event => setUseShopifyData(event.target.checked)} className="mt-0.5 accent-blue-500" /><span>J’autorise cette mission à lire jusqu’à 20 produits et 20 commandes Shopify (sans nom, e-mail ni coordonnées client) et à transmettre ces données à xAI pour analyse.</span></label>}
-            {executionMode === 'xai' && missionAgentId === 'commerce' && <p className="text-xs text-ink-300">Sans lecture Shopify, l’agent Commerce analyse uniquement votre catalogue vendeur Nexora. Ces données seront transmises à xAI pour cette mission.</p>}
+            {executionMode === 'xai' && missionAgentId === 'commerce' && <p className="text-xs text-ink-300">{useShopifyData ? 'Les données Shopify autorisées seront transmises à xAI, conformément à cette autorisation.' : 'Sans lecture Shopify, Commerce analyse uniquement votre catalogue vendeur Nexora avec le fournisseur IA routé.'}</p>}
             <div className="flex items-start gap-2 rounded-xl border border-accent-orange/15 p-3 text-xs text-ink-200"><AlertTriangle size={14} className="mt-0.5 shrink-0 text-accent-orange" />Les demandes de publication, paiement, suppression, envoi ou modification sont mises en attente d’approbation; l’approbation n’exécute pas d’action externe.</div>
             <button type="submit" disabled={submittingMission || !missionTitle.trim() || !missionDescription.trim()} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-accent py-3.5 font-semibold text-white disabled:opacity-50">{submittingMission ? <><RefreshCw size={15} className="animate-spin" /> Exécution en cours…</> : <><Sparkles size={16} /> Exécuter la mission</>}</button>
           </form>
@@ -349,7 +349,7 @@ function MissionCard({ mission, agent }: { mission: AiMission; agent?: AiAgent }
         <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${agent?.color ?? 'from-ink-600 to-ink-700'}`}><Icon size={16} className="text-white" /></div>
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-white">{mission.title}</h3><span className={`rounded-full px-2 py-1 text-[10px] ${statusClass(mission.status)}`}>{missionLabels[mission.status]}</span><span className="rounded-full bg-ink-700/40 px-2 py-1 text-[10px] text-ink-300">Priorité {priorityLabels[mission.priority]}</span></div>
-          <span className={`mb-2 inline-flex rounded-full border px-2 py-1 text-[10px] ${mission.executionMode === 'local_test' ? 'border-accent-purple/40 text-ink-100' : 'border-accent-blue/30 text-accent-blue'}`}>{mission.executionMode === 'local_test' ? 'SIMULATION LOCALE · 0 jeton xAI' : 'Mission xAI réelle'}</span>
+          <span className={`mb-2 inline-flex rounded-full border px-2 py-1 text-[10px] ${mission.executionMode === 'local_test' ? 'border-accent-purple/40 text-ink-100' : 'border-accent-blue/30 text-accent-blue'}`}>{mission.executionMode === 'local_test' ? 'SIMULATION LOCALE · aucun fournisseur' : 'Mission IA réelle'}</span>
           {mission.creatorVideoId && <span title={`Identifiant vidéo : ${mission.creatorVideoId}`} className="mb-2 ml-2 inline-flex rounded-full border border-accent-blue/20 bg-accent-blue/5 px-2 py-1 text-[10px] text-accent-blue">Vidéo liée · {mission.creatorVideoId.slice(-8)}</span>}
           <p className="text-xs text-ink-300">{mission.description}</p>
           <p className="mt-1 text-[10px] text-ink-400">{agent?.name ?? 'Agent'} · {dateLabel(mission.createdAt)}{mission.promptTokens + mission.completionTokens > 0 ? ` · ${mission.promptTokens + mission.completionTokens} tokens` : ''}</p>
