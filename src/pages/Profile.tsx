@@ -537,7 +537,7 @@ export default function Profile() {
       </form>
     </div>}
 
-    {showHighlightForm&&<ProfileHighlightModal posts={availableForHighlight} saving={savingHighlight} serverError={highlightError} onClose={()=>{setShowHighlightForm(false);setHighlightError('');}} onSave={input=>void saveHighlight(input)}/>}
+    {showHighlightForm&&<ProfileHighlightModal posts={availableForHighlight} saving={savingHighlight} serverError={highlightError} onClose={()=>{setShowHighlightForm(false);setHighlightError('');}} onSave={saveHighlight}/>}
     {highlightViewerIndex!==null&&<ProfileHighlightViewer items={highlights} index={highlightViewerIndex} onChange={setHighlightViewerIndex} onClose={()=>setHighlightViewerIndex(null)}/>}
   </div>;
 }
