@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { getConversations, getMessages, sendMessage } from '@/lib/socialApi';
 import type { Conversation } from '@/types';
 import type { SocialMessage } from '@/lib/socialApi';
+import AIReplySuggestions from '@/components/AIReplySuggestions';
+import { AiReplyApiError, generateReplySuggestions, type ReplySuggestion } from '@/lib/aiReplyApi';
 import { Search, Send, ArrowLeft, MessageCircle, UserRound, RefreshCw } from 'lucide-react';
 
 function displayTime(value: string) {
@@ -16,13 +18,19 @@ export default function Messages() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(requestedConversationId || null);
   const [messages, setMessages] = useState<SocialMessage[]>([]);
-  const [draft, setDraft] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [messageReload, setMessageReload] = useState(0);
+  const [replySuggestions, setReplySuggestions] = useState<ReplySuggestion[] | null>(null);
+  const [replyLoading, setReplyLoading] = useState(false);
+  const [replyError, setReplyError] = useState('');
+  const [replyScope, setReplyScope] = useState('');
+  const replyControllerRef = useRef<AbortController | null>(null);
+  const composerRef = useRef<HTMLInputElement>(null);
 
   const refreshConversations = useCallback(async () => {
     setLoadingConversations(true);
@@ -73,15 +81,93 @@ export default function Messages() {
     return haystack.includes(search.toLowerCase());
   }), [conversations, search]);
   const activeConversation = conversations.find(conversation => conversation.id === activeId);
+  const draft = activeId ? drafts[activeId] || '' : '';
+  const contextKey = useMemo(
+    () => messages.slice(-12).map(message => `${message.id}:${message.senderId}:${message.time}:${message.text}`).join('\u001f'),
+    [messages],
+  );
+  const activeIdRef = useRef(activeId);
+  const contextKeyRef = useRef(contextKey);
+  const currentReplyScope = `${activeId}:${contextKey}`;
+  const isCurrentReplyScope = replyScope === currentReplyScope;
+  activeIdRef.current = activeId;
+  contextKeyRef.current = contextKey;
+
+  useEffect(() => {
+    replyControllerRef.current?.abort();
+    replyControllerRef.current = null;
+    setReplySuggestions(null);
+    setReplyError('');
+    setReplyLoading(false);
+    return () => { replyControllerRef.current?.abort(); };
+  }, [activeId, contextKey]);
+
+  function stopReplyGeneration() {
+    replyControllerRef.current?.abort();
+    replyControllerRef.current = null;
+    setReplySuggestions(null);
+    setReplyError('');
+    setReplyLoading(false);
+  }
+
+  async function handleGenerateReplies() {
+    if (!activeId || !activeConversation || loadingMessages || sending || messages.length === 0 || replyControllerRef.current) return;
+    const conversationId = activeId;
+    const requestContext = contextKey;
+    const controller = new AbortController();
+    replyControllerRef.current = controller;
+    setReplySuggestions(null);
+    setReplyError('');
+    setReplyLoading(true);
+    setReplyScope(currentReplyScope);
+
+    try {
+      const result = await generateReplySuggestions(conversationId, controller.signal);
+      if (controller.signal.aborted || activeIdRef.current !== conversationId || contextKeyRef.current !== requestContext) return;
+      setReplySuggestions(result);
+    } catch (failure) {
+      if (controller.signal.aborted || activeIdRef.current !== conversationId || contextKeyRef.current !== requestContext) return;
+      if (failure instanceof AiReplyApiError) {
+        setReplyError(`${failure.message} Vous pouvez écrire votre message manuellement.`);
+      } else {
+        setReplyError('Impossible de préparer les suggestions. Vérifiez votre connexion, puis réessayez.');
+      }
+    } finally {
+      if (replyControllerRef.current === controller) {
+        replyControllerRef.current = null;
+        setReplyLoading(false);
+      }
+    }
+  }
+
+  function chooseReplySuggestion(suggestion: ReplySuggestion) {
+    if (!activeId || !isCurrentReplyScope || sending) return;
+    const conversationId = activeId;
+    const existing = drafts[conversationId] || '';
+    const combined = `${existing.trim() ? `${existing.trimEnd()} ` : ''}${suggestion.text.replace(/\s*\n\s*/g, ' ')}`;
+    if (combined.length > 4000) {
+      showToast('Le brouillon dépasserait 4 000 caractères. Raccourcissez-le avant d’ajouter cette suggestion.', 'error');
+      return;
+    }
+    setDrafts(current => ({ ...current, [conversationId]: combined }));
+    setReplySuggestions(null);
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }
 
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!activeId || !draft.trim() || sending) return;
+    const conversationId = activeId;
+    const draftAtSend = draft;
+    const sentText = draft.trim();
+    stopReplyGeneration();
     setSending(true);
     try {
-      const result = await sendMessage(activeId, draft.trim());
-      setMessages(current => [...current, result.message]);
-      setDraft('');
+      const result = await sendMessage(conversationId, sentText);
+      if (activeIdRef.current === conversationId) setMessages(current => [...current, result.message]);
+      setDrafts(current => current[conversationId] === draftAtSend
+        ? { ...current, [conversationId]: '' }
+        : current);
       await refreshConversations();
     } catch (failure) {
       showToast(failure instanceof Error ? failure.message : 'Message non envoyé.', 'error');
@@ -145,7 +231,7 @@ export default function Messages() {
                 <span className="min-w-0"><span className="block truncate text-sm font-semibold text-white">{activeConversation.displayName || activeConversation.username}</span><span className="block truncate text-xs text-ink-300">@{activeConversation.username}</span></span>
               </button>
             </header>
-            <section className="flex-1 space-y-3 overflow-y-auto p-4">
+            <section className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
               {error && <div role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm text-red-200">{error}<button onClick={() => setMessageReload(value => value + 1)} className="ml-2 underline">Réessayer</button></div>}
               {loadingMessages && <p className="py-8 text-center text-sm text-ink-300" role="status">Chargement des messages…</p>}
               {!loadingMessages && !error && messages.length === 0 && <p className="py-12 text-center text-sm text-ink-300">Aucun message. Envoyez le premier.</p>}
@@ -159,12 +245,27 @@ export default function Messages() {
                 </div>;
               })}
             </section>
-            <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-nexora-500/10 p-3">
-              <input value={draft} onChange={event => setDraft(event.target.value)} maxLength={4000} placeholder="Écrire un message…"
-                className="min-w-0 flex-1 rounded-full bg-ink-800 px-4 py-3 text-sm text-white outline-none" />
-              <button type="submit" disabled={!draft.trim() || sending} aria-label="Envoyer" className="rounded-full bg-gradient-accent p-3 text-white disabled:opacity-50">
-                <Send size={17} />
-              </button>
+            <form onSubmit={handleSend} className="flex shrink-0 flex-col gap-3 border-t border-nexora-500/10 p-3">
+              <AIReplySuggestions
+                suggestions={isCurrentReplyScope ? replySuggestions : null}
+                loading={isCurrentReplyScope && replyLoading}
+                error={isCurrentReplyScope ? replyError : ''}
+                disabled={loadingMessages || sending || messages.length === 0}
+                onGenerate={() => void handleGenerateReplies()}
+                onChoose={chooseReplySuggestion}
+                onDismiss={stopReplyGeneration}
+              />
+              <div className="flex min-w-0 items-center gap-2">
+                <input ref={composerRef} value={draft} onChange={event => {
+                  if (!activeId) return;
+                  const value = event.target.value;
+                  setDrafts(current => ({ ...current, [activeId]: value }));
+                }} maxLength={4000} aria-label="Votre réponse" placeholder="Écrire un message…"
+                  className="min-w-0 flex-1 rounded-full bg-ink-800 px-4 py-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-accent-blue/60" />
+                <button type="submit" disabled={!draft.trim() || sending} aria-label="Envoyer" className="shrink-0 rounded-full bg-gradient-accent p-3 text-white transition-transform hover:scale-[1.03] disabled:opacity-50">
+                  <Send size={17} />
+                </button>
+              </div>
             </form>
           </>
         ) : activeId && loadingConversations ? (
