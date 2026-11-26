@@ -9,8 +9,8 @@ description: User-confirmed behavior for generated social post copy and hashtags
 
 **How to apply:** Return both fields from generation, normalize and deduplicate hashtags, preserve hashtags already entered, and leave the existing post-save flow unchanged.
 
-**Rule:** Do not automatically retry paid image generation or silently switch image models after a provider error. Closing the browser preview must not be described as cancelling Google billing.
+**Rule:** Use Pollinations URLs without an API key for image generation; do not silently fall back to Google or any paid provider. Google remains the provider for text generation.
 
-**Why:** Google's SDK documents that client cancellation does not cancel an operation already running at Google; it can still be charged. Automatic retries can spend additional quota without a new user confirmation.
+**Why:** The user explicitly changed the image-generation plan to Pollinations to avoid configuring Google billing.
 
-**How to apply:** Keep provider failures explicit, disable SDK retries for image creation, and let the user explicitly request another generation. Recheck current Google documentation before reviving an Imagen model: Google has retired Imagen from the Gemini API.
+**How to apply:** Keep the requested square image URL flow and explicit confirmation before attaching it. A constructed URL is not proof of successful generation: wait for the browser image to load, and report Pollinations failures honestly. Descriptions embedded in third-party URLs must not be presented as private.

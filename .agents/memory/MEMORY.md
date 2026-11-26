@@ -3,5 +3,5 @@
 - [Simulation IA locale](ai-local-simulation.md) — Tests explicites sans crédits, étiquetés et persistants; jamais de repli simulé silencieux sur une erreur xAI.
 - [Seed vidéo sans perte](demo-video-seeding.md) — Stocke l’idempotence du contenu de démonstration à part pour ne jamais contraindre les publications existantes.
 - [Services facultatifs sans accès invité](optional-services.md) — Les fournisseurs externes manquants ne doivent jamais désactiver PostgreSQL ni contourner l’authentification ou les rôles.
-- [Publications Google Gemini](gemini-posts.md) — La légende et les hashtags sont des champs distincts; le contenu généré reste éditable avant publication.
+- [Brouillons IA](gemini-posts.md) — Texte Google avec hashtags séparés; images Pollinations sans clé ni repli payant; validation avant publication.
 - [Catalogue Headless Shopify](shopify-headless.md) — Utiliser le jeton privé fourni par l’utilisateur; ne pas confondre la boutique connectée et sa boutique Headless.

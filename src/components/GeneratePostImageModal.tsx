@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, Image as ImageIcon, LoaderCircle, Sparkles, Upload, X } from 'lucide-react';
-import { generatePostImage, uploadGeneratedImage, type GeneratedPostImage } from '@/lib/aiImageApi';
+import { AlertCircle, Check, Image as ImageIcon, LoaderCircle, Sparkles, X } from 'lucide-react';
+import { generatePostImage, type GeneratedPostImage } from '@/lib/aiImageApi';
 
 interface Props {
   hasExistingMedia: boolean;
@@ -15,15 +15,15 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
   const [generated, setGenerated] = useState<GeneratedPostImage | null>(null);
   const [error, setError] = useState('');
   const [generating, setGenerating] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageReady, setImageReady] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const closeRef = useRef(onClose);
   const useImageRef = useRef(onUseImage);
   const busyRef = useRef(false);
   const generationController = useRef<AbortController | null>(null);
-  const uploadController = useRef<AbortController | null>(null);
-  const busy = generating || uploading;
+  const busy = generating || imageLoading;
   busyRef.current = busy;
   closeRef.current = onClose;
   useImageRef.current = onUseImage;
@@ -61,14 +61,23 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = previousOverflow;
       generationController.current?.abort();
-      uploadController.current?.abort();
       previous?.focus();
     };
   }, []);
 
+  useEffect(() => {
+    if (!generated || !imageLoading) return;
+    const timeout = window.setTimeout(() => {
+      setImageLoading(false);
+      setImageReady(false);
+      setGenerated(null);
+      setError('Pollinations met trop de temps à répondre. Le service peut être saturé. Réessayez dans quelques instants.');
+    }, 120_000);
+    return () => window.clearTimeout(timeout);
+  }, [generated, imageLoading]);
+
   function close() {
     generationController.current?.abort();
-    uploadController.current?.abort();
     closeRef.current();
   }
 
@@ -81,12 +90,17 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
     }
     busyRef.current = true;
     setGenerating(true);
+    setGenerated(null);
+    setImageReady(false);
     setError('');
     const controller = new AbortController();
     generationController.current = controller;
     try {
       const result = await generatePostImage(trimmed, controller.signal);
-      if (!controller.signal.aborted) setGenerated(result);
+      if (!controller.signal.aborted) {
+        setImageLoading(true);
+        setGenerated(result);
+      }
     } catch (failure) {
       if (!controller.signal.aborted) {
         setError(failure instanceof Error ? failure.message : 'La génération n’a pas abouti. Vérifiez votre connexion puis réessayez.');
@@ -100,29 +114,11 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
     }
   }
 
-  async function attachImage() {
-    if (busyRef.current || !generated) return;
+  function attachImage() {
+    if (busyRef.current || !generated || !imageReady) return;
     busyRef.current = true;
-    setUploading(true);
-    setError('');
-    const controller = new AbortController();
-    uploadController.current = controller;
-    try {
-      const uploaded = await uploadGeneratedImage(generated.file, controller.signal);
-      if (controller.signal.aborted) return;
-      useImageRef.current(uploaded.url);
-      closeRef.current();
-    } catch (failure) {
-      if (!controller.signal.aborted) {
-        setError(failure instanceof Error ? failure.message : 'L’envoi de l’image a échoué. Vous pouvez réessayer.');
-      }
-    } finally {
-      if (uploadController.current === controller) uploadController.current = null;
-      if (!controller.signal.aborted) {
-        busyRef.current = false;
-        setUploading(false);
-      }
-    }
+    useImageRef.current(generated.imageUrl);
+    closeRef.current();
   }
 
   return createPortal(
@@ -171,7 +167,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
           <div className="mt-1 flex justify-between text-[11px] text-ink-400">
             <span>3 caractères minimum · 1 000 maximum</span><span>{prompt.length}/1 000</span>
           </div>
-          <p className="mt-3 text-xs leading-5 text-ink-400">Chaque génération utilise le quota de votre projet Google. Fermer cette fenêtre n’annule pas une génération déjà lancée chez Google.</p>
+          <p className="mt-3 text-xs leading-5 text-ink-400">Image fournie par Pollinations, sans clé API configurée dans NEXORA. Votre description figure dans l’URL transmise à ce service externe : n’y incluez pas d’informations confidentielles. L’affichage dépend de sa disponibilité.</p>
 
           {hasExistingMedia && (
             <div className="mt-4 flex gap-3 rounded-xl border border-accent-orange/20 bg-accent-orange/5 p-3.5 text-xs leading-5 text-ink-200">
@@ -189,7 +185,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
             </p>
           )}
 
-          {generating && (
+          {busy && (
             <div className="mt-5 flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-accent-blue/15 bg-ink-800/70 text-center" role="status" aria-live="polite">
               <LoaderCircle size={24} className="animate-spin text-accent-blue" />
               <div><p className="text-sm font-semibold text-white">Création de votre image…</p><p className="mt-1 text-xs text-ink-300">Cela peut prendre quelques instants.</p></div>
@@ -199,10 +195,17 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
           {!generating && generated && (
             <div className="mt-5 overflow-hidden rounded-2xl border border-white/10 bg-ink-800">
               <div className="flex items-center gap-2 border-b border-white/10 px-3.5 py-2.5 text-xs font-medium text-ink-200">
-                <ImageIcon size={14} className="text-accent-blue" /> Aperçu généré · non ajouté
+                <ImageIcon size={14} className="text-accent-blue" /> Aperçu Pollinations · non ajouté
               </div>
               <div className="flex max-h-[38dvh] min-h-36 items-center justify-center bg-[#080d18] p-2">
-                <img src={generated.dataUrl} alt="Aperçu de l’image générée" className="max-h-[34dvh] max-w-full rounded-lg object-contain" />
+                <img key={generated.imageUrl} src={generated.imageUrl} referrerPolicy="no-referrer"
+                  alt="Aperçu de l’image générée"
+                  onLoad={() => { setImageLoading(false); setImageReady(true); setError(''); }}
+                  onError={() => {
+                    setImageLoading(false); setImageReady(false); setGenerated(null);
+                    setError('Pollinations n’a pas pu charger l’image. Le service peut être saturé ou avoir refusé la demande. Réessayez dans quelques instants.');
+                  }}
+                  className={`max-h-[34dvh] max-w-full rounded-lg object-contain ${imageReady ? '' : 'invisible'}`} />
               </div>
             </div>
           )}
@@ -225,9 +228,9 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
                   {generating ? <LoaderCircle size={16} className="animate-spin" /> : <Sparkles size={16} />}
                   Générer une autre image
                 </button>
-                <button type="button" onClick={() => void attachImage()} disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-accent px-4 py-3 text-sm font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
-                  {uploading ? <LoaderCircle size={16} className="animate-spin" /> : <Upload size={16} />}
-                  {uploading ? 'Envoi de l’image…' : 'Confirmer et ajouter'}
+                <button type="button" onClick={attachImage} disabled={busy || !imageReady} className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-accent px-4 py-3 text-sm font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
+                  {imageLoading ? <LoaderCircle size={16} className="animate-spin" /> : <Check size={16} />}
+                  {imageLoading ? 'Chargement de l’image…' : 'Confirmer et ajouter'}
                 </button>
               </>
             ) : (
