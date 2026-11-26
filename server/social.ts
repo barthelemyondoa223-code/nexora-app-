@@ -169,7 +169,9 @@ router.get('/posts', asyncHandler(async (req, res) => {
              OR EXISTS(SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=interest_post.author_id))
        ) viewer_tags
        WHERE EXISTS(SELECT 1 FROM unnest(p.hashtags) AS candidate(tag) WHERE lower(candidate.tag)=viewer_tags.tag))`;
-  const orderBy = sort === 'popular'
+  const orderBy = feed === 'discover' && sort === 'recent'
+    ? 'p.created_at DESC'
+    : sort === 'popular'
     ? `${engagementScore} DESC,
        COALESCE(${featuredVideoSql}, false) DESC, p.created_at DESC`
     :sort==='for-you'

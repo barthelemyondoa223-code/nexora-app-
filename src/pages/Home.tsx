@@ -21,13 +21,34 @@ export default function Home() {
   const { posts, setPosts, loading, error, refresh, toggleLike, toggleSave, comment } = useSocialPosts({
     postId: requestedPostId,
     feed: requestedPostId ? undefined : feedMode,
-    mediaType: requestedPostId ? undefined : feedMode==='discover'?'video':undefined,
   });
   const [currentIndex, setCurrentIndex] = useState(0);
   const [muted, setMuted] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
   const followLocks = useRef(new Set<string>());
   const countedViews = useRef(new Set<string>());
+
+  useEffect(() => {
+    const onPublished = (event: Event) => {
+      const postId = (event as CustomEvent<{ postId?: string }>).detail?.postId;
+      void refresh().then(updated => {
+        if (!updated) return;
+        const index = postId ? updated.findIndex(post => post.id === postId) : -1;
+        const targetIndex = index >= 0 ? index : 0;
+        setCurrentIndex(targetIndex);
+        requestAnimationFrame(() => {
+          const container = containerRef.current;
+          const target = container?.querySelector<HTMLElement>(`[data-index="${targetIndex}"]`);
+          if (container && target) container.scrollTo({
+            top: target.offsetTop - container.offsetTop,
+            behavior: 'instant',
+          });
+        });
+      });
+    };
+    window.addEventListener('nexora:post-published', onPublished);
+    return () => window.removeEventListener('nexora:post-published', onPublished);
+  }, [refresh]);
 
   useEffect(()=>{
     setCurrentIndex(0);
@@ -135,11 +156,11 @@ export default function Home() {
     {loading?<div className="flex h-full items-center justify-center bg-ink-900 text-sm text-ink-200" role="status"><div className="w-full max-w-sm space-y-4 px-6"><div className="h-5 w-36 animate-pulse rounded bg-ink-700" /><div className="h-2 w-full animate-pulse rounded bg-ink-800" /><div className="h-4 w-3/4 animate-pulse rounded bg-ink-800" /></div></div>:
       error?<div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center"><p className="text-sm text-ink-200">{error}</p><button onClick={()=>void refresh()} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm text-white">Réessayer</button></div>:
       !posts.length?<div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center text-white"><div className="rounded-2xl border border-accent-blue/20 bg-accent-blue/5 p-4 text-accent-blue"><Play size={22}/></div>
-        <h1 className="text-xl font-semibold">{feedMode==='discover'?'Le flux vidéo attend sa première publication':'Aucun contenu dans les comptes suivis'}</h1>
-        <p className="max-w-sm text-sm text-ink-200">{feedMode==='discover'?'Les vidéos publiques de la communauté apparaîtront ici.':'Suivez des créateurs pour retrouver leurs publications et vidéos dans cet onglet.'}</p>
+        <h1 className="text-xl font-semibold">{feedMode==='discover'?'Le flux attend sa première publication':'Aucun contenu dans les comptes suivis'}</h1>
+        <p className="max-w-sm text-sm text-ink-200">{feedMode==='discover'?'Les publications publiques de la communauté apparaîtront ici.':'Suivez des créateurs pour retrouver leurs publications et vidéos dans cet onglet.'}</p>
         {feedMode==='following'?<button onClick={()=>setFeedMode('discover')} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm font-semibold text-white">Explorer Découverte</button>:<button onClick={()=>navigate('publish')} className="flex items-center gap-2 rounded-xl bg-gradient-accent px-4 py-2 text-sm font-semibold"><Plus size={16}/>Publier</button>}
       </div>:<>
-        <div ref={containerRef} aria-label={feedMode==='discover'?'Flux vidéo Découverte':'Publications et vidéos des comptes suivis'} className="snap-y-feed h-full min-h-0">
+        <div ref={containerRef} aria-label={feedMode==='discover'?'Publications de Découverte':'Publications des comptes suivis'} className="snap-y-feed h-full min-h-0">
           {posts.map((post,index)=><VideoCard key={post.id} post={post} index={index} isActive={index===currentIndex} muted={muted}
             onToggleMute={()=>setMuted(value=>!value)} onLike={()=>toggleLike(post.id)} onSave={()=>toggleSave(post.id)}
             onFollow={()=>handleFollow(post)} onComment={content=>comment(post.id,content)}
@@ -221,7 +242,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
     const shareText = [creatorSignature, post.caption].filter(Boolean).join('\n');
     try {
       if (navigator.share) await navigator.share({ title: 'NEXORA SOCIAL', text: shareText, url });
-      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(`${shareText}\n${url}`); showToast('Signature et lien de la vidéo copiés.'); }
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(`${shareText}\n${url}`); showToast('Signature et lien de la publication copiés.'); }
       else throw new Error('Le partage n’est pas disponible dans ce navigateur.');
       try { onShareCount((await recordPostShare(post.id)).shares); }
       catch (failure) { showToast(failure instanceof Error ? `Lien partagé, compteur indisponible : ${failure.message}` : 'Lien partagé, compteur indisponible.', 'error'); }
@@ -283,17 +304,17 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
       </div>
 
       <div className="absolute bottom-24 right-2 z-20 flex flex-col items-center gap-4 md:bottom-10 md:right-3">
-        <button onClick={() => void runSerialized('like', onLike, 'Réaction impossible.')} aria-label={post.liked ? 'Retirer la mention J’aime' : 'Aimer cette vidéo'} className="flex flex-col items-center gap-1 text-white">
+        <button onClick={() => void runSerialized('like', onLike, 'Réaction impossible.')} aria-label={post.liked ? 'Retirer la mention J’aime' : 'Aimer cette publication'} className="flex flex-col items-center gap-1 text-white">
           <span className={`flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90 ${post.liked ? 'bg-accent-pink/25' : 'glass-strong'}`}><Heart size={23} className={post.liked ? 'text-accent-pink' : 'text-white'} fill={post.liked ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold">{formatNumber(post.likes)}</span>
         </button>
         <button onClick={() => setShowComments(true)} aria-label={`Commentaires, ${post.commentsCount}`} className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong"><MessageCircle size={22} /></span><span className="text-[10px] font-semibold">{formatNumber(post.commentsCount)}</span></button>
-        <button onClick={() => void runSerialized('save', onSave, 'Favori impossible.')} aria-label={post.saved ? 'Retirer des favoris' : 'Enregistrer cette vidéo'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.saved ? 'bg-accent-blue/25' : 'glass-strong'}`}><Bookmark size={21} className={post.saved ? 'text-accent-blue' : 'text-white'} fill={post.saved ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold">{formatNumber(post.saves)}</span></button>
-        {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('repost', onRepost, 'Repost impossible.')} aria-label={post.reposted?'Retirer le repost':'Reposter cette vidéo'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.reposted?'bg-accent-green/25':'glass-strong'}`}><Repeat size={20} className={post.reposted?'text-accent-green':'text-white'}/></span><span className="text-[10px] font-semibold">Repost</span></button>}
-        <button onClick={() => void runSerialized('share', share, 'Partage impossible.')} aria-label="Partager cette vidéo" className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong"><Share2 size={21} /></span><span className="text-[10px] font-semibold">{formatNumber(post.shares)}</span></button>
+        <button onClick={() => void runSerialized('save', onSave, 'Favori impossible.')} aria-label={post.saved ? 'Retirer des favoris' : 'Enregistrer cette publication'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.saved ? 'bg-accent-blue/25' : 'glass-strong'}`}><Bookmark size={21} className={post.saved ? 'text-accent-blue' : 'text-white'} fill={post.saved ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold">{formatNumber(post.saves)}</span></button>
+        {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('repost', onRepost, 'Repost impossible.')} aria-label={post.reposted?'Retirer le repost':'Reposter cette publication'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.reposted?'bg-accent-green/25':'glass-strong'}`}><Repeat size={20} className={post.reposted?'text-accent-green':'text-white'}/></span><span className="text-[10px] font-semibold">Repost</span></button>}
+        <button onClick={() => void runSerialized('share', share, 'Partage impossible.')} aria-label="Partager cette publication" className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong"><Share2 size={21} /></span><span className="text-[10px] font-semibold">{formatNumber(post.shares)}</span></button>
       </div>
 
       {showComments && <div className="absolute inset-x-0 bottom-0 z-40 flex max-h-[72%] flex-col rounded-t-3xl border-t border-white/10 glass-strong">
-        <div className="flex items-center justify-between border-b border-white/10 p-4"><div><h3 className="text-sm font-semibold text-white">Commentaires</h3><p className="text-[10px] text-ink-300">{formatNumber(post.commentsCount)} réactions à la vidéo</p></div><button onClick={() => setShowComments(false)} className="rounded-full px-3 py-1 text-sm text-ink-200">Fermer</button></div>
+        <div className="flex items-center justify-between border-b border-white/10 p-4"><div><h3 className="text-sm font-semibold text-white">Commentaires</h3><p className="text-[10px] text-ink-300">{formatNumber(post.commentsCount)} commentaires</p></div><button onClick={() => setShowComments(false)} className="rounded-full px-3 py-1 text-sm text-ink-200">Fermer</button></div>
         <div className="min-h-24 flex-1 space-y-4 overflow-y-auto p-4">{post.comments.map(item => <div key={item.id} className="flex gap-3"><button onClick={() => navigate('profile', { userId: item.userId })} className="h-8 w-8 shrink-0 overflow-hidden rounded-full"><img src={item.avatar} alt="" className="h-full w-full object-cover" /></button><div className="min-w-0"><button onClick={() => navigate('profile', { userId: item.userId })} className="text-xs font-semibold text-white">@{item.username}</button><p className="text-sm text-ink-100">{item.text}</p></div></div>)}{!post.comments.length && <p className="py-8 text-center text-sm text-ink-300">Aucun commentaire. Lancez la conversation.</p>}</div>
         <form onSubmit={event => { event.preventDefault(); void sendComment(); }} className="flex gap-2 border-t border-white/10 p-3">
           <input value={commentText} onChange={event => setCommentText(event.target.value)} placeholder="Écrire un commentaire…" maxLength={1000} className="min-w-0 flex-1 rounded-full border border-white/10 bg-ink-800/80 px-4 py-2.5 text-sm text-white outline-none focus:border-accent-blue/60" />

@@ -59,7 +59,7 @@ export default function Publish() {
     publishingRef.current = true;
     setPublishing(true);
     try {
-      await createPost({
+      const createdPost = await createPost({
         caption,
         type,
         mediaUrl: type === 'text' ? undefined : mediaUrl,
@@ -70,8 +70,16 @@ export default function Publish() {
         status,
         visibility,
       });
+      if (createdPost.status !== status) throw new Error('Le statut de la publication n’a pas été confirmé par le serveur.');
       showToast(status==='draft'?'Brouillon enregistré':'Publication enregistrée');
-      navigate(status==='draft'?'profile':'home');
+      if (status === 'published') {
+        navigate('home');
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent('nexora:post-published', {
+          detail: { postId: createdPost.id },
+        })), 0);
+      } else {
+        navigate('profile');
+      }
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'La publication n’a pas pu être enregistrée.';
       setError(message);

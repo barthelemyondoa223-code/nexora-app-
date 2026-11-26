@@ -144,7 +144,7 @@ export function createPost(input: {
   status?: 'published'|'draft';
   visibility?: 'public'|'followers'|'private';
 }) {
-  return request<{ id: string; createdAt: string }>('/posts', {
+  return request<{ id: string; createdAt: string; status: 'published' | 'draft'; visibility: 'public' | 'followers' | 'private' }>('/posts', {
     method: 'POST',
     body: JSON.stringify(input),
   });

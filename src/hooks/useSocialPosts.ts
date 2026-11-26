@@ -19,15 +19,17 @@ export function useSocialPosts(options: { mine?: boolean; authorId?: string; que
       setPosts([]);
       setLoading(false);
       setError(null);
-      return;
+      return [] as SocialPost[];
     }
     setLoading(true);
     setError(null);
     try {
       const result = await getPosts({ mine, authorId, query, saved, liked, postId, mediaType, collection, feed, sort });
       setPosts(result.posts);
+      return result.posts;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Le flux ne peut pas être chargé.');
+      return null;
     } finally {
       setLoading(false);
     }
