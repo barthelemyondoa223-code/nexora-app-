@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
-import { createPost, recordPostShare, recordPostView, setRepost, setUserFollow, type SocialPost } from '@/lib/socialApi';
+import { createPost, getSocialUsers, openConversation, recordPostShare, recordPostView, sendMessage, setRepost, setUserFollow, type SocialPost, type SocialUser } from '@/lib/socialApi';
 import VideoWatermark from '@/components/VideoWatermark';
 import AiReelComposer from '@/components/AiReelComposer';
 import { generateAiVideoScript, type AiVideoScript } from '@/lib/aiVideoScriptsApi';
 import { AI_REEL_SILENT_MARKER, renderAiReelVideo } from '@/lib/aiReelRenderer';
 import { uploadGeneratedReel } from '@/lib/aiReelUpload';
-import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Forward, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat, WandSparkles } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Forward, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat, WandSparkles, X, Search, CirclePlus, Download, Copy } from 'lucide-react';
 
 function formatFeedCount(value: number) {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
@@ -246,6 +246,35 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
   const [commentText, setCommentText] = useState('');
   const [commentPending, setCommentPending] = useState(false);
   const [followPending, setFollowPending] = useState(false);
+  const [showShareSheet, setShowShareSheet] = useState(false);
+  const [shareSearch, setShareSearch] = useState('');
+  const [shareContacts, setShareContacts] = useState<SocialUser[]>([]);
+  const [shareContactsLoading, setShareContactsLoading] = useState(false);
+  const [shareContactsError, setShareContactsError] = useState('');
+  const [shareBusy, setShareBusy] = useState(false);
+
+  useEffect(() => {
+    if (!showShareSheet) return;
+    let cancelled = false;
+    setShareContactsLoading(true);
+    setShareContactsError('');
+    const timeout = window.setTimeout(() => {
+      void getSocialUsers(shareSearch, true)
+        .then(result => { if (!cancelled) setShareContacts(result.users); })
+        .catch(() => { if (!cancelled) setShareContactsError('Impossible de charger les contacts.'); })
+        .finally(() => { if (!cancelled) setShareContactsLoading(false); });
+    }, 180);
+    return () => { cancelled = true; window.clearTimeout(timeout); };
+  }, [showShareSheet, shareSearch]);
+
+  useEffect(() => {
+    if (!showShareSheet) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowShareSheet(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showShareSheet]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -299,20 +328,116 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
     finally { inFlight.current.delete(key); }
   }
 
-  async function share() {
+  function getShareDetails() {
     const url = makeShareUrl(post.id);
     const creatorSignature = `NEXORA · @${post.username}`;
     const shareText = [creatorSignature, post.caption].filter(Boolean).join('\n');
-    try {
-      if (navigator.share) await navigator.share({ title: 'NEXORA SOCIAL', text: shareText, url });
-      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(`${shareText}\n${url}`); showToast('Signature et lien de la publication copiés.'); }
-      else throw new Error('Le partage n’est pas disponible dans ce navigateur.');
-      try { onShareCount((await recordPostShare(post.id)).shares); }
-      catch (failure) { showToast(failure instanceof Error ? `Lien partagé, compteur indisponible : ${failure.message}` : 'Lien partagé, compteur indisponible.', 'error'); }
-    } catch (failure) {
+    return { url, shareText, message: `${shareText}\n${url}` };
+  }
+
+  async function countShare() {
+    try { onShareCount((await recordPostShare(post.id)).shares); }
+    catch (failure) { showToast(failure instanceof Error ? `Lien partagé, compteur indisponible : ${failure.message}` : 'Lien partagé, compteur indisponible.', 'error'); }
+  }
+
+  async function runShareAction(action: () => Promise<void>) {
+    if (shareBusy) return;
+    setShareBusy(true);
+    try { await action(); }
+    catch (failure) {
       if (failure instanceof Error && failure.name === 'AbortError') return;
       showToast(failure instanceof Error ? failure.message : 'Partage impossible.', 'error');
-    }
+    } finally { setShareBusy(false); }
+  }
+
+  async function shareWithContact(contact: SocialUser) {
+    await runShareAction(async () => {
+      const { message } = getShareDetails();
+      const conversation = await openConversation(contact.id);
+      await sendMessage(conversation.id, message);
+      await countShare();
+      setShowShareSheet(false);
+      showToast(`Publication envoyée à @${contact.username}.`);
+    });
+  }
+
+  async function copyShareLink() {
+    await runShareAction(async () => {
+      const { message } = getShareDetails();
+      if (!navigator.clipboard?.writeText) throw new Error('La copie n’est pas disponible dans ce navigateur.');
+      await navigator.clipboard.writeText(message);
+      await countShare();
+      setShowShareSheet(false);
+      showToast('Lien de la publication copié.');
+    });
+  }
+
+  async function shareToWhatsApp() {
+    await runShareAction(async () => {
+      const { message } = getShareDetails();
+      window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+      await countShare();
+      setShowShareSheet(false);
+    });
+  }
+
+  async function shareToStatus() {
+    await runShareAction(async () => {
+      const { url, shareText } = getShareDetails();
+      if (!navigator.share) {
+        if (!navigator.clipboard?.writeText) throw new Error('Le partage de statut nécessite un navigateur mobile compatible.');
+        await navigator.clipboard.writeText(`${shareText}\n${url}`);
+        showToast('Lien copié. Ouvrez WhatsApp Status pour le publier.');
+      } else await navigator.share({ title: 'NEXORA SOCIAL', text: shareText, url });
+      await countShare();
+      setShowShareSheet(false);
+    });
+  }
+
+  async function shareToFacebook() {
+    await runShareAction(async () => {
+      const { url } = getShareDetails();
+      window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, '_blank', 'noopener,noreferrer');
+      await countShare();
+      setShowShareSheet(false);
+    });
+  }
+
+  async function downloadPost() {
+    await runShareAction(async () => {
+      const { message } = getShareDetails();
+      let blob: Blob;
+      let filename: string;
+      if (post.mediaUrl) {
+        const response = await fetch(post.mediaUrl);
+        if (!response.ok) throw new Error('Le média ne peut pas être téléchargé pour le moment.');
+        blob = await response.blob();
+        const extension = blob.type === 'video/mp4' ? 'mp4' : blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'bin';
+        filename = `nexora-${post.id}.${extension}`;
+      } else {
+        blob = new Blob([message], { type: 'text/plain;charset=utf-8' });
+        filename = `nexora-${post.id}.txt`;
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      await countShare();
+      setShowShareSheet(false);
+      showToast('Téléchargement lancé.');
+    });
+  }
+
+  async function republishFromSheet() {
+    await runShareAction(async () => {
+      await onRepost();
+      setShowShareSheet(false);
+      showToast(post.reposted ? 'Repost retiré.' : 'Publication republiée.');
+    });
   }
 
   async function sendComment() {
@@ -370,7 +495,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
         </button>
         <button onClick={() => setShowComments(true)} aria-label={`Commentaires, ${post.commentsCount}`} className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]"><MessageCircle size={25} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.commentsCount)}</span></button>
         <button onClick={() => void runSerialized('save', onSave, 'Favori impossible.')} aria-label={post.saved ? 'Retirer des favoris' : 'Enregistrer cette publication'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.saved ? 'bg-accent-blue/25' : 'drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]'}`}><Bookmark size={24} className={post.saved ? 'text-accent-blue' : 'text-white'} fill={post.saved ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.saves)}</span></button>
-        <button onClick={() => void runSerialized('share', share, 'Partage impossible.')} aria-label="Partager cette publication" className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]"><Forward size={25} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.shares)}</span></button>
+        <button onClick={() => setShowShareSheet(true)} aria-label="Partager cette publication" className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]"><Forward size={25} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.shares)}</span></button>
       </div>
 
       {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('repost', onRepost, 'Repost impossible.')} aria-label={post.reposted?'Retirer le repost':'Reposter cette publication'} className="absolute right-2 top-[calc(47%+9rem)] z-20 flex flex-col items-center gap-1 text-white md:right-4"><span className={`flex h-10 w-10 items-center justify-center rounded-full ${post.reposted?'bg-accent-green/25':'glass-strong'}`}><Repeat size={18} className={post.reposted?'text-accent-green':'text-white'}/></span><span className="text-[9px] font-semibold">Repost</span></button>}
@@ -394,6 +519,68 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
         aria-valuenow={Math.round(playbackProgress)}
         className="absolute inset-x-0 bottom-0 z-30 h-[2px] bg-white/20"
       ><div className="h-full bg-white transition-[width] duration-100" style={{ width: `${playbackProgress}%` }} /></div>}
+
+      {showShareSheet && <>
+        <div aria-hidden="true" className="absolute inset-0 z-40 animate-fade-in bg-black/50" />
+        <div className="absolute inset-0 z-50 flex items-end" onClick={() => setShowShareSheet(false)} onWheel={event => event.stopPropagation()} onTouchMove={event => event.stopPropagation()}>
+          <section role="dialog" aria-modal="true" aria-labelledby={`share-sheet-title-${post.id}`} className="animate-share-sheet-up max-h-[min(78dvh,640px)] w-full overflow-y-auto rounded-t-[1.75rem] border-t border-white/10 bg-[#111723] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,.45)]" onClick={event => event.stopPropagation()}>
+            <div className="sticky top-0 z-10 bg-[#111723]/95 px-5 pb-3 pt-4 backdrop-blur-xl">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 id={`share-sheet-title-${post.id}`} className="text-base font-bold text-white">Envoyer à</h2>
+                <button type="button" onClick={() => setShowShareSheet(false)} aria-label="Fermer le menu de partage" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/15"><X size={18}/></button>
+              </div>
+              <label className="flex h-10 items-center gap-2 rounded-full border border-white/10 bg-white/[.06] px-3 text-white/60 focus-within:border-accent-blue/50">
+                <Search size={16}/>
+                <input value={shareSearch} onChange={event => setShareSearch(event.target.value)} placeholder="Rechercher un contact" aria-label="Rechercher un contact" className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/40"/>
+              </label>
+            </div>
+
+            <div className="px-5 pb-4">
+              <div className="-mx-1 flex min-h-[104px] gap-4 overflow-x-auto px-1 pb-2">
+                {shareContactsLoading && <p className="flex w-full items-center justify-center text-xs text-white/55">Chargement des contacts…</p>}
+                {!shareContactsLoading && shareContactsError && <p className="flex w-full items-center justify-center text-xs text-red-300">{shareContactsError}</p>}
+                {!shareContactsLoading && !shareContactsError && shareContacts.map(contact => <button key={contact.id} type="button" disabled={shareBusy} onClick={() => void shareWithContact(contact)} className="flex w-[68px] shrink-0 flex-col items-center gap-1.5 text-center disabled:opacity-50">
+                  <span className="relative block h-14 w-14 overflow-hidden rounded-full border border-white/15 bg-white/10">
+                    <img src={contact.avatar || '/nexora.svg'} alt="" className="h-full w-full object-cover"/>
+                  </span>
+                  <span className="w-full truncate text-[10px] font-medium text-white/85">{contact.displayName || `@${contact.username}`}</span>
+                </button>)}
+                {!shareContactsLoading && !shareContactsError && shareContacts.length === 0 && <p className="flex w-full items-center justify-center text-center text-xs text-white/55">{shareSearch ? 'Aucun contact trouvé.' : 'Aucun contact suivi pour le moment.'}</p>}
+              </div>
+            </div>
+
+            <div className="border-t border-white/10 px-5 pb-2 pt-4">
+              <div className="grid grid-cols-3 gap-x-3 gap-y-5">
+                <button type="button" disabled={shareBusy} onClick={() => void republishFromSheet()} className="flex flex-col items-center gap-2 text-[10px] font-medium text-white/85 disabled:opacity-50">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-orange-400 to-pink-500 text-white shadow-lg"><Repeat size={21}/></span>
+                  {post.reposted ? 'Retirer le repost' : 'Republier'}
+                </button>
+                <button type="button" disabled={shareBusy} onClick={() => void copyShareLink()} className="flex flex-col items-center gap-2 text-[10px] font-medium text-white/85 disabled:opacity-50">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-lg"><Copy size={20}/></span>
+                  Copier le lien
+                </button>
+                <button type="button" disabled={shareBusy} onClick={() => void shareToWhatsApp()} className="flex flex-col items-center gap-2 text-[10px] font-medium text-white/85 disabled:opacity-50">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-green-700 text-white shadow-lg"><MessageCircle size={21}/></span>
+                  WhatsApp
+                </button>
+                <button type="button" disabled={shareBusy} onClick={() => void shareToStatus()} className="flex flex-col items-center gap-2 text-[10px] font-medium text-white/85 disabled:opacity-50">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-teal-300 to-cyan-700 text-white shadow-lg"><CirclePlus size={21}/></span>
+                  Status
+                </button>
+                <button type="button" disabled={shareBusy} onClick={() => void shareToFacebook()} className="flex flex-col items-center gap-2 text-[10px] font-medium text-white/85 disabled:opacity-50">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-blue-400 to-blue-800 text-xl font-black text-white shadow-lg">f</span>
+                  Facebook
+                </button>
+                <button type="button" disabled={shareBusy} onClick={() => void downloadPost()} className="flex flex-col items-center gap-2 text-[10px] font-medium text-white/85 disabled:opacity-50">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-400 to-purple-700 text-white shadow-lg"><Download size={20}/></span>
+                  Télécharger
+                </button>
+              </div>
+            </div>
+            {shareBusy && <p role="status" className="px-5 pb-1 pt-2 text-center text-xs text-white/55">Traitement en cours…</p>}
+          </section>
+        </div>
+      </>}
 
       {showComments && <div className="absolute inset-x-0 bottom-0 z-40 flex max-h-[72%] flex-col rounded-t-3xl border-t border-white/10 glass-strong">
         <div className="flex items-center justify-between border-b border-white/10 p-4"><div><h3 className="text-sm font-semibold text-white">Commentaires</h3><p className="text-[10px] text-ink-300">{formatFeedCount(post.commentsCount)} commentaires</p></div><button onClick={() => setShowComments(false)} className="rounded-full px-3 py-1 text-sm text-ink-200">Fermer</button></div>
