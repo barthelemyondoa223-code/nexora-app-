@@ -130,14 +130,17 @@ export default function Home() {
   }, [currentIndex, moveTo]);
 
   const handleFollow = async (post: SocialPost) => {
-    if (followLocks.current.has(post.userId)) return;
+    if (followLocks.current.has(post.userId)) return false;
     followLocks.current.add(post.userId);
-    const next = !post.isFollowing;
-    setPosts(items => items.map(item => item.userId === post.userId ? { ...item, isFollowing: next } : item));
-    try { await setUserFollow(post.userId, next); }
+    try {
+      const result = await setUserFollow(post.userId, true);
+      if (!result.following) throw new Error('Abonnement non confirmé. Réessayez.');
+      setPosts(items => items.map(item => item.userId === post.userId ? { ...item, isFollowing: true } : item));
+      return true;
+    }
     catch (failure) {
-      setPosts(items => items.map(item => item.userId === post.userId ? { ...item, isFollowing: post.isFollowing } : item));
       showToast(failure instanceof Error ? failure.message : 'Abonnement impossible.', 'error');
+      return false;
     } finally {
       followLocks.current.delete(post.userId);
     }
@@ -230,7 +233,7 @@ export default function Home() {
 
 function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave, onFollow, onComment, onShareCount, onRepost, showToast }: {
   post: SocialPost; index: number; isActive: boolean; muted: boolean; onToggleMute: () => void;
-  onLike: () => Promise<void>; onSave: () => Promise<void>; onFollow: () => Promise<void>;
+  onLike: () => Promise<void>; onSave: () => Promise<void>; onFollow: () => Promise<boolean>;
   onComment: (content: string) => Promise<void>; onShareCount: (shares: number) => void;
   onRepost:()=>Promise<void>;
   showToast: (message: string, type?: 'success' | 'info' | 'error') => void;
@@ -249,6 +252,8 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
   const [commentText, setCommentText] = useState('');
   const [commentPending, setCommentPending] = useState(false);
   const [followPending, setFollowPending] = useState(false);
+  const [followButtonVisible, setFollowButtonVisible] = useState(() => !post.isFollowing);
+  const [followFadingOut, setFollowFadingOut] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [shareSearch, setShareSearch] = useState('');
   const [shareContacts, setShareContacts] = useState<SocialUser[]>([]);
@@ -269,6 +274,18 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
     }, 180);
     return () => { cancelled = true; window.clearTimeout(timeout); };
   }, [showShareSheet, shareSearch]);
+
+  useEffect(() => {
+    if (!post.isFollowing) {
+      setFollowButtonVisible(true);
+      setFollowFadingOut(false);
+      return;
+    }
+    if (!followButtonVisible) return;
+    setFollowFadingOut(true);
+    const timeout = window.setTimeout(() => setFollowButtonVisible(false), 220);
+    return () => window.clearTimeout(timeout);
+  }, [followButtonVisible, post.isFollowing]);
 
   useEffect(() => {
     if (!showShareSheet) return;
@@ -539,12 +556,12 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
       </div>
 
       <div className="absolute bottom-20 right-2 z-20 flex flex-col items-center gap-2 md:right-4">
-        <div className="relative h-[50px] w-11">
+        <div className={`relative w-11 ${followButtonVisible && post.userId!==currentUser?.id ? 'h-[50px]' : 'h-10'}`}>
           <button onClick={() => navigate('profile', { userId: post.userId })} aria-label={`Voir le profil de ${post.displayName}`} title={`Voir le profil de @${post.username}`} className="h-10 w-10 overflow-hidden rounded-full border-2 border-white shadow-lg shadow-black/50">
             <img src={post.avatar} alt="" className="h-full w-full object-cover" />
           </button>
-          {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('follow', toggleFollow, 'Abonnement impossible.')} disabled={followPending} aria-label={post.isFollowing?`Ne plus suivre @${post.username}`:`Suivre @${post.username}`} title={post.isFollowing?'Abonné':'Suivre le créateur'} className={`absolute bottom-0 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full border-2 border-[#080b14] text-white shadow-md disabled:opacity-60 ${post.isFollowing?'bg-accent-green':'bg-[#ff4d32]'}`}>
-            {post.isFollowing?<Check size={12}/>:<Plus size={13}/>}
+          {post.userId!==currentUser?.id&&followButtonVisible&&<button onClick={() => void runSerialized('follow', toggleFollow, 'Abonnement impossible.')} disabled={followPending||followFadingOut} aria-hidden={followFadingOut} aria-label={`Suivre @${post.username}`} title="S’abonner au créateur" className={`absolute bottom-0 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full border-2 border-[#080b14] bg-[#ff4d32] text-white shadow-md transition-[opacity,transform] duration-200 ease-out disabled:opacity-60 ${followFadingOut?'pointer-events-none scale-50 opacity-0':'scale-100 opacity-100'}`}>
+            <Plus size={13}/>
           </button>}
         </div>
         <button onClick={() => void runSerialized('like', onLike, 'Réaction impossible.')} aria-label={post.liked ? 'Retirer la mention J’aime' : 'Aimer cette publication'} className="flex flex-col items-center gap-1 text-white">
