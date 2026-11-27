@@ -2,7 +2,7 @@ import { useApp } from '@/context/AppContext';
 import type { Page } from '@/types';
 import { plans, statusLabels } from '../../shared/subscriptions';
 import { useUnreadMessageCount } from '@/hooks/useUnreadMessageCount';
-import { Home, Users, Plus, ShoppingBag, MessageCircle, User, Wallet, Store, Bot, Shield, Crown, Settings, Network, Video } from 'lucide-react';
+import { Home, Users, Plus, ShoppingBag, MessageCircle, User, Wallet, Store, Bot, Shield, Crown, Settings, Network, Video, Clapperboard } from 'lucide-react';
 
 interface NavItem {
   page: Page;
@@ -15,6 +15,7 @@ const navItems: NavItem[] = [
   { page: 'home', label: 'Accueil', icon: Home },
   { page: 'discover', label: 'Amis', icon: Users },
   { page: 'publish', label: 'Créer', icon: Plus },
+  { page: 'ai-video-studio', label: 'AI Video Studio', icon: Clapperboard },
   { page: 'marketplace', label: 'Boutique', icon: ShoppingBag },
   { page: 'messages', label: 'Messages', icon: MessageCircle },
   { page: 'profile', label: 'Profil', icon: User },
@@ -43,7 +44,7 @@ export default function Sidebar() {
   });
 
   return (
-    <aside className="hidden lg:flex flex-col w-64 shrink-0 h-screen sticky top-0 glass-strong border-r border-nexora-500/15 p-4 z-40">
+    <aside className="hidden lg:flex flex-col w-64 shrink-0 h-screen sticky top-0 overflow-y-auto glass-strong border-r border-nexora-500/15 p-4 z-40">
       <div className="flex items-center gap-2.5 px-2 py-4 mb-2">
         <div className="w-10 h-10 rounded-xl bg-gradient-accent flex items-center justify-center shadow-lg glow-blue">
           <span className="font-display font-bold text-white text-lg">N</span>

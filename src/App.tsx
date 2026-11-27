@@ -24,6 +24,7 @@ import LocalSellerStudio from '@/components/LocalSellerStudio';
 import CreatorStudio from '@/pages/CreatorStudio';
 import LocalProductDetail from '@/pages/LocalProductDetail';
 import { ArrowLeft } from 'lucide-react';
+import AiVideoStudio from '@/pages/AiVideoStudio';
 
 function AppContent() {
   const { currentUser, page, profileLoading, profileError, retryProfile, goBack, subscription } = useApp();
@@ -86,6 +87,7 @@ function AppContent() {
       case 'local-product': return <LocalProductDetail />;
       case 'cart': return <Cart />;
       case 'publish': return <Publish />;
+      case 'ai-video-studio': return <AiVideoStudio />;
       case 'profile': return <Profile />;
       case 'messages': return <Messages />;
       case 'notifications': return <Notifications />;

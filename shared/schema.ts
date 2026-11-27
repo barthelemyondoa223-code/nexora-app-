@@ -430,4 +430,23 @@ export const aiUsage = pgTable('ai_usage', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('ai_usage_owner_created_idx').on(table.ownerId, table.createdAt)]);
 
+export const aiVideoScripts = pgTable('ai_video_scripts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().references(() => userProfiles.clerkUserId, { onDelete: 'cascade' }),
+  topic: varchar('topic', { length: 500 }).notNull(),
+  platform: varchar('platform', { length: 16 }).notNull(),
+  duration: varchar('duration', { length: 8 }).notNull(),
+  tone: varchar('tone', { length: 20 }).notNull(),
+  hook: varchar('hook', { length: 600 }).notNull(),
+  scenes: jsonb('scenes').$type<Array<{ scene: number; timing: string; dialogue: string; screenAction: string }>>().notNull(),
+  visualPrompt: text('visual_prompt').notNull(),
+  hashtags: text('hashtags').array().notNull().default(sql`'{}'::text[]`),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('ai_video_scripts_user_created_idx').on(table.userId, table.createdAt),
+  check('ai_video_scripts_platform_check', sql`${table.platform} IN ('tiktok','youtube','instagram')`),
+  check('ai_video_scripts_duration_check', sql`${table.duration} IN ('15s','30s','60s')`),
+  check('ai_video_scripts_tone_check', sql`${table.tone} IN ('educational','humorous','inspiring')`),
+]);
+
 export type UserProfile = typeof userProfiles.$inferSelect;

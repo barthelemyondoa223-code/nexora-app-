@@ -2,6 +2,7 @@ export type Page =
   | 'home'
   | 'discover'
   | 'publish'
+  | 'ai-video-studio'
   | 'marketplace'
   | 'product'
   | 'cart'

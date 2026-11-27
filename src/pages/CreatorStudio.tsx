@@ -13,6 +13,7 @@ import {
 } from '@/lib/creatorVideosApi';
 import { getCreatorAnalytics, type CreatorAnalytics } from '@/lib/socialApi';
 import { getCreatorRevenue, type CreatorRevenueSummary } from '@/lib/creatorSubscriptionsApi';
+import { getMyAiVideoScripts, type AiVideoScript } from '@/lib/aiVideoScriptsApi';
 import { ArrowUpRight, BarChart3, Clapperboard, Eye, ExternalLink, Globe2, Heart, LoaderCircle, MessageCircle, Pencil, Plus, RefreshCw, Save, Share2, Star, Trash2, Users, Video, X } from 'lucide-react';
 
 type VideoForm = { title: string; caption: string; mediaUrl: string; posterUrl: string; featured: boolean; isReel: boolean };
@@ -38,7 +39,7 @@ function VideoPreview({ video, compact = false, username }: { video: Pick<Creato
 }
 
 export default function CreatorStudio() {
-  const { navigate, showToast, currentUser } = useApp();
+  const { pageData, navigate, showToast, currentUser } = useApp();
   const [videos, setVideos] = useState<CreatorVideo[]>([]);
   const [catalog, setCatalog] = useState<CreatorVideo[]>([]);
   const [canFeature, setCanFeature] = useState(false);
@@ -56,7 +57,7 @@ export default function CreatorStudio() {
   const [analytics,setAnalytics]=useState<CreatorAnalytics|null>(null);
   const [analyticsLoading,setAnalyticsLoading]=useState(true);
   const [analyticsError,setAnalyticsError]=useState('');
-  const [studioTab,setStudioTab]=useState<'overview'|'revenue'>('overview');
+  const [studioTab,setStudioTab]=useState<'overview'|'revenue'|'scripts'>(()=>pageData?.studioTab==='scripts'?'scripts':'overview');
   const [revenue,setRevenue]=useState<CreatorRevenueSummary|null>(null);
   const [revenueLoading,setRevenueLoading]=useState(false);
   const [revenueError,setRevenueError]=useState('');
@@ -167,6 +168,7 @@ export default function CreatorStudio() {
 
       <nav aria-label="Sections du Studio Créateur" role="tablist" className="mb-6 flex w-full gap-2 overflow-x-auto rounded-2xl border border-white/[.06] bg-[#090f1d]/65 p-1.5 sm:w-fit">
         <button type="button" role="tab" aria-selected={studioTab==='overview'} onClick={()=>setStudioTab('overview')} className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition ${studioTab==='overview'?'bg-white/[.09] text-white shadow-sm':'text-ink-300 hover:bg-white/[.04] hover:text-white'}`}>Vue d’ensemble</button>
+        <button type="button" role="tab" aria-selected={studioTab==='scripts'} onClick={()=>setStudioTab('scripts')} className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition ${studioTab==='scripts'?'bg-white/[.09] text-white shadow-sm':'text-ink-300 hover:bg-white/[.04] hover:text-white'}`}>Mes Scripts IA</button>
         <button type="button" role="tab" aria-selected={studioTab==='revenue'} onClick={()=>setStudioTab('revenue')} className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition ${studioTab==='revenue'?'bg-white/[.09] text-white shadow-sm':'text-ink-300 hover:bg-white/[.04] hover:text-white'}`}>Revenus</button>
       </nav>
 
@@ -202,8 +204,10 @@ export default function CreatorStudio() {
                 </table>
               </div>}
           </div>
-        </section>
-        : <>
+         </section>
+         : studioTab==='scripts'
+           ? <AiVideoScriptsSection/>
+           : <>
       <section aria-labelledby="studio-analytics-heading" className="mb-9 overflow-hidden rounded-[1.6rem] border border-accent-blue/15 bg-[radial-gradient(ellipse_at_top_right,rgba(0,212,255,.10),transparent_42%),linear-gradient(135deg,rgba(14,22,42,.96),rgba(8,12,25,.96))] shadow-[0_24px_70px_-48px_rgba(0,212,255,.35)]">
         <div className="flex flex-col gap-4 border-b border-white/[.06] px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
           <div><p className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-blue"><BarChart3 size={14}/> Tableau de bord privé</p><h2 id="studio-analytics-heading" className="font-display text-xl font-semibold text-white">Performances & audience</h2><p className="mt-1 text-xs text-ink-300">La portée de vos contenus, calculée à partir de votre activité réelle.</p></div>
@@ -274,6 +278,43 @@ export default function CreatorStudio() {
       </div>}
     </div>
   );
+}
+
+function AiVideoScriptsSection(){
+  const [scripts,setScripts]=useState<AiVideoScript[]>([]);
+  const [loading,setLoading]=useState(true);
+  const [refreshing,setRefreshing]=useState(false);
+  const [error,setError]=useState('');
+  const refresh=useCallback(async(quiet=false)=>{
+    if(quiet)setRefreshing(true);else setLoading(true);
+    setError('');
+    try{setScripts((await getMyAiVideoScripts()).scripts);}
+    catch(failure){setError(failure instanceof Error?failure.message:'Les scripts sauvegardés ne peuvent pas être chargés.');}
+    finally{setLoading(false);setRefreshing(false);}
+  },[]);
+  useEffect(()=>{void refresh();},[refresh]);
+
+  return <section aria-labelledby="ai-video-scripts-heading" className="mb-9 overflow-hidden rounded-[1.6rem] border border-accent-purple/15 bg-[radial-gradient(ellipse_at_top_right,rgba(129,87,255,.10),transparent_42%),linear-gradient(135deg,rgba(14,22,42,.96),rgba(8,12,25,.96))] p-4 sm:p-6">
+    <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div><p className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-purple"><Clapperboard size={14}/>Bibliothèque personnelle</p><h2 id="ai-video-scripts-heading" className="font-display text-xl font-semibold text-white">Mes Scripts IA</h2><p className="mt-1 text-xs text-ink-300">Scripts sauvegardés dans votre compte, visibles uniquement par vous.</p></div>
+      <button onClick={()=>void refresh(true)} disabled={refreshing} aria-label="Actualiser Mes Scripts IA" className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.035] px-3 py-2 text-xs font-semibold text-ink-100 transition hover:border-accent-purple/25 disabled:opacity-50"><RefreshCw size={14} className={refreshing?'animate-spin':''}/>Actualiser</button>
+    </header>
+    {loading?<div role="status" className="h-28 animate-pulse rounded-2xl bg-white/[.04]"/>:
+      error?<div role="alert" className="rounded-xl border border-accent-red/20 bg-accent-red/5 p-4 text-sm text-ink-100">{error}<button onClick={()=>void refresh()} className="ml-2 underline">Réessayer</button></div>:
+      !scripts.length?<div className="rounded-2xl border border-dashed border-white/10 px-4 py-10 text-center"><Video size={22} className="mx-auto text-ink-400"/><p className="mt-3 text-sm font-semibold text-white">Aucun script sauvegardé</p><p className="mt-1 text-xs text-ink-300">Générez une idée dans AI Video Studio, puis sauvegardez-la ici.</p></div>:
+      <div className="grid gap-3 lg:grid-cols-2">{scripts.map(script=><article key={script.id} className="rounded-2xl border border-white/[.07] bg-[#090f1d]/75 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold text-accent-blue"><span className="rounded-full bg-accent-blue/10 px-2.5 py-1">{script.platform}</span><span>{script.duration}</span><span>·</span><span>{script.tone}</span>{script.createdAt&&<span className="ml-auto text-ink-400">{new Date(script.createdAt).toLocaleDateString('fr-FR')}</span>}</div>
+        <h3 className="mt-3 line-clamp-2 text-sm font-semibold leading-5 text-white">{script.topic}</h3>
+        <div className="mt-3 rounded-xl border border-accent-purple/15 bg-accent-purple/[.05] p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-accent-purple">Hook</p><p className="mt-1 text-xs leading-5 text-ink-100">{script.hook}</p></div>
+        <details className="group mt-3 rounded-xl border border-white/[.06] bg-white/[.02] p-3">
+          <summary className="cursor-pointer list-none text-xs font-semibold text-ink-100 marker:hidden">Afficher le script complet<span className="float-right text-accent-blue group-open:rotate-180">⌄</span></summary>
+          <div className="mt-3 space-y-3">{script.scenes.map(scene=><div key={scene.scene} className="border-l-2 border-accent-blue/35 pl-3"><p className="text-[10px] font-semibold text-accent-blue">Scène {scene.scene} · {scene.timing}</p><p className="mt-1 text-xs leading-5 text-ink-100"><strong>À dire :</strong> {scene.dialogue}</p><p className="mt-1 text-xs leading-5 text-ink-300"><strong>À l’écran :</strong> {scene.screenAction}</p></div>)}
+            <div className="rounded-lg bg-black/20 p-3"><p className="text-[10px] font-semibold text-accent-purple">Prompt visuel</p><p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-ink-200">{script.visualPrompt}</p></div>
+            <div className="flex flex-wrap gap-1.5">{script.hashtags.map(tag=><span key={tag} className="rounded-full bg-accent-blue/10 px-2 py-1 text-[10px] text-accent-blue">#{tag}</span>)}</div>
+          </div>
+        </details>
+      </article>)}</div>}
+  </section>;
 }
 
 function StudioAnalytics({analytics}:{analytics:CreatorAnalytics}){
