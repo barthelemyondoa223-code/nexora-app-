@@ -352,7 +352,7 @@ export default function Profile() {
     ?new Date(viewedUser.createdAt).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})
     :'';
 
-  return <div className="relative isolate mx-auto max-w-6xl px-3 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 animate-fade-in sm:px-5 lg:px-8 lg:pb-10">
+  return <div className="relative isolate mx-auto w-full min-w-0 max-w-6xl px-3 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 animate-fade-in sm:px-5 lg:px-8 lg:pb-10">
     <div aria-hidden="true" className="pointer-events-none absolute -top-20 left-1/2 -z-10 h-72 w-72 -translate-x-1/2 rounded-full bg-accent-blue/5 blur-3xl"/>
     <div aria-hidden="true" className="pointer-events-none absolute right-0 top-[28rem] -z-10 h-64 w-64 rounded-full bg-accent-purple/5 blur-3xl"/>
     <div className="mb-3 flex items-center justify-between">
@@ -363,7 +363,7 @@ export default function Profile() {
       </div>}
     </div>
 
-    <section className="relative isolate overflow-hidden rounded-[1.65rem] border border-accent-blue/15 bg-gradient-to-br from-ink-850 via-ink-900 to-[#070d1b] shadow-[0_28px_90px_-42px_rgba(0,212,255,0.22)] animate-fade-in-up">
+    <section className="relative isolate w-full min-w-0 overflow-hidden rounded-[1.65rem] border border-accent-blue/15 bg-gradient-to-br from-ink-850 via-ink-900 to-[#070d1b] shadow-[0_28px_90px_-42px_rgba(0,212,255,0.22)] animate-fade-in-up">
       <div className="relative aspect-[3/1] overflow-hidden">
         {viewedUser.bannerUrl
           ? <img src={viewedUser.bannerUrl} alt="" loading="eager" className="h-full w-full object-cover opacity-60"/>
@@ -382,8 +382,8 @@ export default function Profile() {
           <span className="h-1.5 w-1.5 rounded-full bg-accent-blue shadow-[0_0_12px_rgba(0,212,255,0.9)]"/>NEXORA CREATOR
         </span>
       </div>
-      <div className="relative -mt-10 p-5 pt-0 sm:-mt-12 sm:p-8 sm:pt-0">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+      <div className="relative -mt-10 min-w-0 p-5 pt-0 sm:-mt-12 sm:p-8 sm:pt-0">
+        <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-start">
           <div className="relative mx-auto shrink-0 sm:mx-0">
             <div className="relative rounded-full bg-gradient-to-br from-accent-blue via-[#2563eb] to-accent-purple p-[3px] shadow-[0_0_34px_rgba(0,212,255,0.32)]">
               <span aria-hidden="true" className="absolute -inset-[5px] rounded-full border border-accent-blue/50 animate-pulse-glow motion-reduce:animate-none"/>
@@ -395,18 +395,19 @@ export default function Profile() {
           </div>
           <div className="min-w-0 flex-1 text-center sm:pt-1 sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-              <h1 className="max-w-full truncate font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">{viewedUser.displayName}</h1>
+              <h1 className="min-w-0 max-w-full break-words font-display text-2xl font-bold tracking-tight text-white [overflow-wrap:anywhere] sm:text-3xl">{viewedUser.displayName}</h1>
               {viewedUser.isVerified&&<span title="Badge vérifié NEXORA inclus dans le palier Créateur Pro" className="rounded-full border border-accent-blue/25 bg-accent-blue/10 p-1 text-accent-blue shadow-[0_0_18px_rgba(0,212,255,0.22)]"><CheckCircle2 size={18}/></span>}
               {viewedUser.isCreator&&<span className="rounded-full border border-accent-blue/20 bg-accent-blue/5 px-2.5 py-1 text-[10px] font-semibold text-accent-blue">Créateur de contenu</span>}
             </div>
-            <p className="mt-1 text-sm font-medium text-ink-200">@{viewedUser.username}</p>
-            {viewedUser.creatorCategory&&<p className="mt-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-blue">{viewedUser.creatorCategory}</p>}
-            {isMe?<button type="button" onClick={()=>setProfileEditor('bio')} aria-label="Modifier la biographie" className={`mx-auto mt-4 inline-flex max-w-2xl items-start gap-2 whitespace-pre-line text-left text-sm leading-6 transition hover:text-white sm:mx-0 ${viewedUser.bio?'text-ink-100':'text-ink-300 underline decoration-dotted underline-offset-4'}`}>
-              <span>{viewedUser.bio||'Ajoutez une bio pour présenter votre univers'}</span><Pencil size={13} className="mt-1 shrink-0 text-accent-blue"/>
-            </button>:viewedUser.bio&&<p className="mx-auto mt-4 max-w-2xl whitespace-pre-line text-sm leading-6 text-ink-100 sm:mx-0">{viewedUser.bio}</p>}
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-ink-300 sm:justify-start">
-              {countryName&&<span className="inline-flex items-center gap-1.5"><MapPin size={13} className="text-accent-blue"/>{countryName}</span>}
-              {joinedLabel&&<span className="inline-flex items-center gap-1.5"><CalendarDays size={13} className="text-accent-blue"/>Membre depuis {joinedLabel}</span>}
+            <p className="mt-1 break-words text-sm font-medium text-ink-200 [overflow-wrap:anywhere]">@{viewedUser.username}</p>
+            {viewedUser.creatorCategory&&<p className="mt-2 break-words text-[10px] font-bold uppercase tracking-[.2em] text-accent-blue [overflow-wrap:anywhere]">{viewedUser.creatorCategory}</p>}
+            {isMe&&<button type="button" onClick={()=>setProfileEditor('bio')} aria-label="Modifier la biographie" className={`mx-auto mt-4 flex w-full min-w-0 max-w-2xl items-start justify-center gap-2 whitespace-pre-line break-words text-center text-sm leading-6 [overflow-wrap:anywhere] transition hover:text-white sm:mx-0 sm:w-auto sm:justify-start sm:text-left ${viewedUser.bio?'text-ink-100':'text-ink-300 underline decoration-dotted underline-offset-4'}`}>
+              <span className="min-w-0 break-words [overflow-wrap:anywhere]">{viewedUser.bio||'Ajoutez une bio pour présenter votre univers'}</span><Pencil size={13} className="mt-1 shrink-0 text-accent-blue"/>
+            </button>}
+            {!isMe&&viewedUser.bio&&<p className="mx-auto mt-4 max-w-2xl whitespace-pre-line break-words text-center text-sm leading-6 text-ink-100 [overflow-wrap:anywhere] sm:mx-0 sm:text-left">{viewedUser.bio}</p>}
+            <div className="mt-4 flex min-w-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-ink-300 sm:justify-start">
+              {countryName&&<span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 break-words [overflow-wrap:anywhere] sm:justify-start"><MapPin size={13} className="shrink-0 text-accent-blue"/>{countryName}</span>}
+              {joinedLabel&&<span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 break-words [overflow-wrap:anywhere] sm:justify-start"><CalendarDays size={13} className="shrink-0 text-accent-blue"/>Membre depuis {joinedLabel}</span>}
             </div>
             {!!viewedUser.profileLinks?.length&&<div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
               {viewedUser.profileLinks.map(link=><a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-ink-900/55 px-3 py-1.5 text-xs text-ink-100 transition hover:border-accent-blue/40 hover:text-white">{link.label}<ExternalLink size={12}/></a>)}
@@ -417,7 +418,7 @@ export default function Profile() {
               <ShoppingBag size={16} className="mr-1 shrink-0 text-ink-300"/>
             </button>}
           </div>
-          {isMe&&<div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:pt-1">
+          {isMe&&<div className="mx-auto flex w-full max-w-[300px] shrink-0 flex-col gap-2 sm:mx-0 sm:w-auto sm:pt-1">
             <button onClick={()=>navigate('creator-studio')} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-blue px-4 py-3 text-xs font-bold text-ink-950 shadow-[0_10px_28px_rgba(0,212,255,.12)] transition hover:-translate-y-0.5 sm:w-auto">
               <Clapperboard size={15}/>Studio Créateur<ArrowRight size={14}/>
             </button>
@@ -437,7 +438,7 @@ export default function Profile() {
           </div>}
         </div>
 
-        <div className="mt-7 grid grid-cols-2 overflow-hidden rounded-2xl border border-white/[.07] bg-[#080d19]/65 sm:grid-cols-4">
+        <div className="mx-auto mt-7 grid w-full min-w-0 grid-cols-2 overflow-hidden rounded-2xl border border-white/[.07] bg-[#080d19]/65 sm:grid-cols-4">
           {isMe?<>
             <Stat className="border-b border-r border-white/[.06] sm:border-b-0" value={analytics?.summary.following??viewedUser.following} label="Abonnements" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
             <Stat className="border-b border-white/[.06] sm:border-r" value={analytics?.summary.followers??viewedUser.followers} label="Abonnés" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
