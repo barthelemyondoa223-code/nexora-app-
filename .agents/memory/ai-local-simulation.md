@@ -14,3 +14,9 @@ Pour l’espace vidéo, le parcours de test doit rester sans appel xAI, y compri
 **Why:** l’utilisateur a demandé de conserver une simulation vidéo locale « sans appel xAI ni crédit payant ».
 
 **How to apply:** indiquer un état fournisseur non vérifié plutôt que d’appeler xAI en arrière-plan ou de prétendre qu’un ancien blocage de crédits a disparu.
+
+**Rule:** Les Reels générés doivent toujours garder un visuel local lisible et une bande-son originale libre de droits; ne pas les rendre dépendants de Pollinations.
+
+**Why:** l’utilisateur a demandé qu’une saturation d’API d’image ne laisse jamais une vidéo vide et que les Reels ne restent pas silencieux.
+
+**How to apply:** conserver le dégradé animé avec le texte du script comme visuel de secours permanent et intégrer la musique locale dans la vidéo générée.

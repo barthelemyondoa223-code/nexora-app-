@@ -5,7 +5,7 @@ import { createPost, getSocialUsers, openConversation, recordPostShare, recordPo
 import AiReelComposer from '@/components/AiReelComposer';
 import MobileQuickLinks from '@/components/MobileQuickLinks';
 import { generateAiVideoScript, type AiVideoScript } from '@/lib/aiVideoScriptsApi';
-import { AI_REEL_SILENT_MARKER, renderAiReelVideo } from '@/lib/aiReelRenderer';
+import { AI_REEL_MUSIC_LABEL, AI_REEL_SILENT_MARKER, renderAiReelVideo } from '@/lib/aiReelRenderer';
 import { uploadGeneratedReel } from '@/lib/aiReelUpload';
 import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Forward, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat, WandSparkles, X, Search, CirclePlus, Download, Copy } from 'lucide-react';
 
@@ -180,7 +180,7 @@ export default function Home() {
       isReel: true,
       mediaUrl: uploaded.url,
       hashtags: script.hashtags,
-      music: AI_REEL_SILENT_MARKER,
+      music: AI_REEL_MUSIC_LABEL,
       status: 'published',
       visibility: 'public',
     });
@@ -350,6 +350,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
     setUserPaused(false);
     setPlayRejected(false);
     video.currentTime = 0;
+    setPlaybackProgress(0);
     try {
       await video.play();
       setPlaying(true);
@@ -562,7 +563,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
         {!mediaError ? <video ref={videoRef} src={post.mediaUrl} poster={post.posterUrl || undefined} playsInline muted={muted}
           preload={isActive ? 'auto' : 'none'} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
           onTimeUpdate={updatePlaybackProgress} onLoadedMetadata={updatePlaybackProgress}
-          onEnded={() => { setPlaying(false); setUserPaused(false); setEnded(true); }}
+          onEnded={() => { updatePlaybackProgress(); setPlaying(false); setUserPaused(false); setEnded(true); }}
           onError={() => { setMediaError(true); setPlaying(false); }}
           onClick={() => void togglePlayback()} onKeyDown={handleVideoKeyDown}
           className="absolute inset-0 h-full w-full object-cover" role="button" tabIndex={isActive ? 0 : -1}
@@ -640,7 +641,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(playbackProgress)}
-        className="absolute inset-x-0 bottom-0 z-30 h-px bg-white/70"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-40 h-[2px] bg-white/25 shadow-[0_0_8px_rgba(255,255,255,.25)]"
       ><div className="h-full bg-white transition-[width] duration-100" style={{ width: `${playbackProgress}%` }} /></div>}
 
       {showShareSheet && <>

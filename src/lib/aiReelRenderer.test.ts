@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { AiVideoScript } from './aiVideoScriptsApi.js';
 import {
+  AI_REEL_DEFAULT_AUDIO_URL,
+  AI_REEL_MUSIC_LABEL,
   buildSubtitleTimeline,
   reelDurationSeconds,
   selectReelMimeType,
@@ -26,6 +30,15 @@ test('Reel duration maps every supported choice to seconds', () => {
   assert.equal(reelDurationSeconds('15s'), 15);
   assert.equal(reelDurationSeconds('30s'), 30);
   assert.equal(reelDurationSeconds('60s'), 60);
+});
+
+test('default Nexora music URL points to the bundled original royalty-free loop', () => {
+  const audioPath = resolve(process.cwd(), 'public', AI_REEL_DEFAULT_AUDIO_URL.replace(/^\/+/, ''));
+  const audio = readFileSync(audioPath);
+  assert.equal(audio.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(audio.toString('ascii', 8, 12), 'WAVE');
+  assert.ok(audio.length > 100_000);
+  assert.match(AI_REEL_MUSIC_LABEL, /libre de droits/);
 });
 
 test('subtitle timeline starts with the hook and ends at the selected duration', () => {

@@ -14,6 +14,8 @@ export interface SubtitleLine {
 }
 
 export const AI_REEL_SILENT_MARKER = 'nexora-ai-reel:silent';
+export const AI_REEL_DEFAULT_AUDIO_URL = '/audio/nexora-ambient.wav';
+export const AI_REEL_MUSIC_LABEL = 'Bande-son Nexora · libre de droits';
 
 const MIME_CANDIDATES = [
   'video/webm;codecs=vp9',
@@ -113,10 +115,11 @@ function paintBackground(context: CanvasRenderingContext2D, elapsed: number) {
   const width = context.canvas.width;
   const height = context.canvas.height;
   const pulse = (Math.sin(elapsed * 0.55) + 1) / 2;
+  const hue = (214 + elapsed * 4.5) % 360;
   const background = context.createLinearGradient(0, 0, width, height);
-  background.addColorStop(0, '#08152a');
-  background.addColorStop(0.5, '#090b18');
-  background.addColorStop(1, '#1b0d29');
+  background.addColorStop(0, `hsl(${hue} 54% 12%)`);
+  background.addColorStop(0.5, `hsl(${(hue + 31) % 360} 42% 8%)`);
+  background.addColorStop(1, `hsl(${(hue + 82) % 360} 48% 11%)`);
   context.fillStyle = background;
   context.fillRect(0, 0, width, height);
 
@@ -128,8 +131,8 @@ function paintBackground(context: CanvasRenderingContext2D, elapsed: number) {
     height * 0.42,
     height * 0.72,
   );
-  glow.addColorStop(0, `rgba(0, 212, 255, ${0.19 + pulse * 0.07})`);
-  glow.addColorStop(0.45, 'rgba(89, 64, 190, 0.14)');
+  glow.addColorStop(0, `hsla(${(hue + 18) % 360}, 88%, 58%, ${0.19 + pulse * 0.07})`);
+  glow.addColorStop(0.45, `hsla(${(hue + 112) % 360}, 58%, 52%, 0.14)`);
   glow.addColorStop(1, 'rgba(4, 7, 16, 0)');
   context.fillStyle = glow;
   context.fillRect(0, 0, width, height);
@@ -256,6 +259,65 @@ function drawFrame(
   context.fillRect(0, 0, width * overallProgress, 7);
 }
 
+interface ReelAudioCapture {
+  stream: MediaStream;
+  cleanup: () => void;
+}
+
+async function createReelAudioCapture(canvas: HTMLCanvasElement): Promise<ReelAudioCapture> {
+  if (!window.AudioContext) {
+    throw new Error('Ce navigateur ne prend pas en charge la musique dans les vidéos générées.');
+  }
+
+  const audioContext = new window.AudioContext();
+  let stream: MediaStream | null = null;
+  let destination: MediaStreamAudioDestinationNode | null = null;
+  let source: AudioBufferSourceNode | null = null;
+  let sourceStarted = false;
+  let cleaned = false;
+
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (sourceStarted) {
+      try { source?.stop(); } catch { /* The source may already have ended. */ }
+    }
+    source?.disconnect();
+    destination?.stream.getTracks().forEach(track => track.stop());
+    stream?.getTracks().forEach(track => track.stop());
+    void audioContext.close().catch(() => {});
+  };
+
+  try {
+    await audioContext.resume();
+    const response = await fetch(AI_REEL_DEFAULT_AUDIO_URL, { cache: 'force-cache' });
+    if (!response.ok) throw new Error('Audio file unavailable.');
+    const audioBuffer = await audioContext.decodeAudioData(await response.arrayBuffer());
+    if (audioBuffer.length === 0) throw new Error('Audio file is empty.');
+
+    stream = canvas.captureStream(24);
+    destination = audioContext.createMediaStreamDestination();
+    const audioTrack = destination.stream.getAudioTracks()[0];
+    if (!audioTrack) throw new Error('Audio capture is unavailable.');
+
+    const gain = audioContext.createGain();
+    gain.gain.value = 0.32;
+    source = audioContext.createBufferSource();
+    source.buffer = audioBuffer;
+    source.loop = true;
+    source.connect(gain);
+    gain.connect(destination);
+    stream.addTrack(audioTrack);
+    source.start();
+    sourceStarted = true;
+
+    return { stream, cleanup };
+  } catch {
+    cleanup();
+    throw new Error('La musique de fond n’a pas pu être chargée. Réessayez; aucune vidéo silencieuse n’a été créée.');
+  }
+}
+
 export async function renderAiReelVideo(
   script: AiVideoScript,
   onProgress: (percent: number) => void = () => {},
@@ -281,12 +343,13 @@ export async function renderAiReelVideo(
   }
 
   const baseMime = supportedType.startsWith('video/mp4') ? 'video/mp4' : 'video/webm';
-  const stream = canvas.captureStream(24);
+  const audioCapture = await createReelAudioCapture(canvas);
+  const stream = audioCapture.stream;
   let recorder: MediaRecorder;
   try {
     recorder = new MediaRecorder(stream, { mimeType: supportedType, videoBitsPerSecond: 2_200_000 });
   } catch {
-    stream.getTracks().forEach(track => track.stop());
+    audioCapture.cleanup();
     throw new Error('Le navigateur a refusé le format vidéo demandé. Essayez un navigateur récent.');
   }
 
@@ -299,7 +362,7 @@ export async function renderAiReelVideo(
   return new Promise<Blob>((resolve, reject) => {
     const release = () => {
       if (frameId) cancelAnimationFrame(frameId);
-      stream.getTracks().forEach(track => track.stop());
+      audioCapture.cleanup();
     };
 
     recorder.addEventListener('dataavailable', event => {

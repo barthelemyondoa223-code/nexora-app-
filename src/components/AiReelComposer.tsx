@@ -354,6 +354,7 @@ export default function AiReelComposer({ open, onClose, onGenerate, onRender, on
                   )}
                   <span className="pointer-events-none absolute left-2 top-2 rounded-full border border-white/10 bg-black/45 px-2 py-1 text-[8px] font-bold uppercase tracking-[.14em] text-white/75">9:16</span>
                 </div>
+                <p className="text-center text-[10px] leading-4 text-ink-300">Dégradé animé et script intégrés localement; la vidéo reste visuelle sans service d’image. Bande-son originale incluse.</p>
                 {rendering && (
                   <div className="rounded-xl border border-accent-blue/15 bg-accent-blue/[.05] p-3" role="status" aria-live="polite">
                     <div className="flex items-center justify-between text-[10px] font-semibold text-ink-100"><span>Rendu en cours</span><span>{progress}%</span></div>

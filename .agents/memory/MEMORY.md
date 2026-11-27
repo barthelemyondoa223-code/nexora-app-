@@ -1,6 +1,6 @@
 - [Clerk setup after ZIP import](clerk-zip-name.md) — Rename ZIP-imported Repls to a valid product name before provisioning managed Clerk.
 - [Abonnements en test interne](subscription-preparation.md) — Droits réels sans Stripe/Whop ni rôle admin automatique; tests interactifs laissés à l’utilisateur.
-- [Simulation IA locale](ai-local-simulation.md) — Tests explicites sans crédits, étiquetés et persistants; jamais de repli simulé silencieux sur une erreur xAI.
+- [Simulation IA locale](ai-local-simulation.md) — Tests sans crédits; Reels avec musique libre de droits et visuel local, sans dépendre d’un service d’image.
 - [Seed vidéo sans perte](demo-video-seeding.md) — Stocke l’idempotence du contenu de démonstration à part pour ne jamais contraindre les publications existantes.
 - [Services facultatifs sans accès invité](optional-services.md) — Les fournisseurs externes manquants ne doivent jamais désactiver PostgreSQL ni contourner l’authentification ou les rôles.
 - [Brouillons IA](gemini-posts.md) — Texte/hashtags Google séparés; images Gemini, Secret `GEMINI_API_KEY` avec repli `GOOGLE_API_KEY` et téléversement après confirmation.
