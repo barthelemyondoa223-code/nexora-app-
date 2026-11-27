@@ -74,6 +74,10 @@ async function userCanViewPost(postId:string,userId:string){
        (p.status='published' AND (p.visibility='public' OR
          (p.visibility='followers' AND EXISTS(
            SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
+         )) OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS(
+           SELECT 1 FROM creator_paid_subscriptions paid
+            WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$2
+              AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
          ))
        ))
      )`,
@@ -125,6 +129,10 @@ router.get('/posts', asyncHandler(async (req, res) => {
     (p.visibility='followers' AND EXISTS (
       SELECT 1 FROM social_follows access_follow
       WHERE access_follow.follower_id=$1 AND access_follow.followed_id=p.author_id
+    )) OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS (
+      SELECT 1 FROM creator_paid_subscriptions paid
+       WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$1
+         AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
     )))`;
   if (collection === 'drafts') {
     filters.push(`p.author_id=$1 AND (p.status='draft' OR p.visibility='private')`);
@@ -141,9 +149,14 @@ router.get('/posts', asyncHandler(async (req, res) => {
   } else if(feed==='discover'){
     filters.push(`p.status='published' AND p.visibility='public'`);
   } else if(feed==='following'){
-    filters.push(`p.status='published' AND p.visibility IN ('public','followers')
-      AND EXISTS(SELECT 1 FROM social_follows feed_follow
-        WHERE feed_follow.follower_id=$1 AND feed_follow.followed_id=p.author_id)`);
+    filters.push(`p.status='published' AND (
+      (p.visibility IN ('public','followers') AND EXISTS(SELECT 1 FROM social_follows feed_follow
+        WHERE feed_follow.follower_id=$1 AND feed_follow.followed_id=p.author_id))
+      OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS(
+        SELECT 1 FROM creator_paid_subscriptions paid
+         WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$1
+           AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
+      )))`);
   } else {
     filters.push(`p.status='published' AND ${access}`);
     if (authorId) {
@@ -346,9 +359,12 @@ router.post('/posts', asyncHandler(async (req, res) => {
   const category = typeof input.category === 'string' ? input.category.trim().slice(0, 80) || null : null;
   const location = typeof input.location === 'string' ? input.location.trim().slice(0, 120) || null : null;
   const music = typeof input.music === 'string' ? input.music.trim().slice(0, 160) || null : null;
-  if (!['published','draft'].includes(String(status)) || !['public','followers','private'].includes(String(visibility))) {
+  if (!['published','draft'].includes(String(status)) || !['public','followers','private','subscribers'].includes(String(visibility))) {
     console.warn('[social.post] request rejected', { requestId, reason: 'invalid-status-or-visibility' });
     res.status(400).json({ error: 'État ou visibilité de publication invalide.' }); return;
+  }
+  if (visibility === 'subscribers' && !internalTestEnabled) {
+    res.status(403).json({ error: 'Les publications réservées aux abonnés payants sont désactivées hors développement.' }); return;
   }
   if((type==='image'||type==='video')&&!(await ownsLocalUpload(viewerId(req),mediaUrl,type))){
     console.warn('[social.post] request rejected', { requestId, reason: 'upload-not-owned', media: describeMediaUrl(mediaUrl) });
@@ -399,7 +415,8 @@ router.post('/posts/:postId/publish', asyncHandler(async(req,res)=>{
   const postId=routeParam(req,'postId');
   if(!validUuid(postId)){res.status(400).json({error:'Publication invalide.'});return;}
   const visibility=req.body?.visibility??'public';
-  if(!['public','followers','private'].includes(visibility)){res.status(400).json({error:'Visibilité invalide.'});return;}
+  if(!['public','followers','private','subscribers'].includes(visibility)){res.status(400).json({error:'Visibilité invalide.'});return;}
+  if(visibility==='subscribers'&&!internalTestEnabled){res.status(403).json({error:'Les publications réservées aux abonnés payants sont désactivées hors développement.'});return;}
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
@@ -429,6 +446,10 @@ router.post('/posts/:postId/view', asyncHandler(async(req,res)=>{
     `SELECT p.id,p.author_id FROM social_posts p WHERE p.id=$1 AND p.status='published'
       AND (p.author_id=$2 OR p.visibility='public' OR (p.visibility='followers' AND EXISTS (
         SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
+      )) OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS(
+        SELECT 1 FROM creator_paid_subscriptions paid
+         WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$2
+           AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
       )))`,
     [postId,viewerId(req)],
   );

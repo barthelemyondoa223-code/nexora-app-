@@ -7,6 +7,7 @@ import multer from 'multer';
 import { pool } from './db.js';
 import { syncUserProfile } from './profiles.js';
 import { sellerIsVisibleSql } from './storeVisibility.js';
+import { internalTestEnabled } from './entitlements.js';
 
 const uploadDirectory=resolve(process.cwd(),'uploads');
 const maxVideoBytes=100*1024*1024;
@@ -158,7 +159,12 @@ uploadedMediaRouter.get('/:filename',asyncHandler(async(req,res)=>{
              AND p.status='published'
              AND (p.visibility='public' OR ($2::text IS NOT NULL AND p.visibility='followers' AND EXISTS(
                SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
-             )))
+             )) OR (${internalTestEnabled ? 'true' : 'false'} AND $2::text IS NOT NULL
+               AND p.visibility='subscribers' AND EXISTS(
+                 SELECT 1 FROM creator_paid_subscriptions paid
+                  WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$2
+                    AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
+               )))
         ) OR EXISTS(
           SELECT 1 FROM creator_videos cv JOIN social_posts p ON p.id=cv.post_id
            WHERE cv.owner_id=m.owner_id
@@ -166,7 +172,12 @@ uploadedMediaRouter.get('/:filename',asyncHandler(async(req,res)=>{
              AND p.status='published'
              AND (p.visibility='public' OR ($2::text IS NOT NULL AND p.visibility='followers' AND EXISTS(
                SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
-             )))
+             )) OR (${internalTestEnabled ? 'true' : 'false'} AND $2::text IS NOT NULL
+               AND p.visibility='subscribers' AND EXISTS(
+                 SELECT 1 FROM creator_paid_subscriptions paid
+                  WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$2
+                    AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
+               )))
         )
       )`,
     [filename,viewerId],

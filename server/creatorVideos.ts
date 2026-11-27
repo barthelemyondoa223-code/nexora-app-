@@ -68,6 +68,10 @@ router.get('/catalog', wrap(async (req, res) => {
      WHERE p.status='published' AND
        (p.author_id=$1 OR p.visibility='public' OR (p.visibility='followers' AND EXISTS(
          SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=p.author_id
+       )) OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS(
+         SELECT 1 FROM creator_paid_subscriptions paid
+          WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$1
+            AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
        )))
      ORDER BY ${featuredVideoSql} DESC, p.created_at DESC LIMIT 100`,
     [req.authUserId],

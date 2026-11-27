@@ -8,7 +8,7 @@ export interface SocialPost extends VideoPost {
   isFollowing: boolean;
   commentsCount: number;
   status: 'published' | 'draft';
-  visibility: 'public' | 'followers' | 'private';
+  visibility: 'public' | 'followers' | 'private' | 'subscribers';
   reposted: boolean;
   isFeatured?: boolean;
 }
@@ -82,7 +82,7 @@ export interface CreatorAnalytics {
     caption: string;
     mediaType: 'text' | 'image' | 'video';
     isReel: boolean;
-    visibility: 'public' | 'followers' | 'private';
+    visibility: 'public' | 'followers' | 'private' | 'subscribers';
     views: number;
     likes: number;
     comments: number;
@@ -144,15 +144,15 @@ export function createPost(input: {
   location?: string;
   music?: string;
   status?: 'published'|'draft';
-  visibility?: 'public'|'followers'|'private';
+  visibility?: 'public'|'followers'|'private'|'subscribers';
 }) {
-  return request<{ id: string; createdAt: string; status: 'published' | 'draft'; visibility: 'public' | 'followers' | 'private' }>('/posts', {
+  return request<{ id: string; createdAt: string; status: 'published' | 'draft'; visibility: 'public' | 'followers' | 'private' | 'subscribers' }>('/posts', {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export function publishDraft(postId:string,visibility:'public'|'followers'|'private'='public'){
+export function publishDraft(postId:string,visibility:'public'|'followers'|'private'|'subscribers'='public'){
   return request<{id:string;status:'published';visibility:string}>(`/posts/${encodeURIComponent(postId)}/publish`,{method:'POST',body:JSON.stringify({visibility})});
 }
 

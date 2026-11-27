@@ -19,11 +19,13 @@ import shopifyRouter from './shopify.js';
 import preferencesRouter from './preferences.js';
 import adminRouter from './admin.js';
 import subscriptionsRouter from './subscriptions.js';
+import creatorSubscriptionsRouter from './creatorSubscriptions.js';
 import storesRouter from './stores.js';
 import sandboxCommerceRouter from './sandboxCommerce.js';
 import { ownsLocalUpload, uploadApiRouter, uploadedMediaRouter } from './uploads.js';
 import { seedDemoVideosIfNeeded } from './demoVideosSeed.js';
 import { ensureProfileExperienceSchema } from './profileExperienceSchema.js';
+import { ensureCreatorSubscriptionsSchema } from './creatorSubscriptionsSchema.js';
 import { ensureStoreConnectorsSchema } from './storeConnectorsSchema.js';
 import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 
@@ -217,6 +219,7 @@ app.use('/api/ai', aiRouter);
 app.use('/api/shopify', shopifyRouter);
 app.use('/api/preferences', requireAuthenticatedUser, preferencesRouter);
 app.use('/api/subscriptions', requireAuthenticatedUser, subscriptionsRouter);
+app.use('/api/creator-subscriptions', requireAuthenticatedUser, creatorSubscriptionsRouter);
 app.use('/api/stores', requireAuthenticatedUser, storesRouter);
 app.use('/api/sandbox-commerce', requireAuthenticatedUser, sandboxCommerceRouter);
 app.use('/api/admin', requireAuthenticatedUser, adminRouter);
@@ -282,6 +285,7 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
 });
 
 await ensureProfileExperienceSchema();
+await ensureCreatorSubscriptionsSchema();
 await ensureStoreConnectorsSchema();
 const seededVideos=await seedDemoVideosIfNeeded();
 if(seededVideos)console.log(`Ensured ${seededVideos} public demo videos.`);

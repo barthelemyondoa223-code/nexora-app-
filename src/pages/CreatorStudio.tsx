@@ -12,6 +12,7 @@ import {
   type VideoProductRef,
 } from '@/lib/creatorVideosApi';
 import { getCreatorAnalytics, type CreatorAnalytics } from '@/lib/socialApi';
+import { getCreatorRevenue, type CreatorRevenueSummary } from '@/lib/creatorSubscriptionsApi';
 import { ArrowUpRight, BarChart3, Clapperboard, Eye, ExternalLink, Globe2, Heart, LoaderCircle, MessageCircle, Pencil, Plus, RefreshCw, Save, Share2, Star, Trash2, Users, Video, X } from 'lucide-react';
 
 type VideoForm = { title: string; caption: string; mediaUrl: string; posterUrl: string; featured: boolean; isReel: boolean };
@@ -55,6 +56,10 @@ export default function CreatorStudio() {
   const [analytics,setAnalytics]=useState<CreatorAnalytics|null>(null);
   const [analyticsLoading,setAnalyticsLoading]=useState(true);
   const [analyticsError,setAnalyticsError]=useState('');
+  const [studioTab,setStudioTab]=useState<'overview'|'revenue'>('overview');
+  const [revenue,setRevenue]=useState<CreatorRevenueSummary|null>(null);
+  const [revenueLoading,setRevenueLoading]=useState(false);
+  const [revenueError,setRevenueError]=useState('');
 
   const loadAnalytics=useCallback(async()=>{
     if(!currentUser?.id){setAnalytics(null);setAnalyticsError('Votre compte créateur est indisponible.');setAnalyticsLoading(false);return;}
@@ -64,6 +69,14 @@ export default function CreatorStudio() {
     catch(failure){setAnalytics(null);setAnalyticsError(failure instanceof Error?failure.message:'Les performances ne peuvent pas être chargées.');}
     finally{setAnalyticsLoading(false);}
   },[currentUser?.id]);
+
+  const loadRevenue=useCallback(async()=>{
+    setRevenueLoading(true);
+    setRevenueError('');
+    try{setRevenue(await getCreatorRevenue());}
+    catch(failure){setRevenue(null);setRevenueError(failure instanceof Error?failure.message:'Les revenus simulés ne peuvent pas être chargés.');}
+    finally{setRevenueLoading(false);}
+  },[]);
 
   const refresh = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true); else setLoading(true);
@@ -82,6 +95,7 @@ export default function CreatorStudio() {
 
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => { void loadAnalytics(); }, [loadAnalytics]);
+  useEffect(() => { if(studioTab==='revenue')void loadRevenue(); }, [studioTab,loadRevenue]);
 
   const openCreate = () => { setEditing(null); setForm(initialForm); setFormError(''); setFormOpen(true); };
   const openEdit = (video: CreatorVideo) => {
@@ -151,6 +165,29 @@ export default function CreatorStudio() {
         </div>
       </header>
 
+      <nav aria-label="Sections du Studio Créateur" role="tablist" className="mb-6 flex w-full gap-2 overflow-x-auto rounded-2xl border border-white/[.06] bg-[#090f1d]/65 p-1.5 sm:w-fit">
+        <button type="button" role="tab" aria-selected={studioTab==='overview'} onClick={()=>setStudioTab('overview')} className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition ${studioTab==='overview'?'bg-white/[.09] text-white shadow-sm':'text-ink-300 hover:bg-white/[.04] hover:text-white'}`}>Vue d’ensemble</button>
+        <button type="button" role="tab" aria-selected={studioTab==='revenue'} onClick={()=>setStudioTab('revenue')} className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition ${studioTab==='revenue'?'bg-white/[.09] text-white shadow-sm':'text-ink-300 hover:bg-white/[.04] hover:text-white'}`}>Revenus · simulation</button>
+      </nav>
+
+      {studioTab==='revenue'
+        ? <section aria-labelledby="studio-revenue-heading" className="mb-9 overflow-hidden rounded-[1.6rem] border border-accent-purple/15 bg-[radial-gradient(ellipse_at_top_right,rgba(129,87,255,.12),transparent_42%),linear-gradient(135deg,rgba(14,22,42,.96),rgba(8,12,25,.96))] shadow-[0_24px_70px_-48px_rgba(129,87,255,.3)]">
+          <div className="flex flex-col gap-4 border-b border-white/[.06] px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+            <div><p className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-purple"><BarChart3 size={14}/>Revenus créateur</p><h2 id="studio-revenue-heading" className="font-display text-xl font-semibold text-white">Abonnements et MRR</h2><p className="mt-1 text-xs text-ink-300">Indicateurs calculés à partir des abonnements de test actifs.</p></div>
+            <button onClick={()=>void loadRevenue()} disabled={revenueLoading} aria-label="Actualiser les revenus simulés" className="inline-flex w-fit items-center gap-2 rounded-xl border border-white/10 bg-white/[.035] px-3 py-2 text-xs font-semibold text-ink-100 transition hover:border-accent-purple/25 disabled:opacity-50"><RefreshCw size={14} className={revenueLoading?'animate-spin':''}/>Actualiser</button>
+          </div>
+          <div className="p-4 sm:p-6">
+            <p className="mb-4 rounded-xl border border-accent-orange/20 bg-accent-orange/[.05] px-3 py-2.5 text-[11px] leading-5 text-ink-200">Simulation uniquement : ces montants ne sont pas des paiements réels et aucun argent n’a été encaissé.</p>
+            {revenueLoading&&!revenue?<div role="status" className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div className="h-28 animate-pulse rounded-2xl bg-white/[.05]"/><div className="h-28 animate-pulse rounded-2xl bg-white/[.05]"/></div>:
+              revenueError?<div role="alert" className="rounded-xl border border-accent-red/20 bg-accent-red/5 p-4 text-sm text-ink-100"><p>{revenueError}</p><button onClick={()=>void loadRevenue()} className="mt-2 text-xs font-semibold text-white underline underline-offset-4">Réessayer</button></div>:
+              revenue&&!revenue.enabled?<div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center"><p className="text-sm font-semibold text-white">Les revenus simulés sont désactivés ici.</p><p className="mt-1 text-xs text-ink-300">La simulation est réservée au développement et à l’aperçu, jamais aux paiements publiés.</p></div>:
+              revenue?.enabled&&<div className="grid gap-3 sm:grid-cols-2">
+                <article className="rounded-2xl border border-white/[.07] bg-[#090f1d]/75 p-4 sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-ink-400">Abonnés actifs · test</p><p className="mt-3 font-display text-3xl font-semibold text-white">{formatNumber(revenue.activeSubscribers??0)}</p><p className="mt-1 text-[10px] text-ink-400">Abonnements simulés enregistrés dans PostgreSQL.</p></article>
+                <article className="rounded-2xl border border-accent-purple/15 bg-[#090f1d]/75 p-4 sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-ink-400">MRR simulé</p><p className="mt-3 font-display text-3xl font-semibold text-gradient">{new Intl.NumberFormat('en-US',{style:'currency',currency:revenue.currency}).format((revenue.mrrCents??0)/100)}</p><p className="mt-1 text-[10px] text-ink-400">Revenu mensuel récurrent théorique des abonnements actifs.</p></article>
+              </div>}
+          </div>
+        </section>
+        : <>
       <section aria-labelledby="studio-analytics-heading" className="mb-9 overflow-hidden rounded-[1.6rem] border border-accent-blue/15 bg-[radial-gradient(ellipse_at_top_right,rgba(0,212,255,.10),transparent_42%),linear-gradient(135deg,rgba(14,22,42,.96),rgba(8,12,25,.96))] shadow-[0_24px_70px_-48px_rgba(0,212,255,.35)]">
         <div className="flex flex-col gap-4 border-b border-white/[.06] px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
           <div><p className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-blue"><BarChart3 size={14}/> Tableau de bord privé</p><h2 id="studio-analytics-heading" className="font-display text-xl font-semibold text-white">Performances & audience</h2><p className="mt-1 text-xs text-ink-300">La portée de vos contenus, calculée à partir de votre activité réelle.</p></div>
@@ -199,6 +236,7 @@ export default function CreatorStudio() {
           </article>)}</div> :
             !loading && <div className="rounded-2xl border border-dashed border-nexora-500/15 py-9 text-center text-sm text-ink-300">La vitrine ne contient pas encore de vidéo publiée.</div>}
       </section>
+      </>}
 
       {formOpen && <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !saving && setFormOpen(false)}>
         <form onSubmit={saveDraft} onClick={event => event.stopPropagation()} className="glass-strong max-h-[94dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl p-5 sm:rounded-3xl sm:p-6">
@@ -253,7 +291,7 @@ function StudioAnalytics({analytics}:{analytics:CreatorAnalytics}){
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">Contenus les plus performants</h3><p className="mt-1 text-[11px] text-ink-400">Classement fourni par vos statistiques de contenu.</p></div><span className="rounded-full border border-accent-blue/15 bg-accent-blue/[.06] px-2.5 py-1 text-[10px] font-semibold text-accent-blue">{analytics.topPosts.length} contenu{analytics.topPosts.length===1?'':'s'}</span></div>
         {analytics.topPosts.length?<div className="mt-3 divide-y divide-white/[.06]">{[...analytics.topPosts].sort((a,b)=>b.views-a.views).map((post,index)=><div key={post.id} className="flex items-center gap-3 py-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[.06] bg-white/[.03] font-mono text-[10px] text-ink-300">{String(index+1).padStart(2,'0')}</span>
-           <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-ink-100">{post.caption||'Publication sans légende'}</p><p className="mt-1 text-[10px] text-ink-400">{post.isReel?'Reel':post.mediaType==='video'?'Vidéo':post.mediaType==='image'?'Image':'Publication'} · {post.visibility==='public'?'Public':post.visibility==='followers'?'Abonnés':'Privé'}</p></div>
+           <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-ink-100">{post.caption||'Publication sans légende'}</p><p className="mt-1 text-[10px] text-ink-400">{post.isReel?'Reel':post.mediaType==='video'?'Vidéo':post.mediaType==='image'?'Image':'Publication'} · {post.visibility==='public'?'Public':post.visibility==='followers'?'Abonnés':post.visibility==='subscribers'?'Abonnés payants':'Privé'}</p></div>
           <div className="grid shrink-0 grid-cols-2 gap-x-3 gap-y-1 text-[10px] text-ink-300"><span><Eye size={11} className="mr-1 inline text-accent-blue"/>{formatNumber(post.views)}</span><span><Heart size={11} className="mr-1 inline text-accent-purple"/>{formatNumber(post.likes)}</span><span><MessageCircle size={11} className="mr-1 inline"/>{formatNumber(post.comments)}</span><span><Share2 size={11} className="mr-1 inline"/>{formatNumber(post.shares)}</span></div>
         </div>)}</div>:<div className="mt-4 rounded-xl border border-dashed border-white/[.08] py-7 text-center text-xs text-ink-400">Aucun contenu classé pour le moment.</div>}
       </article>

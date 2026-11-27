@@ -170,7 +170,7 @@ export const sellerProductSources = pgTable('seller_product_sources', {
 
 export const socialPostType = pgEnum('social_post_type', ['text', 'image', 'video']);
 export const socialPostStatus = pgEnum('social_post_status', ['published', 'draft']);
-export const socialPostVisibility = pgEnum('social_post_visibility', ['public', 'followers', 'private']);
+export const socialPostVisibility = pgEnum('social_post_visibility', ['public', 'followers', 'private', 'subscribers']);
 export const socialNotificationType = pgEnum('social_notification_type', ['like', 'comment', 'follow', 'message']);
 export const aiMissionStatus = pgEnum('ai_mission_status', ['queued', 'running', 'review', 'done', 'blocked']);
 export const aiMissionPriority = pgEnum('ai_mission_priority', ['low', 'medium', 'high']);

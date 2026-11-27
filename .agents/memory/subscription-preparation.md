@@ -20,3 +20,11 @@ L’utilisateur considère les contrôles vendeur/admin côté code comme valid�
 **Why:** l’utilisateur a accepté cette répartition des vérifications.
 
 **How to apply:** ne pas bloquer les améliorations des abonnements en attendant ces tests; ne pas prétendre les avoir exécutés.
+
+## Abonnements payants aux créateurs
+
+Les abonnements à un créateur (29 USD/mois) restent distincts des paliers du compte NEXORA. En développement/aperçu, ils sont persistés comme simulations; le MRR et les abonnés doivent toujours porter une mention de test. La visibilité « Abonnés payants » est séparée de « Privé · moi uniquement ».
+
+**Why:** l’utilisateur veut tester le parcours complet sans paiement réel maintenant, puis connecter le vrai système de paiement plus tard.
+
+**How to apply:** garder la simulation désactivée en production; ne jamais compter ces lignes comme revenu encaissé ni ouvrir les contenus privés réservés au créateur.

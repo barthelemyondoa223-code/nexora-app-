@@ -28,7 +28,7 @@ export default function Publish() {
   const [isReel, setIsReel] = useState(false);
   const [location, setLocation] = useState('');
   const [music, setMusic] = useState('');
-  const [visibility,setVisibility]=useState<'public'|'followers'|'private'>('public');
+  const [visibility,setVisibility]=useState<'public'|'followers'|'private'|'subscribers'>('public');
   const [publishing, setPublishing] = useState(false);
   const publishingRef = useRef(false);
   const [error, setError] = useState('');
@@ -236,6 +236,7 @@ export default function Publish() {
             <select value={visibility} onChange={event=>setVisibility(event.target.value as typeof visibility)} className={`${fieldClass} mt-2`}>
               <option value="public">Tout le monde</option>
               <option value="followers">Mes abonnés</option>
+              {import.meta.env.DEV&&<option value="subscribers">Abonnés payants · simulation 29 $/mois</option>}
               <option value="private">Privé · moi uniquement</option>
             </select>
           </label>

@@ -15,10 +15,11 @@ import ProfileHighlightViewer from '@/components/ProfileHighlightViewer';
 import ProfileHighlightCover from '@/components/ProfileHighlightCover';
 import ProfileEditorModal from '@/components/ProfileEditorModal';
 import CreatorFollowerTrendChart from '@/components/CreatorFollowerTrendChart';
+import { getCreatorMembershipStatus, simulateCreatorCheckout, type CreatorMembershipStatus } from '@/lib/creatorSubscriptionsApi';
 import {
   ArrowLeft, ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
-  Clapperboard, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
-  MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
+  Clapperboard, CreditCard, Crown, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
+  LoaderCircle, MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
   ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink, Pencil,
 } from 'lucide-react';
 
@@ -52,6 +53,11 @@ export default function Profile() {
   const [viewedUser,setViewedUser]=useState<SocialUser|null>(null);
   const [loadingUser,setLoadingUser]=useState(true);
   const [userError,setUserError]=useState('');
+  const [creatorMembership,setCreatorMembership]=useState<CreatorMembershipStatus|null>(null);
+  const [membershipLoading,setMembershipLoading]=useState(false);
+  const [membershipError,setMembershipError]=useState('');
+  const [subscribeModalOpen,setSubscribeModalOpen]=useState(false);
+  const [subscriptionPending,setSubscriptionPending]=useState(false);
   const [tab,setTab]=useState<ProfileTab>('posts');
   const [publicationFilter,setPublicationFilter]=useState<PublicationFilter>('all');
   const [profileEditor,setProfileEditor]=useState<'bio'|'banner'|null>(null);
@@ -144,6 +150,20 @@ export default function Profile() {
     return()=>window.removeEventListener('nexora:profile-updated',refresh);
   },[refreshProfile]);
 
+  useEffect(()=>{
+    let active=true;
+    setCreatorMembership(null);
+    setMembershipError('');
+    setSubscribeModalOpen(false);
+    if(isMe||!viewedUserId){setMembershipLoading(false);return;}
+    setMembershipLoading(true);
+    void getCreatorMembershipStatus(viewedUserId)
+      .then(status=>{if(active)setCreatorMembership(status);})
+      .catch(failure=>{if(active)setMembershipError(failure instanceof Error?failure.message:'L’abonnement test est indisponible.');})
+      .finally(()=>{if(active)setMembershipLoading(false);});
+    return()=>{active=false;};
+  },[isMe,viewedUserId]);
+
   async function toggleFollowing(){
     if(!viewedUser||followPending)return;
     const previous=viewedUser;
@@ -157,6 +177,22 @@ export default function Profile() {
       setViewedUser(previous);
       showToast(failure instanceof Error?failure.message:'Abonnement impossible.','error');
     } finally {setFollowPending(false);}
+  }
+
+  async function confirmSimulatedSubscription(){
+    if(!viewedUser||!creatorMembership?.enabled||subscriptionPending)return;
+    setSubscriptionPending(true);
+    try{
+      const result=await simulateCreatorCheckout(viewedUser.id);
+      setCreatorMembership(current=>current
+        ?{...current,isSubscribed:true}
+        :{enabled:true,simulated:true,isSubscribed:true,priceCents:2900,currency:'USD'});
+      setSubscribeModalOpen(false);
+      await Promise.all([posts.refresh(),videos.refresh(),photoPosts.refresh(),reelPosts.refresh()]);
+      showToast(result.message);
+    }catch(failure){
+      showToast(failure instanceof Error?failure.message:'La simulation du paiement a échoué.','error');
+    }finally{setSubscriptionPending(false);}
   }
 
   async function startConversation(){
@@ -251,13 +287,14 @@ export default function Profile() {
     }
   }
 
-  async function publishSelectedDraft(post:SocialPost){
+  async function publishSelectedDraft(post:SocialPost,targetVisibility?:'public'|'subscribers'){
     setBusyPostId(post.id);
     try {
-      await publishDraft(post.id,'public');
+      const visibility=targetVisibility??(post.visibility==='subscribers'?'subscribers':'public');
+      await publishDraft(post.id,visibility);
       await Promise.all([drafts.refresh(),posts.refresh()]);
       await loadAnalytics();
-      showToast('Brouillon publié.');
+      showToast(visibility==='subscribers'?'Publication réservée aux abonnés payants.':'Brouillon publié.');
     } catch(failure) {
       showToast(failure instanceof Error?failure.message:'Publication impossible.','error');
     } finally {setBusyPostId('');}
@@ -393,6 +430,10 @@ export default function Profile() {
               {viewedUser.isFollowing?<UserCheck size={16}/>:<UserPlus size={16}/>}
               {viewedUser.isFollowing?'Se désabonner':'Suivre'}
             </button>
+            {creatorMembership?.enabled&&(creatorMembership.isSubscribed
+              ?<span className="inline-flex items-center gap-2 rounded-xl border border-accent-green/20 bg-accent-green/10 px-4 py-3 text-xs font-semibold text-accent-green"><UserCheck size={15}/>Abonné · simulation</span>
+              :<button disabled={membershipLoading} onClick={()=>setSubscribeModalOpen(true)} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-accent-purple to-accent-blue px-4 py-3 text-xs font-bold text-white shadow-[0_10px_30px_rgba(129,87,255,.2)] transition hover:-translate-y-0.5 disabled:opacity-50"><Crown size={15}/>{membershipLoading?'Chargement…':'S’abonner pour 29 $/mois'}</button>)}
+            {membershipError&&<p role="alert" className="basis-full text-center text-[11px] text-red-200">{membershipError}</p>}
           </div>}
         </div>
 
@@ -496,13 +537,16 @@ export default function Profile() {
             {pinnedPostIds.has(post.id)&&<span className="absolute right-2 top-11 rounded-full bg-accent-blue px-2 py-1 text-[9px] font-semibold text-ink-950"><Pin size={10} className="mr-1 inline"/>Épinglé</span>}
             {(post.status==='draft'||post.visibility!=='public')&&<div className="absolute left-2 top-2 flex flex-wrap gap-1">
               {post.status==='draft'&&<span className="rounded-full bg-accent-orange px-2 py-1 text-[9px] font-bold text-ink-900">Brouillon</span>}
-              {post.visibility!=='public'&&<span className="inline-flex items-center gap-1 rounded-full bg-ink-900/85 px-2 py-1 text-[9px] font-semibold text-white"><LockKeyhole size={10}/>{post.visibility==='private'?'Privé':'Amis'}</span>}
+              {post.visibility!=='public'&&<span className="inline-flex items-center gap-1 rounded-full bg-ink-900/85 px-2 py-1 text-[9px] font-semibold text-white"><LockKeyhole size={10}/>{post.visibility==='private'?'Privé · moi uniquement':post.visibility==='subscribers'?'Abonnés payants':'Mes abonnés'}</span>}
             </div>}
             {post.mediaType==='video'&&<span className="absolute bottom-[4.8rem] left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[9px] text-white"><AudioLines size={11}/>{post.music?'Audio lié':'Sans audio'}</span>}
           </button>
           <div className="flex items-center justify-between gap-1 px-2.5 py-2">
             <span className="truncate text-[10px] text-ink-400">{new Date(post.createdAt).toLocaleDateString('fr-FR')}{post.isReel?' · Reel':''}</span>
-            {tab==='drafts'&&isMe&&<button disabled={busyPostId===post.id} onClick={()=>void publishSelectedDraft(post)} className="shrink-0 rounded-lg bg-accent-blue/10 px-2 py-1 text-[10px] font-semibold text-accent-blue disabled:opacity-50">{busyPostId===post.id?'…':'Publier'}</button>}
+            {tab==='drafts'&&isMe&&<div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+              <button disabled={busyPostId===post.id} onClick={()=>void publishSelectedDraft(post)} className="rounded-lg bg-accent-blue/10 px-2 py-1 text-[10px] font-semibold text-accent-blue disabled:opacity-50">{busyPostId===post.id?'…':'Publier'}</button>
+              {post.visibility==='private'&&import.meta.env.DEV&&<button disabled={busyPostId===post.id} onClick={()=>void publishSelectedDraft(post,'subscribers')} className="inline-flex items-center gap-1 rounded-lg bg-accent-purple/10 px-2 py-1 text-[10px] font-semibold text-accent-purple disabled:opacity-50"><Crown size={11}/>Abonnés payants</button>}
+            </div>}
             {tab==='reposts'&&isMe&&<button disabled={busyPostId===post.id} onClick={()=>void toggleRepost(post)} aria-label="Retirer le repost" className="shrink-0 rounded-lg p-1 text-ink-300 hover:text-white disabled:opacity-50"><Repeat size={14}/></button>}
             {isMe&&(tab==='videos'||tab==='posts')&&post.status==='published'&&post.visibility==='public'&&<button disabled={busyPostId===post.id} onClick={()=>void togglePin(post)} aria-label={pinnedPostIds.has(post.id)?'Désépingler cette publication':'Épingler cette publication'} className={`shrink-0 rounded-lg p-1.5 disabled:opacity-50 ${pinnedPostIds.has(post.id)?'text-accent-blue':'text-ink-400 hover:text-white'}`}><Pin size={14}/></button>}
           </div>
@@ -580,6 +624,26 @@ export default function Profile() {
       </form>
     </div>}
 
+    {subscribeModalOpen&&creatorMembership?.enabled&&<div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/80 p-3 backdrop-blur-md sm:items-center" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!subscriptionPending)setSubscribeModalOpen(false);}}>
+      <section role="dialog" aria-modal="true" aria-labelledby="creator-subscribe-title" className="w-full max-w-md overflow-hidden rounded-t-[1.75rem] border border-accent-purple/20 bg-[#0b1020]/95 shadow-[0_28px_100px_-35px_rgba(129,87,255,.28)] sm:rounded-[1.75rem]">
+        <header className="flex items-start justify-between gap-4 border-b border-white/[.07] bg-gradient-to-r from-accent-purple/[.12] via-transparent to-accent-blue/[.10] px-5 py-5">
+          <div><p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-purple"><Crown size={13}/>Accès créateur</p><h2 id="creator-subscribe-title" className="mt-1 font-display text-xl font-semibold text-white">S’abonner à {viewedUser.displayName}</h2></div>
+          <button type="button" onClick={()=>setSubscribeModalOpen(false)} disabled={subscriptionPending} aria-label="Fermer" className="rounded-xl border border-white/10 bg-white/[.04] p-2 text-ink-200 transition hover:text-white disabled:opacity-50"><X size={17}/></button>
+        </header>
+        <div className="space-y-4 p-5">
+          <div className="rounded-2xl border border-white/[.07] bg-white/[.025] p-4">
+            <div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold text-white">Abonnement mensuel</span><span className="font-display text-xl font-bold text-white">29 $<span className="text-xs font-medium text-ink-300"> / mois</span></span></div>
+            <p className="mt-2 text-xs leading-5 text-ink-300">Débloquez les publications réservées aux abonnés payants de ce créateur.</p>
+          </div>
+          <p className="rounded-xl border border-accent-orange/20 bg-accent-orange/[.05] px-3 py-2.5 text-[11px] leading-5 text-ink-200">Mode test : aucun paiement réel ni renouvellement ne sera effectué. La simulation active l’accès immédiatement.</p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <button type="button" onClick={()=>setSubscribeModalOpen(false)} disabled={subscriptionPending} className="flex-1 rounded-xl glass px-4 py-3 text-sm text-ink-100 disabled:opacity-50">Annuler</button>
+            <button type="button" onClick={()=>void confirmSimulatedSubscription()} disabled={subscriptionPending} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-accent-purple to-accent-blue px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{subscriptionPending?<><LoaderCircle size={16} className="animate-spin"/>Activation…</>:<><CreditCard size={16}/>Simuler le paiement réussi</>}</button>
+          </div>
+        </div>
+      </section>
+    </div>}
+
     {profileEditor==='bio'&&<ProfileEditorModal mode="bio" initialBio={viewedUser.bio} initialBannerUrl={viewedUser.bannerUrl} onClose={()=>setProfileEditor(null)} onSaved={value=>setViewedUser(current=>current?{...current,bio:value}:current)}/>}
     {profileEditor==='banner'&&<ProfileEditorModal mode="banner" initialBio={viewedUser.bio} initialBannerUrl={viewedUser.bannerUrl} onClose={()=>setProfileEditor(null)} onSaved={value=>setViewedUser(current=>current?{...current,bannerUrl:value}:current)}/>}
     {showHighlightForm&&<ProfileHighlightModal posts={availableForHighlight} saving={savingHighlight} serverError={highlightError} onClose={()=>{setShowHighlightForm(false);setHighlightError('');}} onSave={saveHighlight}/>}
@@ -605,7 +669,7 @@ function AnalyticsDetail({analytics,detail,onOpenPost}:{analytics:CreatorAnalyti
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{tiles.map(tile=><div key={tile.label} className="rounded-xl border border-white/[.07] bg-white/[.025] p-3"><p className="font-display text-xl font-semibold text-white">{formatNumber(tile.value)}</p><p className="mt-1 text-[10px] leading-4 text-ink-300">{tile.label}</p></div>)}</div>
     {detail==='views'&&<div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p className="text-xs font-semibold text-white">Vues par publication</p>{analytics.topPosts.length?<div className="mt-3 space-y-2">{analytics.topPosts.slice().sort((a,b)=>b.views-a.views).map(post=><button key={post.id} onClick={()=>onOpenPost(post.id)} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-white/[.04]"><span className="min-w-0 truncate text-xs text-ink-200">{post.caption||'Publication sans légende'}</span><span className="shrink-0 text-xs font-semibold text-accent-blue">{formatNumber(post.views)} vues</span></button>)}</div>:<p className="mt-3 text-xs text-ink-400">Aucune publication à afficher pour le moment.</p>}</div>}
     {detail==='interactions'&&<div className="rounded-xl border border-accent-purple/15 bg-accent-purple/[.04] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-white">Engagement par vue</p><p className="font-display text-lg font-semibold text-accent-purple">{summary.engagementRate===null?'—':`${(summary.engagementRate*100).toLocaleString('fr-FR',{maximumFractionDigits:2})} %`}</p></div><p className="mt-1 text-[11px] text-ink-300">{summary.views===0?'Aucune vue enregistrée : le taux reste indisponible.':'Calculé à partir des interactions et des vues réelles.'}</p></div>}
-    {detail==='posts'&&<div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p className="text-xs font-semibold text-white">Publications les plus consultées</p>{analytics.topPosts.length?<div className="mt-3 divide-y divide-white/[.06]">{analytics.topPosts.slice().sort((a,b)=>b.views-a.views).map((post,index)=><button key={post.id} onClick={()=>onOpenPost(post.id)} className="flex w-full items-center gap-3 py-3 text-left transition hover:bg-white/[.025]"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-blue/10 text-[10px] font-bold text-accent-blue">{String(index+1).padStart(2,'0')}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-ink-100">{post.caption||'Publication sans légende'}</span><span className="mt-1 block text-[10px] text-ink-400">{post.mediaType==='video'?'Vidéo':post.mediaType==='image'?'Image':'Publication'} · {post.visibility==='public'?'Public':post.visibility==='followers'?'Abonnés':'Privé'}</span></span><span className="shrink-0 text-right text-[10px] text-ink-300">{formatNumber(post.views)} vues<br/>{formatNumber(post.likes+post.comments+post.shares)} interactions</span></button>)}</div>:<p className="mt-3 text-xs text-ink-400">Aucune publication classée pour le moment.</p>}</div>}
+    {detail==='posts'&&<div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p className="text-xs font-semibold text-white">Publications les plus consultées</p>{analytics.topPosts.length?<div className="mt-3 divide-y divide-white/[.06]">{analytics.topPosts.slice().sort((a,b)=>b.views-a.views).map((post,index)=><button key={post.id} onClick={()=>onOpenPost(post.id)} className="flex w-full items-center gap-3 py-3 text-left transition hover:bg-white/[.025]"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-blue/10 text-[10px] font-bold text-accent-blue">{String(index+1).padStart(2,'0')}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-ink-100">{post.caption||'Publication sans légende'}</span><span className="mt-1 block text-[10px] text-ink-400">{post.mediaType==='video'?'Vidéo':post.mediaType==='image'?'Image':'Publication'} · {post.visibility==='public'?'Public':post.visibility==='followers'?'Abonnés':post.visibility==='subscribers'?'Abonnés payants':'Privé'}</span></span><span className="shrink-0 text-right text-[10px] text-ink-300">{formatNumber(post.views)} vues<br/>{formatNumber(post.likes+post.comments+post.shares)} interactions</span></button>)}</div>:<p className="mt-3 text-xs text-ink-400">Aucune publication classée pour le moment.</p>}</div>}
      {detail==='audience'&&<div className="space-y-3">
        <div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><div className="mb-2"><p className="text-xs font-semibold text-white">Évolution des abonnés</p><p className="mt-1 text-[10px] text-ink-400">Le suivi commence au premier relevé réel.</p></div><CreatorFollowerTrendChart points={analytics.followerTrend} trackingStartedAt={analytics.trendTrackingStartedAt}/></div>
        <div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-white">Pays de votre audience</p><Globe2 size={15} className="text-accent-purple"/></div>{analytics.audienceCountries.length?<div className="mt-3 space-y-3">{analytics.audienceCountries.map(country=><div key={country.countryCode}><div className="mb-1 flex justify-between gap-3 text-xs"><span className="text-ink-200">{countries.find(item=>item.code===country.countryCode)?.nameFr||country.countryCode}</span><span className="font-mono text-ink-300">{formatNumber(country.followers)}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full rounded-full bg-gradient-to-r from-accent-blue to-accent-purple" style={{width:`${Math.max(4,Math.min(100,(country.followers/Math.max(...analytics.audienceCountries.map(item=>item.followers)))*100))}%`}}/></div></div>)}</div>:<p className="mt-3 text-xs leading-5 text-ink-400">Aucun pays ne franchit encore le seuil de visibilité de l’audience.</p>}<p className="mt-4 border-t border-white/[.06] pt-3 text-[10px] leading-4 text-ink-400">Les pays sont affichés uniquement lorsque l’audience compte au moins cinq abonnés dans la zone.</p></div>
