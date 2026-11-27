@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
-import { createPost, getSocialUsers, openConversation, recordPostShare, recordPostView, sendMessage, setRepost, setUserFollow, type SocialPost, type SocialUser } from '@/lib/socialApi';
+import { createPost, getSocialUsers, openConversation, recordPostShare, recordPostView, sendMessage, setUserFollow, type SocialPost, type SocialUser } from '@/lib/socialApi';
 import AiReelComposer from '@/components/AiReelComposer';
 import MobileQuickLinks from '@/components/MobileQuickLinks';
 import { generateAiVideoScript, type AiVideoScript } from '@/lib/aiVideoScriptsApi';
@@ -147,12 +147,20 @@ export default function Home() {
   };
 
   const updateShareCount = (postId: string, count: number) => setPosts(items => items.map(item => item.id === postId ? { ...item, shares: count } : item));
-  const toggleRepost = async (post:SocialPost) => {
-    const next=!post.reposted;
-    const result=await setRepost(post.id,next);
-    setPosts(items=>items.map(item=>item.id===post.id?{...item,reposted:result.reposted}:item));
+  const republishPost = async (post:SocialPost) => {
+    const result = await createPost({
+      caption: [`Republié depuis @${post.username}`, post.caption].filter(Boolean).join('\n\n').slice(0, 2000),
+      type: post.mediaType,
+      isReel: post.isReel,
+      mediaUrl: post.mediaUrl || undefined,
+      hashtags: post.hashtags,
+      music: post.music,
+      status: 'published',
+      visibility: post.visibility,
+    });
+    window.dispatchEvent(new CustomEvent('nexora:post-published', { detail: { postId: result.id } }));
     window.dispatchEvent(new Event('nexora:profile-updated'));
-    showToast(next?'Publication ajoutée à vos reposts.':'Repost retiré.');
+    showToast('Publication republiée sur votre profil.');
   };
 
   async function generateReelScript(input: {
@@ -214,7 +222,7 @@ export default function Home() {
           {posts.map((post,index)=><VideoCard key={post.id} post={post} index={index} isActive={index===currentIndex} muted={muted}
             onToggleMute={()=>setMuted(value=>!value)} onLike={()=>toggleLike(post.id)} onSave={()=>toggleSave(post.id)}
             onFollow={()=>handleFollow(post)} onComment={content=>comment(post.id,content)}
-            onShareCount={count=>updateShareCount(post.id,count)} onRepost={()=>toggleRepost(post)} showToast={showToast}/>)}
+            onShareCount={count=>updateShareCount(post.id,count)} onRepost={()=>republishPost(post)} showToast={showToast}/>)}
         </div>
         <div className="absolute right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col gap-2 md:flex">
           <button onClick={()=>moveTo(currentIndex-1)} disabled={currentIndex===0} aria-label="Publication précédente" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronUp size={20}/></button>
@@ -386,6 +394,29 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
     catch (failure) { showToast(failure instanceof Error ? `Lien partagé, compteur indisponible : ${failure.message}` : 'Lien partagé, compteur indisponible.', 'error'); }
   }
 
+  async function copyTextToClipboard(value: string) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return;
+      } catch {
+        // Fall through to the legacy copy method when clipboard permissions are denied.
+      }
+    }
+    const textarea = document.createElement('textarea');
+    textarea.value = value;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.appendChild(textarea);
+    textarea.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); }
+    finally { textarea.remove(); }
+    if (!copied) throw new Error('La copie n’est pas disponible dans ce navigateur.');
+  }
+
   async function runShareAction(action: () => Promise<void>) {
     if (shareBusy) return;
     setShareBusy(true);
@@ -403,24 +434,24 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
       await sendMessage(conversation.id, message);
       await countShare();
       setShowShareSheet(false);
-      showToast(`Publication envoyée à @${contact.username}.`);
+      showToast(`Message envoyé à ${contact.displayName || `@${contact.username}`}.`);
     });
   }
 
   async function copyShareLink() {
     await runShareAction(async () => {
-      const { message } = getShareDetails();
-      if (!navigator.clipboard?.writeText) throw new Error('La copie n’est pas disponible dans ce navigateur.');
-      await navigator.clipboard.writeText(message);
+      const { url } = getShareDetails();
+      await copyTextToClipboard(url);
       await countShare();
       setShowShareSheet(false);
-      showToast('Lien de la publication copié.');
+      showToast('Lien copié !');
     });
   }
 
   async function shareToWhatsApp() {
     await runShareAction(async () => {
-      const { message } = getShareDetails();
+      const { url } = getShareDetails();
+      const message = `Regarde cette vidéo sur Nexora : ${url}`;
       window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
       await countShare();
       setShowShareSheet(false);
@@ -431,8 +462,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
     await runShareAction(async () => {
       const { url, shareText } = getShareDetails();
       if (!navigator.share) {
-        if (!navigator.clipboard?.writeText) throw new Error('Le partage de statut nécessite un navigateur mobile compatible.');
-        await navigator.clipboard.writeText(`${shareText}\n${url}`);
+        await copyTextToClipboard(`${shareText}\n${url}`);
         showToast('Lien copié. Ouvrez WhatsApp Status pour le publier.');
       } else await navigator.share({ title: 'NEXORA SOCIAL', text: shareText, url });
       await countShare();
@@ -455,11 +485,37 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
       let blob: Blob;
       let filename: string;
       if (post.mediaUrl) {
-        const response = await fetch(post.mediaUrl);
+        filename = `nexora-${post.id}`;
+        let response: Response;
+        try {
+          response = await fetch(post.mediaUrl);
+        } catch {
+          const link = document.createElement('a');
+          link.href = post.mediaUrl;
+          link.download = filename;
+          link.rel = 'noopener';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          await countShare();
+          setShowShareSheet(false);
+          showToast('Téléchargement demandé.');
+          return;
+        }
         if (!response.ok) throw new Error('Le média ne peut pas être téléchargé pour le moment.');
         blob = await response.blob();
-        const extension = blob.type === 'video/mp4' ? 'mp4' : blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'bin';
-        filename = `nexora-${post.id}.${extension}`;
+        const mimeType = blob.type.split(';')[0].toLowerCase();
+        const extensions: Record<string, string> = {
+          'image/gif': 'gif',
+          'image/jpeg': 'jpg',
+          'image/png': 'png',
+          'image/webp': 'webp',
+          'video/mp4': 'mp4',
+          'video/quicktime': 'mov',
+          'video/webm': 'webm',
+          'video/ogg': 'ogv',
+        };
+        filename += `.${extensions[mimeType] || 'bin'}`;
       } else {
         blob = new Blob([message], { type: 'text/plain;charset=utf-8' });
         filename = `nexora-${post.id}.txt`;
@@ -482,7 +538,6 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
     await runShareAction(async () => {
       await onRepost();
       setShowShareSheet(false);
-      showToast(post.reposted ? 'Repost retiré.' : 'Publication republiée.');
     });
   }
 
@@ -621,7 +676,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
               <div className="grid grid-cols-3 gap-x-3 gap-y-5">
                 <button type="button" disabled={shareBusy} onClick={() => void republishFromSheet()} className="flex flex-col items-center gap-2 text-[10px] font-medium text-white/85 disabled:opacity-50">
                   <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-orange-400 to-pink-500 text-white shadow-lg"><Repeat size={21}/></span>
-                  {post.reposted ? 'Retirer le repost' : 'Republier'}
+                  Republier
                 </button>
                 <button type="button" disabled={shareBusy} onClick={() => void copyShareLink()} className="flex flex-col items-center gap-2 text-[10px] font-medium text-white/85 disabled:opacity-50">
                   <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-lg"><Copy size={20}/></span>
