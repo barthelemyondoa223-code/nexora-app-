@@ -224,10 +224,6 @@ function drawCaption(
   context.fillStyle = '#31dafa';
   context.fill();
 
-  context.font = '500 15px Inter, Arial, sans-serif';
-  context.textAlign = 'center';
-  context.fillStyle = 'rgba(255,255,255,.7)';
-  context.fillText('NEXORA · CRÉÉ AVEC IA', width / 2, 1208);
   void elapsed;
 }
 
@@ -242,16 +238,13 @@ function drawFrame(
   paintBackground(context, elapsed);
 
   context.fillStyle = 'rgba(4, 7, 16, 0.4)';
-  roundedRect(context, 46, 48, width - 92, 102, 28);
+  roundedRect(context, 46, 48, width - 92, 76, 28);
   context.fill();
-  context.font = '700 22px Inter, Arial, sans-serif';
-  context.textAlign = 'center';
-  context.fillStyle = '#5de6ff';
-  context.fillText('NEXORA  /  REEL IA', width / 2, 87);
-  context.font = '500 19px Inter, Arial, sans-serif';
-  context.fillStyle = 'rgba(255,255,255,.84)';
   const topic = script.topic.length > 46 ? `${script.topic.slice(0, 43).trim()}…` : script.topic;
-  context.fillText(topic, width / 2, 121);
+  context.font = '500 19px Inter, Arial, sans-serif';
+  context.textAlign = 'center';
+  context.fillStyle = 'rgba(255,255,255,.84)';
+  context.fillText(topic, width / 2, 94);
 
   const segment = timeline.find(item => elapsed >= item.start && elapsed < item.end)
     ?? timeline[timeline.length - 1];
