@@ -60,18 +60,18 @@ test('uses Gemini images directly when available without fetching third-party im
   }
 });
 
-test('shows the intelligent-search message for Pexels fallback images', async () => {
+test('shows the intelligent-search message for Openverse fallback images', async () => {
   const previous = globalThis.fetch;
   const label = 'Image générée par recherche intelligente';
   globalThis.fetch = async () => Response.json({
     imageDataUrl: 'data:image/jpeg;base64,aGVsbG8=',
     mimeType: 'image/jpeg',
-    provider: 'pexels-search',
+    provider: 'openverse-search',
     fallbackLabel: label,
   });
   try {
     const generated = await generatePostImage('Une rue ensoleillée');
-    assert.equal(generated.provider, 'pexels-search');
+    assert.equal(generated.provider, 'openverse-search');
     assert.equal(generated.fallbackLabel, label);
   } finally {
     globalThis.fetch = previous;

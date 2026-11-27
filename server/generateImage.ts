@@ -1,4 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { Router } from 'express';
 import { googleAiFailure } from './googleAiErrors.js';
 
@@ -16,7 +18,9 @@ interface GeneratedImageData {
 }
 
 type GenerateImage = (prompt: string, apiKey: string) => Promise<GeneratedImageData>;
-type SearchImage = (query: string, apiKey: string) => Promise<GeneratedImageData>;
+type SearchOpenverse = (query: string) => Promise<GeneratedImageData>;
+type SearchPixabay = (query: string, apiKey: string) => Promise<GeneratedImageData>;
+type DownloadImage = (imageUrl: string) => Promise<GeneratedImageData>;
 
 export function buildImageSearchQuery(prompt: string) {
   const terms = prompt
@@ -32,42 +36,114 @@ export function getGeminiImageApiKey(env: NodeJS.ProcessEnv = process.env) {
   return env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim();
 }
 
-async function searchPexelsImage(query: string, apiKey: string): Promise<GeneratedImageData> {
-  const endpoint = new URL('https://api.pexels.com/v1/search');
-  endpoint.searchParams.set('query', query);
-  endpoint.searchParams.set('per_page', '1');
-  endpoint.searchParams.set('orientation', 'square');
-  const searchResponse = await fetch(endpoint, {
-    headers: { Authorization: apiKey, Accept: 'application/json' },
-    signal: AbortSignal.timeout(8_000),
-  });
-  if (!searchResponse.ok) throw new Error('Pexels search failed.');
+export function getPixabayApiKey(env: NodeJS.ProcessEnv = process.env) {
+  return env.PIXABAY_API_KEY?.trim();
+}
 
-  const payload = await searchResponse.json() as {
-    photos?: Array<{ src?: { medium?: unknown; large?: unknown } }>;
-  };
-  const imageUrl = payload.photos?.[0]?.src?.medium ?? payload.photos?.[0]?.src?.large;
-  if (typeof imageUrl !== 'string') throw new Error('Pexels returned no image.');
-
-  const parsedImageUrl = new URL(imageUrl);
-  if (parsedImageUrl.protocol !== 'https:' || parsedImageUrl.hostname !== 'images.pexels.com') {
-    throw new Error('Pexels returned an unexpected image host.');
+function isPublicIp(address: string) {
+  const version = isIP(address);
+  if (version === 4) {
+    const [a, b, c] = address.split('.').map(Number);
+    return !(a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && (b === 0 || b === 168)) ||
+      (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+      (a === 203 && b === 0 && c === 113));
   }
+  if (version === 6) {
+    const normalized = address.toLowerCase();
+    return /^[23]/.test(normalized) && !normalized.startsWith('2001:db8:');
+  }
+  return false;
+}
 
+async function isPublicImageHost(hostname: string) {
+  if (hostname.endsWith('.localhost') || hostname.endsWith('.local') || hostname.endsWith('.internal')) return false;
+  if (isIP(hostname)) return isPublicIp(hostname);
+  try {
+    const addresses = await lookup(hostname, { all: true, verbatim: true });
+    return addresses.length > 0 && addresses.every(({ address }) => isPublicIp(address));
+  } catch {
+    return false;
+  }
+}
+
+async function downloadSearchImage(imageUrl: string): Promise<GeneratedImageData> {
+  const parsedImageUrl = new URL(imageUrl);
+  if (parsedImageUrl.protocol !== 'https:' || parsedImageUrl.username || parsedImageUrl.password ||
+      (parsedImageUrl.port && parsedImageUrl.port !== '443') ||
+      !(await isPublicImageHost(parsedImageUrl.hostname))) {
+    throw new Error('Image provider returned an unsafe image URL.');
+  }
   const imageResponse = await fetch(parsedImageUrl, {
     redirect: 'error',
     signal: AbortSignal.timeout(10_000),
   });
-  if (!imageResponse.ok) throw new Error('Pexels image download failed.');
+  if (!imageResponse.ok) throw new Error('Image download failed.');
   const mimeType = imageResponse.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
   const contentLength = Number(imageResponse.headers.get('content-length'));
   if (!mimeType || !['image/jpeg', 'image/png'].includes(mimeType) ||
       (Number.isFinite(contentLength) && contentLength > maxImageBytes)) {
-    throw new Error('Pexels image format or size is not supported.');
+    throw new Error('Image format or size is not supported.');
   }
   const bytes = Buffer.from(await imageResponse.arrayBuffer());
-  if (!bytes.length || bytes.length > maxImageBytes) throw new Error('Pexels image is too large.');
+  if (!bytes.length || bytes.length > maxImageBytes) throw new Error('Image is too large.');
   return { imageBase64: bytes.toString('base64'), mimeType };
+}
+
+async function searchOpenverseImage(query: string, downloadImage: DownloadImage): Promise<GeneratedImageData> {
+  const endpoint = new URL('https://api.openverse.org/v1/images/');
+  endpoint.searchParams.set('q', query);
+  endpoint.searchParams.set('page_size', '3');
+  endpoint.searchParams.set('license', 'cc0,pdm');
+  endpoint.searchParams.set('extension', 'jpg,png');
+  endpoint.searchParams.set('mature', 'false');
+  const searchResponse = await fetch(endpoint, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!searchResponse.ok) throw new Error('Openverse search failed.');
+
+  const payload = await searchResponse.json() as {
+    results?: Array<{ url?: unknown; thumbnail?: unknown; license?: unknown }>;
+  };
+  for (const result of payload.results ?? []) {
+    if ((result.license !== 'cc0' && result.license !== 'pdm') ||
+        (typeof result.thumbnail !== 'string' && typeof result.url !== 'string')) continue;
+    try {
+      return await downloadImage(typeof result.thumbnail === 'string' ? result.thumbnail : result.url as string);
+    } catch {
+      // Try the next public-domain result before falling back to another provider.
+    }
+  }
+  throw new Error('Openverse returned no usable public-domain image.');
+}
+
+async function searchPixabayImage(query: string, apiKey: string, downloadImage: DownloadImage): Promise<GeneratedImageData> {
+  const endpoint = new URL('https://pixabay.com/api/');
+  endpoint.searchParams.set('key', apiKey);
+  endpoint.searchParams.set('q', query);
+  endpoint.searchParams.set('image_type', 'photo');
+  endpoint.searchParams.set('safesearch', 'true');
+  endpoint.searchParams.set('per_page', '3');
+  const searchResponse = await fetch(endpoint, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!searchResponse.ok) throw new Error('Pixabay search failed.');
+
+  const payload = await searchResponse.json() as {
+    hits?: Array<{ webformatURL?: unknown; largeImageURL?: unknown }>;
+  };
+  const imageUrl = payload.hits?.[0]?.webformatURL ?? payload.hits?.[0]?.largeImageURL;
+  if (typeof imageUrl !== 'string') throw new Error('Pixabay returned no image.');
+  const parsedImageUrl = new URL(imageUrl);
+  if (parsedImageUrl.hostname !== 'cdn.pixabay.com') {
+    throw new Error('Pixabay returned an unexpected image host.');
+  }
+  return downloadImage(parsedImageUrl.toString());
 }
 
 function imageDataUrl(image: GeneratedImageData) {
@@ -108,16 +184,21 @@ async function generateGeminiImage(prompt: string, apiKey: string): Promise<Gene
 export function createGenerateImageRouter(options: {
   now?: () => number;
   getApiKey?: () => string | undefined;
-  getPexelsApiKey?: () => string | undefined;
+  getPixabayApiKey?: () => string | undefined;
   generateImage?: GenerateImage;
-  searchImage?: SearchImage;
+  searchOpenverse?: SearchOpenverse;
+  searchPixabay?: SearchPixabay;
+  downloadImage?: DownloadImage;
 } = {}) {
   const router = Router();
   const now = options.now ?? Date.now;
   const getApiKey = options.getApiKey ?? (() => getGeminiImageApiKey());
-  const getPexelsApiKey = options.getPexelsApiKey ?? (() => process.env.PEXELS_API_KEY?.trim());
+  const getPixabayApiKeyFromEnv = options.getPixabayApiKey ?? (() => getPixabayApiKey());
   const generateImage = options.generateImage ?? generateGeminiImage;
-  const searchImage = options.searchImage ?? searchPexelsImage;
+  const downloadImage = options.downloadImage ?? downloadSearchImage;
+  const searchOpenverse = options.searchOpenverse ?? ((query: string) => searchOpenverseImage(query, downloadImage));
+  const searchPixabay = options.searchPixabay ?? ((query: string, apiKey: string) =>
+    searchPixabayImage(query, apiKey, downloadImage));
   const recent = new Map<string, number[]>();
 
   router.post('/', async (req, res) => {
@@ -154,22 +235,35 @@ export function createGenerateImageRouter(options: {
         return;
       } catch (error) {
         const failure = googleAiFailure(error);
-        console.warn('[generate-image] Gemini unavailable; trying search fallback.', failure.status);
+        console.warn('[generate-image] Gemini unavailable; trying Openverse fallback.', failure.status);
       }
     }
 
-    const pexelsApiKey = getPexelsApiKey();
-    if (pexelsApiKey) {
+    const query = buildImageSearchQuery(prompt);
+    try {
+      const result = imageDataUrl(await searchOpenverse(query));
+      res.json({
+        ...result,
+        provider: 'openverse-search',
+        fallbackLabel: 'Image générée par recherche intelligente',
+      });
+      return;
+    } catch {
+      console.warn('[generate-image] Openverse unavailable; trying Pixabay or local visual fallback.');
+    }
+
+    const pixabayApiKey = getPixabayApiKeyFromEnv();
+    if (pixabayApiKey) {
       try {
-        const result = imageDataUrl(await searchImage(buildImageSearchQuery(prompt), pexelsApiKey));
+        const result = imageDataUrl(await searchPixabay(query, pixabayApiKey));
         res.json({
           ...result,
-          provider: 'pexels-search',
-          fallbackLabel: 'Image générée par recherche intelligente',
+          provider: 'pixabay-search',
+          fallbackLabel: 'Image trouvée via Pixabay',
         });
         return;
       } catch {
-        console.warn('[generate-image] Pexels search unavailable; using local visual fallback.');
+        console.warn('[generate-image] Pixabay unavailable; using local visual fallback.');
       }
     }
 

@@ -1,4 +1,4 @@
-export type GeneratedImageProvider = 'gemini-image' | 'pexels-search' | 'css-gradient';
+export type GeneratedImageProvider = 'gemini-image' | 'openverse-search' | 'pixabay-search' | 'css-gradient';
 
 export interface GeneratedPostImage {
   imageDataUrl: string;
@@ -125,7 +125,9 @@ export async function generatePostImage(prompt: string, signal?: AbortSignal): P
   }
   if (typeof payload?.imageDataUrl !== 'string' || payload.imageDataUrl.length > 21_000_000 ||
       typeof payload.mimeType !== 'string' ||
-      (payload.provider !== 'gemini-image' && payload.provider !== 'pexels-search')) {
+      (payload.provider !== 'gemini-image' &&
+        payload.provider !== 'openverse-search' &&
+        payload.provider !== 'pixabay-search')) {
     return createLocalGradientImage(trimmedPrompt);
   }
   const match = generatedImagePattern.exec(payload.imageDataUrl);

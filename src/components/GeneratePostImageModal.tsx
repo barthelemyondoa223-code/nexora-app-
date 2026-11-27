@@ -72,7 +72,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
       setImageLoading(false);
       setImageReady(false);
       setGenerated(null);
-      setError('Le chargement de l’aperçu Google Gemini a expiré. Relancez la génération.');
+      setError('Le chargement de l’aperçu a expiré. Relancez la génération.');
     }, 120_000);
     return () => window.clearTimeout(timeout);
   }, [generated, imageLoading]);
@@ -184,7 +184,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
           <div className="mt-1 flex justify-between text-[11px] text-ink-400">
             <span>3 caractères minimum · 1 000 maximum</span><span>{prompt.length}/1 000</span>
           </div>
-          <p className="mt-3 text-xs leading-5 text-ink-400">Gemini est essayé en premier; si indisponible, recherche Pexels si configurée, puis visuel local.</p>
+          <p className="mt-3 text-xs leading-5 text-ink-400">Gemini d’abord, puis Openverse sans clé (images CC0 ou domaine public). Si la recherche échoue, Pixabay peut être activé avec PIXABAY_API_KEY; le visuel local reste le dernier recours.</p>
 
           {hasExistingMedia && (
             <div className="mt-4 flex gap-3 rounded-xl border border-accent-orange/20 bg-accent-orange/5 p-3.5 text-xs leading-5 text-ink-200">
