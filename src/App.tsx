@@ -116,7 +116,7 @@ function AppContent() {
         <div className="flex flex-1 flex-col min-w-0">
           {showTopBar && <TopBar />}
           <main
-            className={`${page === 'home' ? `min-h-0 flex-none overflow-hidden ${import.meta.env.DEV ? 'h-[calc(100dvh-108px-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-38px)]' : 'h-[calc(100dvh-70px-env(safe-area-inset-bottom))] lg:h-[100dvh]'}` : 'min-h-0 flex-1'}`}
+            className={`${page === 'home' ? `min-h-0 flex-none overflow-hidden ${import.meta.env.DEV ? 'h-[calc(100dvh-96px-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-38px)]' : 'h-[calc(100dvh-58px-env(safe-area-inset-bottom))] lg:h-[100dvh]'}` : 'min-h-0 flex-1'}`}
           >
             {renderPage()}
           </main>

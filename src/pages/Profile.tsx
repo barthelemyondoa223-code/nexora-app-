@@ -355,7 +355,7 @@ export default function Profile() {
     ?new Date(viewedUser.createdAt).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})
     :'';
 
-  return <div className="relative isolate mx-auto w-full min-w-0 max-w-6xl px-3 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 animate-fade-in sm:px-5 lg:px-8 lg:pb-10">
+  return <div className="relative isolate mx-auto w-full min-w-0 max-w-6xl px-3 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-4 animate-fade-in sm:px-5 lg:px-8 lg:pb-10">
     <div aria-hidden="true" className="pointer-events-none absolute -top-20 left-1/2 -z-10 h-72 w-72 -translate-x-1/2 rounded-full bg-accent-blue/5 blur-3xl"/>
     <div aria-hidden="true" className="pointer-events-none absolute right-0 top-[28rem] -z-10 h-64 w-64 rounded-full bg-accent-purple/5 blur-3xl"/>
     <div className="mb-3 flex items-center justify-between">

@@ -79,7 +79,7 @@ export default function AiVideoStudio() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:px-6 lg:pb-8">
+    <div className="mx-auto max-w-6xl px-4 py-6 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:px-6 lg:pb-8">
       <header className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.18em] text-accent-purple"><Clapperboard size={15}/>Création vidéo assistée par IA</p>
