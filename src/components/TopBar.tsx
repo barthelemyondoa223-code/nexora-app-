@@ -3,6 +3,7 @@ import { useApp } from '@/context/AppContext';
 import { countries } from '@/data';
 import { ArrowLeft, Search, Bell, ShoppingCart } from 'lucide-react';
 import { getNotifications } from '@/lib/socialApi';
+import MobileQuickLinks from '@/components/MobileQuickLinks';
 
 export default function TopBar() {
   const { page, navigate, goBack, country, setCountry, cartCount } = useApp();
@@ -88,6 +89,7 @@ export default function TopBar() {
             </span>
           )}
         </button>
+        <MobileQuickLinks className="relative md:hidden"/>
       </div>
     </header>
   );
