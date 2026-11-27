@@ -486,27 +486,26 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
             <span className="shrink-0 text-xs font-semibold text-accent-blue">{product.price} {product.currency}</span><ShoppingBag size={14} className="shrink-0 text-white" />
           </button>)}
         </div>}
+        <button onClick={() => setShowComments(true)} aria-label={`Ouvrir ${post.commentsCount} commentaires`} className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[10px] font-medium text-white/85 backdrop-blur-sm">
+          <MessageCircle size={12}/>{formatFeedCount(post.commentsCount)} commentaires
+        </button>
         <p className="text-[10px] text-white/55">{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</p>
       </div>
 
       <div className="absolute right-2 top-[47%] z-20 flex -translate-y-1/2 flex-col items-center gap-3 md:right-4">
+        <div className="flex flex-col items-center gap-1.5">
+          <button onClick={() => navigate('profile', { userId: post.userId })} aria-label={`Voir le profil de ${post.displayName}`} title={`Voir le profil de @${post.username}`} className="h-11 w-11 overflow-hidden rounded-full border-2 border-white shadow-lg shadow-black/50">
+            <img src={post.avatar} alt="" className="h-full w-full object-cover" />
+          </button>
+          {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('follow', toggleFollow, 'Abonnement impossible.')} disabled={followPending} aria-label={post.isFollowing?`Ne plus suivre @${post.username}`:`Suivre @${post.username}`} title={post.isFollowing?'Abonné':'Suivre le créateur'} className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-black text-white disabled:opacity-60 ${post.isFollowing?'bg-accent-green':'bg-[#ff4d32]'}`}>
+            {post.isFollowing?<Check size={12}/>:<Plus size={13}/>}
+          </button>}
+        </div>
         <button onClick={() => void runSerialized('like', onLike, 'Réaction impossible.')} aria-label={post.liked ? 'Retirer la mention J’aime' : 'Aimer cette publication'} className="flex flex-col items-center gap-1 text-white">
           <span className={`flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90 ${post.liked ? 'bg-red-500/15' : 'drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]'}`}><Heart size={25} className={post.liked ? 'text-red-500' : 'text-white'} fill={post.liked ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.likes)}</span>
         </button>
-        <button onClick={() => setShowComments(true)} aria-label={`Commentaires, ${post.commentsCount}`} className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]"><MessageCircle size={25} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.commentsCount)}</span></button>
         <button onClick={() => void runSerialized('save', onSave, 'Favori impossible.')} aria-label={post.saved ? 'Retirer des favoris' : 'Enregistrer cette publication'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.saved ? 'bg-accent-blue/25' : 'drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]'}`}><Bookmark size={24} className={post.saved ? 'text-accent-blue' : 'text-white'} fill={post.saved ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.saves)}</span></button>
         <button onClick={() => setShowShareSheet(true)} aria-label="Partager cette publication" className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]"><Forward size={25} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.shares)}</span></button>
-      </div>
-
-      {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('repost', onRepost, 'Repost impossible.')} aria-label={post.reposted?'Retirer le repost':'Reposter cette publication'} className="absolute right-2 top-[calc(47%+9rem)] z-20 flex flex-col items-center gap-1 text-white md:right-4"><span className={`flex h-10 w-10 items-center justify-center rounded-full ${post.reposted?'bg-accent-green/25':'glass-strong'}`}><Repeat size={18} className={post.reposted?'text-accent-green':'text-white'}/></span><span className="text-[9px] font-semibold">Repost</span></button>}
-
-      <div className="absolute bottom-[4.5rem] right-2 z-20 flex flex-col items-center gap-1.5 md:right-4">
-        <button onClick={() => navigate('profile', { userId: post.userId })} aria-label={`Voir le profil de ${post.displayName}`} title={`Voir le profil de @${post.username}`} className="h-11 w-11 overflow-hidden rounded-full border-2 border-white shadow-lg shadow-black/50">
-          <img src={post.avatar} alt="" className="h-full w-full object-cover" />
-        </button>
-        {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('follow', toggleFollow, 'Abonnement impossible.')} disabled={followPending} aria-label={post.isFollowing?`Ne plus suivre @${post.username}`:`Suivre @${post.username}`} title={post.isFollowing?'Abonné':'Suivre le créateur'} className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-black text-white disabled:opacity-60 ${post.isFollowing?'bg-accent-green':'bg-[#ff4d32]'}`}>
-          {post.isFollowing?<Check size={12}/>:<Plus size={13}/>}
-        </button>}
       </div>
 
       {post.mediaType==='video'&&post.music!==AI_REEL_SILENT_MARKER&&!mediaError&&<button onClick={onToggleMute} aria-label={muted?'Activer le son':'Couper le son'} title={muted?'Activer le son':'Couper le son'} className="absolute bottom-2 right-2 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-black/45 text-white backdrop-blur-xl md:right-4">{muted?<VolumeX size={20}/>:<Volume2 size={20}/>}</button>}
