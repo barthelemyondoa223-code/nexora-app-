@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useApp } from '@/context/AppContext';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import { createPost, getSocialUsers, openConversation, recordPostShare, recordPostView, sendMessage, setRepost, setUserFollow, type SocialPost, type SocialUser } from '@/lib/socialApi';
@@ -240,6 +240,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
   const videoRef = useRef<HTMLVideoElement>(null);
   const inFlight = useRef(new Set<string>());
   const [playing, setPlaying] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
   const [playRejected, setPlayRejected] = useState(false);
   const [mediaError, setMediaError] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
@@ -281,8 +282,9 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (!isActive || document.hidden) { video.pause(); setPlaying(false); return; }
+    if (!isActive || document.hidden) { video.pause(); setPlaying(false); setUserPaused(false); return; }
     let alive = true;
+    setUserPaused(false);
     setPlayRejected(false);
     const attempt = video.play();
     if (attempt) void attempt.then(() => { if (alive) { setPlaying(true); setPlayRejected(false); } })
@@ -294,8 +296,9 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
     const onVisibility = () => {
       const video = videoRef.current;
       if (!video) return;
-      if (document.hidden) { video.pause(); setPlaying(false); }
+      if (document.hidden) { video.pause(); setPlaying(false); setUserPaused(false); }
       else if (isActive) {
+        setUserPaused(false);
         void video.play().then(() => { setPlaying(true); setPlayRejected(false); })
           .catch(() => { setPlaying(false); setPlayRejected(true); });
       }
@@ -308,9 +311,16 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
     const video = videoRef.current;
     if (!video || !isActive) return;
     if (video.paused) {
+      setUserPaused(false);
       try { await video.play(); setPlaying(true); setPlayRejected(false); }
       catch { setPlayRejected(true); setPlaying(false); }
-    } else { video.pause(); setPlaying(false); }
+    } else { setUserPaused(true); video.pause(); setPlaying(false); }
+  }
+
+  function handleVideoKeyDown(event: ReactKeyboardEvent<HTMLVideoElement>) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    void togglePlayback();
   }
 
   function updatePlaybackProgress() {
@@ -464,11 +474,16 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
           preload={isActive ? 'auto' : 'none'} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
           onTimeUpdate={updatePlaybackProgress} onLoadedMetadata={updatePlaybackProgress}
           onError={() => { setMediaError(true); setPlaying(false); }}
-          className="absolute inset-0 h-full w-full object-cover" aria-label={post.caption} /> :
+          onClick={() => void togglePlayback()} onKeyDown={handleVideoKeyDown}
+          className="absolute inset-0 h-full w-full object-cover" role="button" tabIndex={isActive ? 0 : -1}
+          aria-label={playing ? 'Mettre la vidéo en pause' : 'Reprendre la vidéo'} /> :
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink-900 text-center text-sm text-ink-200"><p>Cette vidéo ne peut pas être lue.</p><button onClick={() => { setMediaError(false); setRetryToken(value => value + 1); }} className="inline-flex items-center gap-2 rounded-xl glass px-4 py-2 text-white"><RotateCw size={15} /> Réessayer</button><button onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))} className="text-accent-blue underline">Passer à la vidéo suivante</button></div>}
         {!mediaError && isActive && <button onClick={() => void togglePlayback()} aria-label={playing ? 'Mettre la vidéo en pause' : 'Lire la vidéo'} className="absolute left-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue">{playing ? <Pause size={17} /> : <Play size={17} />}</button>}
        {!mediaError && <VideoWatermark username={post.username} className="left-4 top-16" />}
         {isActive && playRejected && <button onClick={() => void togglePlayback()} className="absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-white">Appuyez pour lire</button>}
+        {isActive && userPaused && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+          <span className="play-feedback flex h-20 w-20 items-center justify-center rounded-full border border-white/20 bg-black/45 text-white shadow-2xl backdrop-blur-sm"><Play size={34} fill="currentColor" className="ml-1"/></span>
+        </div>}
       </> : post.mediaType === 'image' && post.mediaUrl ? <img src={post.mediaUrl} alt={post.caption} className="absolute inset-0 h-full w-full object-cover" /> : <div className="absolute inset-0 bg-gradient-to-br from-ink-800 via-ink-900 to-nexora-900" />}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/65" />
       <div className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-32 bg-gradient-to-l from-black/55 via-black/20 to-transparent" />

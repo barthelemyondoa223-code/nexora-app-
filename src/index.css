@@ -171,6 +171,9 @@
     min-width: 100%;
     animation: nexora-sound-marquee 12s linear infinite;
   }
+  .play-feedback {
+    animation: nexora-play-feedback 760ms ease-out both;
+  }
   @keyframes nexora-vinyl-spin {
     to { transform: rotate(360deg); }
   }
@@ -178,9 +181,16 @@
     0% { transform: translateX(100%); }
     100% { transform: translateX(-100%); }
   }
+  @keyframes nexora-play-feedback {
+    0% { opacity: 0; transform: scale(.78); }
+    18% { opacity: 1; transform: scale(1); }
+    76% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.06); }
+  }
   @media (prefers-reduced-motion: reduce) {
     .nexora-video-watermark,
     .music-vinyl-spin,
     .feed-sound-marquee { animation: none; }
+    .play-feedback { animation: none; }
   }
 }
