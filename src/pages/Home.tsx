@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { formatNumber } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
-import { recordPostShare, recordPostView, setRepost, setUserFollow, type SocialPost } from '@/lib/socialApi';
+import { createPost, recordPostShare, recordPostView, setRepost, setUserFollow, type SocialPost } from '@/lib/socialApi';
 import VideoWatermark from '@/components/VideoWatermark';
-import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat } from 'lucide-react';
+import AiReelComposer from '@/components/AiReelComposer';
+import { generateAiVideoScript, type AiVideoScript } from '@/lib/aiVideoScriptsApi';
+import { AI_REEL_SILENT_MARKER, renderAiReelVideo } from '@/lib/aiReelRenderer';
+import { uploadGeneratedReel } from '@/lib/aiReelUpload';
+import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat, Sparkles } from 'lucide-react';
 
 function makeShareUrl(postId: string) {
   const base = import.meta.env.BASE_URL || '/';
@@ -24,6 +28,7 @@ export default function Home() {
   });
   const [currentIndex, setCurrentIndex] = useState(0);
   const [muted, setMuted] = useState(true);
+  const [showAiReelComposer, setShowAiReelComposer] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const followLocks = useRef(new Set<string>());
   const countedViews = useRef(new Set<string>());
@@ -144,6 +149,40 @@ export default function Home() {
     showToast(next?'Publication ajoutée à vos reposts.':'Repost retiré.');
   };
 
+  async function generateReelScript(input: {
+    topic: string;
+    platform: 'tiktok' | 'youtube' | 'instagram';
+    duration: '15s' | '30s' | '60s';
+    tone: 'educational' | 'humorous' | 'inspiring';
+  }): Promise<AiVideoScript> {
+    return (await generateAiVideoScript(input)).script;
+  }
+
+  async function publishAiReel(script: AiVideoScript, video: Blob) {
+    const uploaded = await uploadGeneratedReel(video);
+    const result = await createPost({
+      caption: [script.hook, script.topic].filter(Boolean).join('\n\n').slice(0, 2000),
+      type: 'video',
+      isReel: true,
+      mediaUrl: uploaded.url,
+      hashtags: script.hashtags,
+      music: AI_REEL_SILENT_MARKER,
+      status: 'published',
+      visibility: 'public',
+    });
+    if (result.status !== 'published' || result.visibility !== 'public') {
+      throw new Error('Le serveur n’a pas confirmé la publication publique du Reel.');
+    }
+    showToast('Votre Reel IA est publié dans le flux.');
+    if (feedMode === 'discover') {
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('nexora:post-published', {
+        detail: { postId: result.id },
+      })), 0);
+    } else {
+      setFeedMode('discover');
+    }
+  }
+
   return <div className="relative h-full min-h-0 overflow-hidden bg-black">
     {canGoBack&&<button onClick={goBack} aria-label="Retour à la page précédente" title="Retour" className="absolute left-3 top-3 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/55 text-white backdrop-blur-xl transition hover:bg-black/75"><ArrowLeft size={18}/></button>}
     <div className="absolute left-14 right-14 top-3 z-40 flex items-center justify-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-black/55 p-1 backdrop-blur-xl" role="tablist" aria-label="Choisir le flux">
@@ -172,6 +211,22 @@ export default function Home() {
           <button onClick={()=>moveTo(currentIndex+1)} disabled={currentIndex>=posts.length-1} aria-label="Publication suivante" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronDown size={20}/></button>
         </div>
       </>}
+    <button
+      type="button"
+      onClick={() => setShowAiReelComposer(true)}
+      className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-30 inline-flex -translate-x-1/2 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-white/20 bg-gradient-accent px-5 py-3 text-xs font-bold text-white shadow-[0_12px_34px_rgba(0,212,255,.3)] backdrop-blur-xl transition hover:-translate-y-0.5 hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:px-6 sm:text-sm"
+      aria-label="Générer un Reel avec l’intelligence artificielle"
+    >
+      <Sparkles size={16} />
+      Générer un Reel IA
+    </button>
+    <AiReelComposer
+      open={showAiReelComposer}
+      onClose={() => setShowAiReelComposer(false)}
+      onGenerate={generateReelScript}
+      onRender={renderAiReelVideo}
+      onPublish={publishAiReel}
+    />
   </div>;
 }
 
@@ -282,7 +337,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
       </> : post.mediaType === 'image' && post.mediaUrl ? <img src={post.mediaUrl} alt={post.caption} className="absolute inset-0 h-full w-full object-cover" /> : <div className="absolute inset-0 bg-gradient-to-br from-ink-800 via-ink-900 to-nexora-900" />}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/75" />
 
-      <div className="absolute bottom-0 left-0 right-[4.4rem] z-10 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-4 pb-7 pt-28 md:px-6">
+      <div className="absolute bottom-0 left-0 right-[4.4rem] z-10 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-4 pb-24 pt-28 md:px-6">
         <div className="mb-3 flex items-center gap-3">
           <button onClick={() => navigate('profile', { userId: post.userId })} aria-label={`Voir le profil de ${post.displayName}`} className="h-11 w-11 shrink-0 overflow-hidden rounded-full border-2 border-accent-blue/80"><img src={post.avatar} alt="" className="h-full w-full object-cover" /></button>
           <div className="min-w-0 flex-1">
@@ -311,7 +366,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
         <button onClick={() => void runSerialized('save', onSave, 'Favori impossible.')} aria-label={post.saved ? 'Retirer des favoris' : 'Enregistrer cette publication'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.saved ? 'bg-accent-blue/25' : 'glass-strong'}`}><Bookmark size={21} className={post.saved ? 'text-accent-blue' : 'text-white'} fill={post.saved ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold">{formatNumber(post.saves)}</span></button>
         {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('repost', onRepost, 'Repost impossible.')} aria-label={post.reposted?'Retirer le repost':'Reposter cette publication'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.reposted?'bg-accent-green/25':'glass-strong'}`}><Repeat size={20} className={post.reposted?'text-accent-green':'text-white'}/></span><span className="text-[10px] font-semibold">Repost</span></button>}
         <button onClick={() => void runSerialized('share', share, 'Partage impossible.')} aria-label="Partager cette publication" className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong"><Share2 size={21} /></span><span className="text-[10px] font-semibold">{formatNumber(post.shares)}</span></button>
-        {post.mediaType==='video'&&!mediaError&&<button onClick={onToggleMute} aria-label={muted?'Activer le son':'Couper le son'} title={muted?'Activer le son':'Couper le son'} className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong">{muted?<VolumeX size={20}/>:<Volume2 size={20}/>}</span><span className="text-[10px] font-semibold">Son</span></button>}
+        {post.mediaType==='video'&&post.music!==AI_REEL_SILENT_MARKER&&!mediaError&&<button onClick={onToggleMute} aria-label={muted?'Activer le son':'Couper le son'} title={muted?'Activer le son':'Couper le son'} className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong">{muted?<VolumeX size={20}/>:<Volume2 size={20}/>}</span><span className="text-[10px] font-semibold">Son</span></button>}
       </div>
 
       {showComments && <div className="absolute inset-x-0 bottom-0 z-40 flex max-h-[72%] flex-col rounded-t-3xl border-t border-white/10 glass-strong">
