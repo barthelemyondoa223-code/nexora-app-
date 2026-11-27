@@ -366,13 +366,13 @@ export default function Profile() {
     <section className="relative isolate w-full min-w-0 overflow-hidden rounded-[1.65rem] border border-accent-blue/15 bg-gradient-to-br from-ink-850 via-ink-900 to-[#070d1b] shadow-[0_28px_90px_-42px_rgba(0,212,255,0.22)] animate-fade-in-up">
       <div className="relative aspect-[3/1] overflow-hidden">
         {viewedUser.bannerUrl
-          ? <img src={viewedUser.bannerUrl} alt="" loading="eager" className="h-full w-full object-cover opacity-60"/>
+          ? <img src={viewedUser.bannerUrl} alt="" loading="eager" className="h-full w-full object-cover opacity-100"/>
           : <div aria-hidden="true" className="absolute inset-0 overflow-hidden bg-[#111c31]">
             <div className="absolute -right-8 -top-28 h-72 w-[60%] rotate-[-17deg] border border-accent-blue/10 bg-accent-blue/[.035]"/>
             <div className="absolute right-[18%] -top-12 h-72 w-[26%] rotate-[-17deg] border border-accent-purple/10 bg-accent-purple/[.035]"/>
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_0%,rgba(0,212,255,.13),transparent_48%),linear-gradient(100deg,#0c1424_0%,transparent_75%)]"/>
           </div>}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#060b16]/15 via-[#080b14]/60 to-[#080b14]"/>
+        <div className="absolute inset-0 bg-gradient-to-b from-[#060b16]/5 via-[#080b14]/20 to-[#080b14]/80"/>
         <div className="absolute inset-0 bg-gradient-to-r from-accent-blue/15 via-transparent to-[#2563eb]/15 mix-blend-screen"/>
         <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-accent-blue/50 to-transparent"/>
         {isMe&&<button type="button" onClick={()=>setProfileEditor('banner')} className="absolute right-4 top-4 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-xl transition hover:border-accent-blue/40">
