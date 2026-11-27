@@ -386,7 +386,7 @@ export default function Profile() {
         <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-start">
           <div className="relative mx-auto shrink-0 sm:mx-0">
             <div className="relative rounded-full bg-gradient-to-br from-accent-blue via-[#2563eb] to-accent-purple p-[3px] shadow-[0_0_34px_rgba(0,212,255,0.32)]">
-              <span aria-hidden="true" className="absolute -inset-[5px] rounded-full border border-accent-blue/50 animate-pulse-glow motion-reduce:animate-none"/>
+              <span aria-hidden="true" className="pointer-events-none absolute -inset-[7px] rounded-full border border-accent-blue/60 shadow-[0_0_18px_rgba(0,212,255,0.5),0_0_34px_rgba(168,85,247,0.22)] animate-pulse-glow motion-reduce:animate-none"/>
               <img src={viewedUser.avatar||'/nexora.svg'} alt={`${viewedUser.displayName}, avatar`} className="relative h-28 w-28 rounded-full border-[5px] border-ink-900 object-cover sm:h-32 sm:w-32"/>
             </div>
             <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-accent-blue/30 bg-[#08121f]/95 px-3 py-1 text-[9px] font-bold tracking-wide text-accent-blue shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-xl">
@@ -438,15 +438,15 @@ export default function Profile() {
           </div>}
         </div>
 
-        <div className="mx-auto mt-7 grid w-full min-w-0 grid-cols-2 overflow-hidden rounded-2xl border border-white/[.07] bg-[#080d19]/65 sm:grid-cols-4">
+        <div className="mx-auto mt-7 grid w-full min-w-0 grid-cols-2 overflow-hidden rounded-2xl border border-white/[.07] bg-[#080d19]/65 lg:grid-cols-4">
           {isMe?<>
-            <Stat className="border-b border-r border-white/[.06] sm:border-b-0" value={analytics?.summary.following??viewedUser.following} label="Abonnements" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
-            <Stat className="border-b border-white/[.06] sm:border-r" value={analytics?.summary.followers??viewedUser.followers} label="Abonnés" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
+            <Stat className="border-b border-r border-white/[.06] lg:border-b-0" value={analytics?.summary.following??viewedUser.following} label="Abonnements" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
+            <Stat className="border-b border-white/[.06] lg:border-b-0 lg:border-r" value={analytics?.summary.followers??viewedUser.followers} label="Abonnés" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
             <Stat className="border-r border-white/[.06]" value={analytics?formatNumber(analytics.summary.views):analyticsLoading?'…':'—'} label="Vues" onClick={()=>setAnalyticsDetail('views')} hint="Voir les vues"/>
             <Stat value={analytics?formatNumber(analytics.summary.engagements):analyticsLoading?'…':'—'} label="Interactions" onClick={()=>setAnalyticsDetail('interactions')} hint="Voir les interactions"/>
           </>:<>
-            <Stat className="border-b border-r border-white/[.06] sm:border-b-0" value={viewedUser.following} label="Abonnements"/>
-            <Stat className="border-b border-white/[.06] sm:border-r" value={viewedUser.followers} label="Abonnés"/>
+            <Stat className="border-b border-r border-white/[.06] lg:border-b-0" value={viewedUser.following} label="Abonnements"/>
+            <Stat className="border-b border-white/[.06] lg:border-b-0 lg:border-r" value={viewedUser.followers} label="Abonnés"/>
             <Stat className="border-r border-white/[.06]" value={viewedUser.likesCount??0} label="J’aime"/>
             <Stat value={viewedUser.postsCount??posts.posts.length} label="Publications"/>
           </>}
