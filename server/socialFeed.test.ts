@@ -20,6 +20,7 @@ test('published Discover posts include the owner’s text/photos, hide drafts/pr
   });
   app.use('/api/social', socialRouter);
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    void _next;
     res.status(500).json({ error: error instanceof Error ? error.message : 'Test failure' });
   });
   const server = app.listen(0, '127.0.0.1');
@@ -43,7 +44,7 @@ test('published Discover posts include the owner’s text/photos, hide drafts/pr
     const ownText = await create({ caption: 'Public text from feed owner', type: 'text' });
     const ownImage = await create({
       caption: 'Public generated photo from feed owner', type: 'image',
-      mediaUrl: 'https://image.pollinations.ai/prompt/test?width=1024&height=1024&nologo=true&seed=1',
+      mediaUrl: 'https://example.com/generated-image.jpg',
     });
     const draft = await create({ caption: 'Draft stays hidden', type: 'text', status: 'draft' });
     const privatePost = await create({ caption: 'Private stays hidden', type: 'image', mediaUrl: 'https://example.com/private.jpg', visibility: 'private' });
@@ -61,7 +62,7 @@ test('published Discover posts include the owner’s text/photos, hide drafts/pr
     assert.equal(statusRows.rows.find(row => row.id === draft.id)?.status, 'draft');
     assert.equal(
       statusRows.rows.find(row => row.id === ownImage.id)?.media_url,
-      'https://image.pollinations.ai/prompt/test?width=1024&height=1024&nologo=true&seed=1',
+      'https://example.com/generated-image.jpg',
       'the generated image URL is persisted as text, not as image bytes',
     );
 
@@ -81,7 +82,7 @@ test('published Discover posts include the owner’s text/photos, hide drafts/pr
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         caption: 'Long media URL is rejected', type: 'image', hashtags: [],
-        mediaUrl: `https://image.pollinations.ai/prompt/${'x'.repeat(2050)}`,
+        mediaUrl: `https://example.com/${'x'.repeat(2050)}.jpg`,
       }),
     });
     assert.equal(oversizedUrlResponse.status, 400);

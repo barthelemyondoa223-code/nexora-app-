@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, Check, Image as ImageIcon, LoaderCircle, Sparkles, X } from 'lucide-react';
-import { generatePostImage, type GeneratedPostImage } from '@/lib/aiImageApi';
+import { createLocalGradientImage, generatePostImage, type GeneratedPostImage } from '@/lib/aiImageApi';
 
 interface Props {
   hasExistingMedia: boolean;
@@ -184,7 +184,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
           <div className="mt-1 flex justify-between text-[11px] text-ink-400">
             <span>3 caractères minimum · 1 000 maximum</span><span>{prompt.length}/1 000</span>
           </div>
-          <p className="mt-3 text-xs leading-5 text-ink-400">Image générée par Google Gemini. Les quotas et conditions du projet Google associé à la clé s’appliquent.</p>
+          <p className="mt-3 text-xs leading-5 text-ink-400">Gemini est essayé en premier; si indisponible, recherche Pexels si configurée, puis visuel local.</p>
 
           {hasExistingMedia && (
             <div className="mt-4 flex gap-3 rounded-xl border border-accent-orange/20 bg-accent-orange/5 p-3.5 text-xs leading-5 text-ink-200">
@@ -212,15 +212,34 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
           {!generating && generated && (
             <div className="mt-5 overflow-hidden rounded-2xl border border-white/10 bg-ink-800">
               <div className="flex items-center gap-2 border-b border-white/10 px-3.5 py-2.5 text-xs font-medium text-ink-200">
-                <ImageIcon size={14} className="text-accent-blue" /> Aperçu Gemini · non ajouté
+                <ImageIcon size={14} className="text-accent-blue" />
+                {generated.provider === 'gemini-image'
+                  ? 'Aperçu Gemini · non ajouté'
+                  : `${generated.fallbackLabel || 'Visuel de secours'} · non ajouté`}
               </div>
               <div className="flex max-h-[38dvh] min-h-36 items-center justify-center bg-[#080d18] p-2">
                 <img key={generated.imageDataUrl.slice(0, 64)} src={generated.imageDataUrl}
-                  alt="Aperçu de l’image générée"
+                  alt="Aperçu du visuel généré ou de secours"
                   onLoad={() => { setImageLoading(false); setImageReady(true); setError(''); }}
                   onError={() => {
-                    setImageLoading(false); setImageReady(false); setGenerated(null);
-                    setError('Google Gemini a généré une image qui ne peut pas être affichée. Relancez la génération.');
+                    if (generated.provider === 'css-gradient') {
+                      setImageLoading(false);
+                      setImageReady(false);
+                      setGenerated(null);
+                      setError('Le visuel de secours ne peut pas être affiché dans ce navigateur.');
+                      return;
+                    }
+                    try {
+                      setImageLoading(true);
+                      setImageReady(false);
+                      setGenerated(createLocalGradientImage(prompt));
+                      setError('');
+                    } catch {
+                      setImageLoading(false);
+                      setImageReady(false);
+                      setGenerated(null);
+                      setError('Le visuel de secours ne peut pas être affiché dans ce navigateur.');
+                    }
                   }}
                   className={`max-h-[34dvh] max-w-full rounded-lg object-contain ${imageReady ? '' : 'invisible'}`} />
               </div>
