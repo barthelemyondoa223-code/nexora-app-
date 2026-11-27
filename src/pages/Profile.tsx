@@ -18,7 +18,7 @@ import CreatorFollowerTrendChart from '@/components/CreatorFollowerTrendChart';
 import { getCreatorMembershipStatus, simulateCreatorCheckout, type CreatorMembershipStatus } from '@/lib/creatorSubscriptionsApi';
 import {
   ArrowLeft, ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
-  Clapperboard, CreditCard, Crown, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
+  Camera, Clapperboard, CreditCard, Crown, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
   Instagram, Linkedin, LoaderCircle, MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
   ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink, Pencil, Youtube,
 } from 'lucide-react';
@@ -378,12 +378,9 @@ export default function Profile() {
         <div className="absolute inset-0 bg-gradient-to-b from-[#060b16]/5 via-[#080b14]/20 to-[#080b14]/80"/>
         <div className="absolute inset-0 bg-gradient-to-r from-accent-blue/15 via-transparent to-[#2563eb]/15 mix-blend-screen"/>
         <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-accent-blue/50 to-transparent"/>
-        {isMe&&<button type="button" onClick={()=>setProfileEditor('banner')} className="absolute right-4 top-4 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-xl transition hover:border-accent-blue/40">
-          <ImageIcon size={14}/>Modifier la bannière
+        {isMe&&<button type="button" onClick={()=>setProfileEditor('banner')} aria-label="Modifier la bannière" title="Modifier la bannière" className="absolute right-4 top-4 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white backdrop-blur-xl transition hover:border-accent-blue/50 hover:bg-black/70">
+          <Camera size={17}/>
         </button>}
-        <span className="absolute left-5 top-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.2em] text-white/80 backdrop-blur-xl sm:left-8">
-          <span className="h-1.5 w-1.5 rounded-full bg-accent-blue shadow-[0_0_12px_rgba(0,212,255,0.9)]"/>NEXORA CREATOR
-        </span>
       </div>
       <div className="relative -mt-10 min-w-0 p-5 pt-0 sm:-mt-12 sm:p-8 sm:pt-0">
         <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-start">
