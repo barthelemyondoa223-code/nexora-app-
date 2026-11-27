@@ -405,6 +405,12 @@ export default function Profile() {
               <span className="min-w-0 break-words [overflow-wrap:anywhere]">{viewedUser.bio||'Ajoutez une bio pour présenter votre univers'}</span><Pencil size={13} className="mt-1 shrink-0 text-accent-blue"/>
             </button>}
             {!isMe&&viewedUser.bio&&<p className="mx-auto mt-4 max-w-2xl whitespace-pre-line break-words text-center text-sm leading-6 text-ink-100 [overflow-wrap:anywhere] sm:mx-0 sm:text-left">{viewedUser.bio}</p>}
+            {!isMe&&creatorMembership?.enabled&&<div className="mx-auto mt-4 flex w-full max-w-[300px] flex-col items-center gap-2 sm:mx-0 sm:items-start">
+              {creatorMembership.isSubscribed
+                ?<span title="Abonnement simulé, aucun paiement réel" aria-label="Abonné, accès simulé" className="inline-flex items-center gap-2 rounded-xl border border-accent-green/25 bg-accent-green/10 px-4 py-3 text-sm font-semibold text-accent-green"><UserCheck size={16}/>Abonné ✓</span>
+                :<button disabled={membershipLoading} onClick={()=>setSubscribeModalOpen(true)} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent-blue px-4 py-3 text-sm font-bold text-ink-950 shadow-[0_10px_30px_rgba(0,212,255,.22)] transition hover:-translate-y-0.5 hover:brightness-110 disabled:opacity-50"><Crown size={16}/>{membershipLoading?'Chargement…':'S’abonner pour 29 $/mois'}</button>}
+              {membershipError&&<p role="alert" className="text-center text-[11px] text-red-200 sm:text-left">{membershipError}</p>}
+            </div>}
             <div className="mt-4 flex min-w-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-ink-300 sm:justify-start">
               {countryName&&<span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 break-words [overflow-wrap:anywhere] sm:justify-start"><MapPin size={13} className="shrink-0 text-accent-blue"/>{countryName}</span>}
               {joinedLabel&&<span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 break-words [overflow-wrap:anywhere] sm:justify-start"><CalendarDays size={13} className="shrink-0 text-accent-blue"/>Membre depuis {joinedLabel}</span>}
@@ -434,10 +440,6 @@ export default function Profile() {
               {viewedUser.isFollowing?<UserCheck size={16}/>:<UserPlus size={16}/>}
               {viewedUser.isFollowing?'Se désabonner':'Suivre'}
             </button>
-            {creatorMembership?.enabled&&(creatorMembership.isSubscribed
-              ?<span className="inline-flex items-center gap-2 rounded-xl border border-accent-green/20 bg-accent-green/10 px-4 py-3 text-xs font-semibold text-accent-green"><UserCheck size={15}/>Abonné · simulation</span>
-              :<button disabled={membershipLoading} onClick={()=>setSubscribeModalOpen(true)} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-accent-purple to-accent-blue px-4 py-3 text-xs font-bold text-white shadow-[0_10px_30px_rgba(129,87,255,.2)] transition hover:-translate-y-0.5 disabled:opacity-50"><Crown size={15}/>{membershipLoading?'Chargement…':'S’abonner pour 29 $/mois'}</button>)}
-            {membershipError&&<p role="alert" className="basis-full text-center text-[11px] text-red-200">{membershipError}</p>}
           </div>}
         </div>
 
@@ -541,7 +543,9 @@ export default function Profile() {
             {pinnedPostIds.has(post.id)&&<span className="absolute right-2 top-11 rounded-full bg-accent-blue px-2 py-1 text-[9px] font-semibold text-ink-950"><Pin size={10} className="mr-1 inline"/>Épinglé</span>}
             {(post.status==='draft'||post.visibility!=='public')&&<div className="absolute left-2 top-2 flex flex-wrap gap-1">
               {post.status==='draft'&&<span className="rounded-full bg-accent-orange px-2 py-1 text-[9px] font-bold text-ink-900">Brouillon</span>}
-              {post.visibility!=='public'&&<span className="inline-flex items-center gap-1 rounded-full bg-ink-900/85 px-2 py-1 text-[9px] font-semibold text-white"><LockKeyhole size={10}/>{post.visibility==='private'?'Privé · moi uniquement':post.visibility==='subscribers'?'Abonnés payants':'Mes abonnés'}</span>}
+              {post.visibility==='subscribers'
+                ?<span className="inline-flex items-center gap-1 rounded-full border border-accent-purple/35 bg-accent-purple/25 px-2 py-1 text-[9px] font-bold text-white"><Crown size={10} className="text-accent-purple"/>Contenu Premium</span>
+                :post.visibility!=='public'&&<span className="inline-flex items-center gap-1 rounded-full bg-ink-900/85 px-2 py-1 text-[9px] font-semibold text-white"><LockKeyhole size={10}/>{post.visibility==='private'?'Privé · moi uniquement':'Mes abonnés'}</span>}
             </div>}
             {post.mediaType==='video'&&<span className="absolute bottom-[4.8rem] left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-[9px] text-white"><AudioLines size={11}/>{post.music?'Audio lié':'Sans audio'}</span>}
           </button>
