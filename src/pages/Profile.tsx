@@ -405,12 +405,6 @@ export default function Profile() {
               <span className="min-w-0 break-words [overflow-wrap:anywhere]">{viewedUser.bio||'Ajoutez une bio pour présenter votre univers'}</span><Pencil size={13} className="mt-1 shrink-0 text-accent-blue"/>
             </button>}
             {!isMe&&viewedUser.bio&&<p className="mx-auto mt-4 max-w-2xl whitespace-pre-line break-words text-center text-sm leading-6 text-ink-100 [overflow-wrap:anywhere] sm:mx-0 sm:text-left">{viewedUser.bio}</p>}
-            {!isMe&&creatorMembership?.enabled&&<div className="mx-auto mt-4 flex w-full max-w-[300px] flex-col items-center gap-2 sm:mx-0 sm:items-start">
-              {creatorMembership.isSubscribed
-                ?<span title="Abonnement simulé, aucun paiement réel" aria-label="Abonné, accès simulé" className="inline-flex items-center gap-2 rounded-xl border border-accent-green/25 bg-accent-green/10 px-4 py-3 text-sm font-semibold text-accent-green"><UserCheck size={16}/>Abonné ✓</span>
-                :<button disabled={membershipLoading} onClick={()=>setSubscribeModalOpen(true)} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent-blue px-4 py-3 text-sm font-bold text-ink-950 shadow-[0_10px_30px_rgba(0,212,255,.22)] transition hover:-translate-y-0.5 hover:brightness-110 disabled:opacity-50"><Crown size={16}/>{membershipLoading?'Chargement…':'S’abonner pour 29 $/mois'}</button>}
-              {membershipError&&<p role="alert" className="text-center text-[11px] text-red-200 sm:text-left">{membershipError}</p>}
-            </div>}
             <div className="mt-4 flex min-w-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-ink-300 sm:justify-start">
               {countryName&&<span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 break-words [overflow-wrap:anywhere] sm:justify-start"><MapPin size={13} className="shrink-0 text-accent-blue"/>{countryName}</span>}
               {joinedLabel&&<span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 break-words [overflow-wrap:anywhere] sm:justify-start"><CalendarDays size={13} className="shrink-0 text-accent-blue"/>Membre depuis {joinedLabel}</span>}
@@ -421,6 +415,12 @@ export default function Profile() {
                 {viewedUser.profileLinks.map(link=>{const Icon=profileLinkIcon(link);return <a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-ink-900/55 px-3 py-1.5 text-xs text-ink-100 transition hover:border-accent-blue/40 hover:text-white"><Icon size={14} className="shrink-0 text-accent-blue"/><span className="min-w-0 break-words [overflow-wrap:anywhere]">{link.label}</span><ExternalLink size={11} className="shrink-0 text-ink-400"/></a>;})}
               </div>:<p className="text-xs text-ink-400">Aucun lien social ajouté.{isMe&&<button onClick={()=>navigate('settings')} className="ml-2 font-semibold text-accent-blue hover:text-white">Ajouter des liens</button>}</p>}
             </div>
+            {!isMe&&creatorMembership?.enabled&&<div className="mx-auto mt-4 flex w-full max-w-[300px] flex-col items-center gap-2 sm:mx-0 sm:items-start">
+              {creatorMembership.isSubscribed
+                ?<span title="Abonnement simulé, aucun paiement réel" aria-label="Abonné, accès simulé" className="inline-flex items-center gap-2 rounded-xl border border-accent-green/25 bg-accent-green/10 px-4 py-3 text-sm font-semibold text-accent-green"><UserCheck size={16}/>Abonné ✓</span>
+                :<button disabled={membershipLoading} onClick={()=>setSubscribeModalOpen(true)} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent-blue px-4 py-3 text-sm font-bold text-ink-950 shadow-[0_10px_30px_rgba(0,212,255,.22)] transition hover:-translate-y-0.5 hover:brightness-110 disabled:opacity-50"><Crown size={16}/>{membershipLoading?'Chargement…':'S’abonner pour 29 $/mois'}</button>}
+              {membershipError&&<p role="alert" className="text-center text-[11px] text-red-200 sm:text-left">{membershipError}</p>}
+            </div>}
             {viewedUser.featuredProduct&&<button onClick={()=>navigate('local-product',{productId:viewedUser.featuredProduct!.id})} className="mx-auto mt-4 flex max-w-full items-center gap-3 rounded-2xl border border-accent-blue/20 bg-ink-800/70 p-2.5 text-left transition hover:border-accent-blue/45 sm:mx-0">
               {viewedUser.featuredProduct.imageUrl?<img src={viewedUser.featuredProduct.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover"/>:<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-blue/10 text-accent-blue"><ShoppingBag size={18}/></span>}
               <span className="min-w-0"><span className="block text-[10px] uppercase tracking-wider text-accent-blue">{viewedUser.featuredProduct.storeName}</span><span className="block truncate text-sm font-semibold text-white">{viewedUser.featuredProduct.name}</span><span className="text-xs text-ink-300">{formatPrice(viewedUser.featuredProduct.priceCents/100,'USD')} · Voir l’article</span></span>
@@ -636,7 +636,7 @@ export default function Profile() {
     {subscribeModalOpen&&creatorMembership?.enabled&&<div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/80 p-3 backdrop-blur-md sm:items-center" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!subscriptionPending)setSubscribeModalOpen(false);}}>
       <section role="dialog" aria-modal="true" aria-labelledby="creator-subscribe-title" className="w-full max-w-md overflow-hidden rounded-t-[1.75rem] border border-accent-purple/20 bg-[#0b1020]/95 shadow-[0_28px_100px_-35px_rgba(129,87,255,.28)] sm:rounded-[1.75rem]">
         <header className="flex items-start justify-between gap-4 border-b border-white/[.07] bg-gradient-to-r from-accent-purple/[.12] via-transparent to-accent-blue/[.10] px-5 py-5">
-          <div><p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-purple"><Crown size={13}/>Accès créateur</p><h2 id="creator-subscribe-title" className="mt-1 font-display text-xl font-semibold text-white">S’abonner à {viewedUser.displayName}</h2></div>
+          <div><p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-green"><LockKeyhole size={13}/>Paiement sécurisé · mode test</p><h2 id="creator-subscribe-title" className="mt-1 font-display text-xl font-semibold text-white">S’abonner à {viewedUser.displayName}</h2></div>
           <button type="button" onClick={()=>setSubscribeModalOpen(false)} disabled={subscriptionPending} aria-label="Fermer" className="rounded-xl border border-white/10 bg-white/[.04] p-2 text-ink-200 transition hover:text-white disabled:opacity-50"><X size={17}/></button>
         </header>
         <div className="space-y-4 p-5">
@@ -647,7 +647,7 @@ export default function Profile() {
           <p className="rounded-xl border border-accent-orange/20 bg-accent-orange/[.05] px-3 py-2.5 text-[11px] leading-5 text-ink-200">Mode test : aucun paiement réel ni renouvellement ne sera effectué. La simulation active l’accès immédiatement.</p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <button type="button" onClick={()=>setSubscribeModalOpen(false)} disabled={subscriptionPending} className="flex-1 rounded-xl glass px-4 py-3 text-sm text-ink-100 disabled:opacity-50">Annuler</button>
-            <button type="button" onClick={()=>void confirmSimulatedSubscription()} disabled={subscriptionPending} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-accent-purple to-accent-blue px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{subscriptionPending?<><LoaderCircle size={16} className="animate-spin"/>Activation…</>:<><CreditCard size={16}/>Simuler le paiement réussi</>}</button>
+            <button type="button" onClick={()=>void confirmSimulatedSubscription()} disabled={subscriptionPending} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent-blue px-4 py-3 text-sm font-bold text-ink-950 transition hover:brightness-110 disabled:opacity-50">{subscriptionPending?<><LoaderCircle size={16} className="animate-spin"/>Activation…</>:<><CreditCard size={16}/>Payer 29 $ · simulation</>}</button>
           </div>
         </div>
       </section>

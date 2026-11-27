@@ -167,7 +167,7 @@ export default function CreatorStudio() {
 
       <nav aria-label="Sections du Studio Créateur" role="tablist" className="mb-6 flex w-full gap-2 overflow-x-auto rounded-2xl border border-white/[.06] bg-[#090f1d]/65 p-1.5 sm:w-fit">
         <button type="button" role="tab" aria-selected={studioTab==='overview'} onClick={()=>setStudioTab('overview')} className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition ${studioTab==='overview'?'bg-white/[.09] text-white shadow-sm':'text-ink-300 hover:bg-white/[.04] hover:text-white'}`}>Vue d’ensemble</button>
-        <button type="button" role="tab" aria-selected={studioTab==='revenue'} onClick={()=>setStudioTab('revenue')} className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition ${studioTab==='revenue'?'bg-white/[.09] text-white shadow-sm':'text-ink-300 hover:bg-white/[.04] hover:text-white'}`}>Revenus · simulation</button>
+        <button type="button" role="tab" aria-selected={studioTab==='revenue'} onClick={()=>setStudioTab('revenue')} className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition ${studioTab==='revenue'?'bg-white/[.09] text-white shadow-sm':'text-ink-300 hover:bg-white/[.04] hover:text-white'}`}>Revenus</button>
       </nav>
 
       {studioTab==='revenue'
@@ -178,12 +178,28 @@ export default function CreatorStudio() {
           </div>
           <div className="p-4 sm:p-6">
             <p className="mb-4 rounded-xl border border-accent-orange/20 bg-accent-orange/[.05] px-3 py-2.5 text-[11px] leading-5 text-ink-200">Simulation uniquement : ces montants ne sont pas des paiements réels et aucun argent n’a été encaissé.</p>
-            {revenueLoading&&!revenue?<div role="status" className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div className="h-28 animate-pulse rounded-2xl bg-white/[.05]"/><div className="h-28 animate-pulse rounded-2xl bg-white/[.05]"/></div>:
+            {revenueLoading&&!revenue?<div role="status" className="h-32 animate-pulse rounded-2xl bg-white/[.05]"/>:
               revenueError?<div role="alert" className="rounded-xl border border-accent-red/20 bg-accent-red/5 p-4 text-sm text-ink-100"><p>{revenueError}</p><button onClick={()=>void loadRevenue()} className="mt-2 text-xs font-semibold text-white underline underline-offset-4">Réessayer</button></div>:
               revenue&&!revenue.enabled?<div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center"><p className="text-sm font-semibold text-white">Les revenus simulés sont désactivés ici.</p><p className="mt-1 text-xs text-ink-300">La simulation est réservée au développement et à l’aperçu, jamais aux paiements publiés.</p></div>:
-              revenue?.enabled&&<div className="grid gap-3 sm:grid-cols-2">
-                <article className="rounded-2xl border border-white/[.07] bg-[#090f1d]/75 p-4 sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-ink-400">Abonnés actifs · test</p><p className="mt-3 font-display text-3xl font-semibold text-white">{formatNumber(revenue.activeSubscribers??0)}</p><p className="mt-1 text-[10px] text-ink-400">Abonnements simulés enregistrés dans PostgreSQL.</p></article>
-                <article className="rounded-2xl border border-accent-purple/15 bg-[#090f1d]/75 p-4 sm:p-5"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-ink-400">MRR simulé</p><p className="mt-3 font-display text-3xl font-semibold text-gradient">{new Intl.NumberFormat('en-US',{style:'currency',currency:revenue.currency}).format((revenue.mrrCents??0)/100)}</p><p className="mt-1 text-[10px] text-ink-400">Revenu mensuel récurrent théorique des abonnements actifs.</p></article>
+              revenue?.enabled&&<div className="overflow-x-auto rounded-2xl border border-white/[.07] bg-[#090f1d]/75">
+                <table className="w-full min-w-[360px] text-left text-xs">
+                  <caption className="sr-only">Nombre d’abonnés simulés et revenu mensuel récurrent estimé</caption>
+                  <thead className="border-b border-white/[.07] bg-white/[.025] text-[10px] font-semibold uppercase tracking-[.12em] text-ink-400">
+                    <tr><th scope="col" className="px-4 py-3 sm:px-5">Indicateur</th><th scope="col" className="px-4 py-3 text-right sm:px-5">Valeur</th><th scope="col" className="hidden px-4 py-3 sm:table-cell sm:px-5">Détail</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[.06]">
+                    <tr>
+                      <th scope="row" className="px-4 py-4 font-medium text-ink-100 sm:px-5">Abonnés simulés</th>
+                      <td className="px-4 py-4 text-right font-display text-lg font-semibold text-white sm:px-5">{formatNumber(revenue.activeSubscribers??0)}</td>
+                      <td className="hidden px-4 py-4 text-ink-400 sm:table-cell sm:px-5">Abonnements actifs de test enregistrés dans PostgreSQL.</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" className="px-4 py-4 font-medium text-ink-100 sm:px-5">MRR simulé</th>
+                      <td className="px-4 py-4 text-right font-display text-lg font-semibold text-accent-purple sm:px-5">{new Intl.NumberFormat('fr-FR',{style:'currency',currency:revenue.currency}).format((revenue.mrrCents??0)/100)}</td>
+                      <td className="hidden px-4 py-4 text-ink-400 sm:table-cell sm:px-5">{revenue.priceCents!=null?`${formatNumber(revenue.activeSubscribers??0)} × ${new Intl.NumberFormat('fr-FR',{style:'currency',currency:revenue.currency}).format(revenue.priceCents/100)} / mois`:'Total théorique des abonnements actifs.'}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>}
           </div>
         </section>
