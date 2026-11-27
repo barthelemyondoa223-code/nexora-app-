@@ -6,7 +6,7 @@ import { storeRequest, type SellerProduct } from '@/lib/storesApi';
 import { formatPlanPrice } from '../../shared/subscriptions';
 
 export default function LocalProductDetail() {
-  const { pageData, navigate, currentUser, showToast, addToCart } = useApp();
+  const { pageData, navigate, goBack, currentUser, showToast, addToCart } = useApp();
   const productId = String(pageData?.productId || '');
   const [product, setProduct] = useState<SellerProduct | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,12 +48,12 @@ export default function LocalProductDetail() {
 
   if (loading) return <div className="mx-auto max-w-5xl px-4 py-20 text-center text-sm text-ink-300" role="status">Chargement de l’article…</div>;
   if (error || !product) return <div className="mx-auto max-w-5xl px-4 py-12">
-    <button onClick={() => navigate('home')} className="mb-5 flex items-center gap-2 text-sm text-ink-200"><ArrowLeft size={16} /> Retour aux vidéos</button>
+    <button onClick={goBack} className="mb-5 flex items-center gap-2 text-sm text-ink-200"><ArrowLeft size={16} /> Retour</button>
     <div role="alert" className="card rounded-2xl p-6 text-sm text-ink-200">{error || 'Article introuvable ou non publié.'}</div>
   </div>;
 
   return <div className="mx-auto max-w-5xl px-4 py-6 pb-24 lg:px-6 lg:pb-8">
-    <button onClick={() => navigate('home')} className="mb-5 flex items-center gap-2 text-sm text-ink-200"><ArrowLeft size={16} /> Retour aux vidéos</button>
+    <button onClick={goBack} className="mb-5 flex items-center gap-2 text-sm text-ink-200"><ArrowLeft size={16} /> Retour</button>
     <div className="grid gap-7 md:grid-cols-[1.05fr_.95fr]">
       <div className="overflow-hidden rounded-3xl bg-ink-800">
         {product.image_url ? <img src={product.image_url} alt={product.name} className="aspect-square w-full object-cover" /> : <div className="flex aspect-square items-center justify-center text-sm text-ink-400">Image non fournie</div>}

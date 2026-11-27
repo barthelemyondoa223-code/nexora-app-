@@ -231,14 +231,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [page, pageData, location, setLocation]);
 
   const goBack = useCallback(() => {
-    setHistory((items) => {
-      if (items.length === 0) return items;
-      const previous = items[items.length - 1];
-      setPage(previous.page);
-      setPageData(previous.data);
-      return items.slice(0, -1);
-    });
-  }, []);
+    const previous = history[history.length - 1];
+    const fallbackPage: Page = page === 'product' || page === 'shop' || page === 'cart'
+      ? 'marketplace'
+      : 'home';
+    const target = previous ?? { page: fallbackPage, data: null };
+    if (previous) setHistory(history.slice(0, -1));
+    else setHistory([]);
+    setPage(target.page);
+    setPageData(target.data);
+    if (target.page === 'product' && typeof target.data?.productId === 'string') {
+      setLocation(productDetailPath(target.data.productId));
+    } else if (productHandleFromPath(location) !== null) {
+      setLocation('/user-portal');
+    }
+    window.scrollTo({ top: 0 });
+  }, [history, location, page, setLocation]);
 
   const addToCart = useCallback((product: Product, quantity = 1, variantId?: string) => {
     const variant = product.variants?.find((item) => item.id === variantId)

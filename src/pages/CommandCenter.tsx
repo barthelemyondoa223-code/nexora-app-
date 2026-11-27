@@ -5,7 +5,7 @@ import {
   type AiAgent, type AiApproval, type AiCommandCenter, type AiMission, type MissionPriority,
 } from '@/lib/aiApi';
 import {
-  AlertTriangle, BarChart3, Bot, CheckCircle2, ChevronLeft, Clock, FileText,
+  AlertTriangle, ArrowLeft, BarChart3, Bot, CheckCircle2, Clock, FileText,
   Flag, Headphones, Lightbulb, Megaphone, Pause, Play, Plus, RefreshCw,
   ShieldCheck, ShoppingBag, Sparkles, XCircle, Crown, Code2, DollarSign,
 } from 'lucide-react';
@@ -42,7 +42,7 @@ function statusClass(status: string) {
 }
 
 export default function CommandCenter() {
-  const { navigate, showToast, currentUser } = useApp();
+  const { navigate, goBack, showToast, currentUser } = useApp();
   const [dashboard, setDashboard] = useState<AiCommandCenter | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const [loading, setLoading] = useState(true);
@@ -156,7 +156,7 @@ export default function CommandCenter() {
   if (error && !dashboard) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-10">
-        <button onClick={() => navigate('home')} className="mb-5 flex items-center gap-2 text-sm text-ink-200"><ChevronLeft size={17} /> Retour</button>
+        <button onClick={goBack} className="mb-5 flex items-center gap-2 text-sm text-ink-200"><ArrowLeft size={17} /> Retour</button>
         <div role="alert" className="card rounded-2xl p-6 text-sm text-red-200">{error}<button onClick={() => void refresh()} className="ml-2 underline">Réessayer</button></div>
       </div>
     );
@@ -173,7 +173,7 @@ export default function CommandCenter() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
-      <button onClick={() => navigate('home')} className="mb-4 flex items-center gap-2 text-sm text-ink-200 hover:text-white"><ChevronLeft size={17} /> Retour</button>
+      <button onClick={goBack} className="mb-4 flex items-center gap-2 text-sm text-ink-200 hover:text-white"><ArrowLeft size={17} /> Retour</button>
       <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div className="flex items-center gap-3">
           <div className="glow-blue flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-accent"><Bot size={25} className="text-white" /></div>

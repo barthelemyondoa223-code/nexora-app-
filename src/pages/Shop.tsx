@@ -4,12 +4,12 @@ import { ShopifyProductCard } from '@/components/ShopifyProductCard';
 import { ExternalLink, Store } from 'lucide-react';
 
 export default function Shop() {
-  const { navigate } = useApp();
+  const { navigate, goBack } = useApp();
   const { catalog, products, loading, error, refresh } = useShopifyCatalog();
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 pb-24 lg:px-6 lg:pb-6">
-      <button onClick={() => navigate('marketplace')} className="mb-5 text-sm text-ink-200 hover:text-white">← Retour au marketplace</button>
+      <button onClick={goBack} className="mb-5 text-sm text-ink-200 hover:text-white">← Retour</button>
       <section className="card mb-7 flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6">
         <div className="flex items-center gap-4">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-accent"><Store size={25} className="text-white" /></div>

@@ -4,7 +4,7 @@ import { formatNumber } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import { recordPostShare, recordPostView, setRepost, setUserFollow, type SocialPost } from '@/lib/socialApi';
 import VideoWatermark from '@/components/VideoWatermark';
-import { Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Share2, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat } from 'lucide-react';
 
 function makeShareUrl(postId: string) {
   const base = import.meta.env.BASE_URL || '/';
@@ -15,7 +15,7 @@ function makeShareUrl(postId: string) {
 }
 
 export default function Home() {
-  const { pageData, navigate, showToast, cartCount } = useApp();
+  const { pageData, navigate, goBack, canGoBack, showToast, cartCount } = useApp();
   const requestedPostId = typeof pageData?.postId === 'string' ? pageData.postId : undefined;
   const [feedMode,setFeedMode]=useState<'discover'|'following'>('discover');
   const { posts, setPosts, loading, error, refresh, toggleLike, toggleSave, comment } = useSocialPosts({
@@ -145,7 +145,8 @@ export default function Home() {
   };
 
   return <div className="relative h-full min-h-0 overflow-hidden bg-black">
-    <div className="absolute left-1/2 top-3 z-40 flex max-w-[calc(100%-1.25rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-white/10 bg-black/55 p-1 backdrop-blur-xl" role="tablist" aria-label="Choisir le flux">
+    {canGoBack&&<button onClick={goBack} aria-label="Retour à la page précédente" title="Retour" className="absolute left-3 top-3 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/55 text-white backdrop-blur-xl transition hover:bg-black/75"><ArrowLeft size={18}/></button>}
+    <div className="absolute left-14 right-14 top-3 z-40 flex items-center justify-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-black/55 p-1 backdrop-blur-xl" role="tablist" aria-label="Choisir le flux">
       <button role="tab" aria-selected={feedMode==='discover'} onClick={()=>setFeedMode('discover')} className={`whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-semibold transition sm:px-4 sm:text-xs ${feedMode==='discover'?'bg-white text-ink-900':'text-white/75 hover:text-white'}`}>Découverte / Pour toi</button>
       <button role="tab" aria-selected={feedMode==='following'} onClick={()=>setFeedMode('following')} className={`whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-semibold transition sm:px-4 sm:text-xs ${feedMode==='following'?'bg-white text-ink-900':'text-white/75 hover:text-white'}`}>Suivis</button>
     </div>

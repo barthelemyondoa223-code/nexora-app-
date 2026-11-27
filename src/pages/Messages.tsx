@@ -13,7 +13,7 @@ function displayTime(value: string) {
 }
 
 export default function Messages() {
-  const { pageData, currentUser, navigate, showToast } = useApp();
+  const { pageData, currentUser, navigate, goBack, showToast } = useApp();
   const requestedConversationId = pageData?.conversationId as string | undefined;
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(requestedConversationId || null);
@@ -179,7 +179,10 @@ export default function Messages() {
   const conversationList = (
     <div className={`flex h-full flex-col ${activeId ? 'hidden md:flex' : 'flex'}`}>
       <div className="p-4">
-        <h1 className="mb-4 font-display text-xl font-bold text-white">Messages</h1>
+        <div className="mb-4 flex items-center gap-3">
+          <button onClick={goBack} aria-label="Retour à la page précédente" title="Retour" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full glass text-ink-100 transition hover:text-white"><ArrowLeft size={18}/></button>
+          <h1 className="font-display text-xl font-bold text-white">Messages</h1>
+        </div>
         <div className="relative">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
           <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher une conversation"
@@ -225,7 +228,7 @@ export default function Messages() {
         {activeConversation ? (
           <>
             <header className="flex items-center gap-3 border-b border-nexora-500/10 p-4">
-              <button onClick={() => setActiveId(null)} className="md:hidden" aria-label="Retour"><ArrowLeft size={20} /></button>
+              <button onClick={() => setActiveId(null)} aria-label="Retour aux conversations" title="Retour aux conversations" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full glass text-ink-100 transition hover:text-white"><ArrowLeft size={20} /></button>
               <button onClick={() => navigate('profile', { userId: activeConversation.userId })} className="flex min-w-0 items-center gap-3 text-left">
                 <img src={activeConversation.avatar} alt="" className="h-10 w-10 rounded-full object-cover" />
                 <span className="min-w-0"><span className="block truncate text-sm font-semibold text-white">{activeConversation.displayName || activeConversation.username}</span><span className="block truncate text-xs text-ink-300">@{activeConversation.username}</span></span>

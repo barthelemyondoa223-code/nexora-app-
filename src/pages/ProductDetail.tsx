@@ -28,7 +28,7 @@ function ProductSkeleton() {
 }
 
 export default function ProductDetail() {
-  const { pageData, navigate, addToCart } = useApp();
+  const { pageData, navigate, goBack, addToCart } = useApp();
   const handle = String(pageData?.productId || '');
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,8 +93,8 @@ export default function ProductDetail() {
   if (error || !product) {
     return (
       <main className="mx-auto min-h-[65vh] max-w-7xl px-4 py-6 sm:px-6 lg:px-10">
-        <button onClick={() => navigate('marketplace')} className="group mb-12 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[.035] px-4 py-2.5 text-sm text-ink-200 transition hover:border-accent-blue/40 hover:text-white">
-          <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-1" /> Retour à la Boutique
+        <button onClick={goBack} className="group mb-12 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[.035] px-4 py-2.5 text-sm text-ink-200 transition hover:border-accent-blue/40 hover:text-white">
+          <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-1" /> Retour
         </button>
         <section role="alert" className="mx-auto max-w-xl rounded-[1.75rem] border border-white/10 bg-ink-850/80 px-6 py-12 text-center shadow-[0_24px_80px_rgba(0,0,0,.24)] sm:px-12">
           <span className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-accent-blue/20 bg-accent-blue/[.07] text-accent-blue">
@@ -116,11 +116,11 @@ export default function ProductDetail() {
   return (
     <div className="min-h-[70vh] pb-64 lg:pb-16">
       <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-10">
-        <button onClick={() => navigate('marketplace')} className="group mb-5 inline-flex min-h-10 items-center gap-2 rounded-full px-1 text-[13px] font-medium text-ink-200 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue sm:mb-8">
+        <button onClick={goBack} className="group mb-5 inline-flex min-h-10 items-center gap-2 rounded-full px-1 text-[13px] font-medium text-ink-200 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue sm:mb-8">
           <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[.035] transition group-hover:border-accent-blue/40 group-hover:bg-accent-blue/10">
             <ArrowLeft size={15} className="transition-transform group-hover:-translate-x-0.5" />
           </span>
-          Retour à la Boutique
+          Retour
         </button>
 
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(360px,.9fr)] lg:gap-[clamp(3rem,7vw,7rem)]">

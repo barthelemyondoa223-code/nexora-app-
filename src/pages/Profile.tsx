@@ -17,7 +17,7 @@ import ProfileEditorModal from '@/components/ProfileEditorModal';
 import CreatorFollowerTrendChart from '@/components/CreatorFollowerTrendChart';
 import { getCreatorMembershipStatus, simulateCreatorCheckout, type CreatorMembershipStatus } from '@/lib/creatorSubscriptionsApi';
 import {
-  ArrowLeft, ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
+  ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
   Camera, Clapperboard, CreditCard, Crown, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
   Instagram, Linkedin, LoaderCircle, MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
   ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink, Pencil, Youtube,
@@ -359,7 +359,7 @@ export default function Profile() {
     <div aria-hidden="true" className="pointer-events-none absolute -top-20 left-1/2 -z-10 h-72 w-72 -translate-x-1/2 rounded-full bg-accent-blue/5 blur-3xl"/>
     <div aria-hidden="true" className="pointer-events-none absolute right-0 top-[28rem] -z-10 h-64 w-64 rounded-full bg-accent-purple/5 blur-3xl"/>
     <div className="mb-3 flex items-center justify-between">
-      {!isMe?<button onClick={()=>navigate('home')} className="inline-flex items-center gap-2 rounded-full glass px-3 py-2 text-xs text-ink-100"><ArrowLeft size={15}/>Retour</button>:<span className="text-xs font-semibold uppercase tracking-[.18em] text-ink-400">Votre espace créateur</span>}
+      {isMe&&<span className="text-xs font-semibold uppercase tracking-[.18em] text-ink-400">Votre espace créateur</span>}
       {isMe&&<div className="flex items-center gap-2">
         <button onClick={()=>void shareProfile()} aria-label="Partager mon profil" title="Partager mon profil" className="rounded-full glass p-2.5 text-ink-100 transition hover:border-accent-blue/40 hover:text-white"><Share2 size={17}/></button>
         <button onClick={()=>navigate('settings')} aria-label="Modifier les paramètres du profil" title="Paramètres du profil" className="rounded-full glass p-2.5 text-ink-100 transition hover:border-accent-blue/40 hover:text-white"><Settings size={17}/></button>

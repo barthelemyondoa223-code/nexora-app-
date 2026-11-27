@@ -23,9 +23,10 @@ import Shop from '@/pages/Shop';
 import LocalSellerStudio from '@/components/LocalSellerStudio';
 import CreatorStudio from '@/pages/CreatorStudio';
 import LocalProductDetail from '@/pages/LocalProductDetail';
+import { ArrowLeft } from 'lucide-react';
 
 function AppContent() {
-  const { currentUser, page, profileLoading, profileError, retryProfile, navigate, subscription } = useApp();
+  const { currentUser, page, profileLoading, profileError, retryProfile, goBack, subscription } = useApp();
 
   if (profileLoading) {
     return (
@@ -41,12 +42,14 @@ function AppContent() {
         <div className="max-w-md rounded-3xl border border-nexora-500/20 bg-ink-950/70 p-8">
           <h1 className="text-xl font-bold text-white">Votre profil n’est pas disponible</h1>
           <p className="mt-2 text-sm text-ink-200">{profileError || 'Réessayez dans un instant.'}</p>
-          <button
-            onClick={retryProfile}
-            className="mt-5 rounded-xl bg-gradient-accent px-5 py-2.5 text-sm font-semibold text-white"
-          >
-            Réessayer
-          </button>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button onClick={goBack} className="inline-flex items-center gap-2 rounded-xl glass px-5 py-2.5 text-sm font-semibold text-white">
+              <ArrowLeft size={16}/>Retour
+            </button>
+            <button onClick={retryProfile} className="rounded-xl bg-gradient-accent px-5 py-2.5 text-sm font-semibold text-white">
+              Réessayer
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -63,11 +66,8 @@ function AppContent() {
         <div className="max-w-md rounded-3xl border border-nexora-500/20 bg-ink-950/70 p-8">
           <h1 className="text-xl font-bold text-white">Accès réservé</h1>
           <p className="mt-2 text-sm text-ink-200">Votre compte n’a pas le rôle requis pour ouvrir cet espace.</p>
-          <button
-            onClick={() => navigate('home')}
-            className="mt-5 rounded-xl bg-gradient-accent px-5 py-2.5 text-sm font-semibold text-white"
-          >
-            Retour à l’accueil
+          <button onClick={goBack} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-accent px-5 py-2.5 text-sm font-semibold text-white">
+            <ArrowLeft size={16}/>Retour
           </button>
         </div>
       </div>

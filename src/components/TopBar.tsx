@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { countries } from '@/data';
-import { Search, Bell, ShoppingCart } from 'lucide-react';
+import { ArrowLeft, Search, Bell, ShoppingCart } from 'lucide-react';
 import { getNotifications } from '@/lib/socialApi';
 
 export default function TopBar() {
-  const { page, navigate, country, setCountry, cartCount } = useApp();
+  const { page, navigate, goBack, country, setCountry, cartCount } = useApp();
+  const pageHasOwnBackButton = ['product', 'local-product', 'command-center', 'shop'].includes(page);
   const [unreadCount, setUnreadCount] = useState(0);
 
   const refreshUnreadCount = useCallback(() => {
@@ -22,6 +23,16 @@ export default function TopBar() {
 
   return (
     <header className="sticky top-0 z-30 glass-strong border-b border-nexora-500/10 px-4 lg:px-6 py-3 flex items-center gap-3">
+      {page !== 'home' && page !== 'messages' && !pageHasOwnBackButton && (
+        <button
+          onClick={goBack}
+          aria-label="Retour à la page précédente"
+          title="Retour"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full glass text-ink-100 transition hover:border-accent-blue/35 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue"
+        >
+          <ArrowLeft size={18} />
+        </button>
+      )}
       <div className="lg:hidden flex items-center gap-2 shrink-0">
         <div className="w-8 h-8 rounded-lg bg-gradient-accent flex items-center justify-center">
           <span className="font-display font-bold text-white text-sm">N</span>
