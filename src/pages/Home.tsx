@@ -7,7 +7,7 @@ import AiReelComposer from '@/components/AiReelComposer';
 import { generateAiVideoScript, type AiVideoScript } from '@/lib/aiVideoScriptsApi';
 import { AI_REEL_SILENT_MARKER, renderAiReelVideo } from '@/lib/aiReelRenderer';
 import { uploadGeneratedReel } from '@/lib/aiReelUpload';
-import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Forward, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat, Sparkles } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Play, Forward, Volume2, VolumeX, Pause, ShoppingBag, ShoppingCart, Plus, MapPin, RotateCw, Repeat, WandSparkles } from 'lucide-react';
 
 function formatFeedCount(value: number) {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
@@ -188,13 +188,16 @@ export default function Home() {
 
   return <div className="relative h-full min-h-0 overflow-hidden bg-black">
     {canGoBack&&<button onClick={goBack} aria-label="Retour à la page précédente" title="Retour" className="absolute left-3 top-3 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/55 text-white backdrop-blur-xl transition hover:bg-black/75"><ArrowLeft size={18}/></button>}
-    <div className="absolute left-14 right-14 top-3 z-40 flex items-center justify-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-black/55 p-1 backdrop-blur-xl" role="tablist" aria-label="Choisir le flux">
+    <div className="absolute left-14 right-24 top-3 z-40 flex items-center justify-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-black/55 p-1 backdrop-blur-xl" role="tablist" aria-label="Choisir le flux">
       <button role="tab" aria-selected={feedMode==='discover'} onClick={()=>setFeedMode('discover')} className={`whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-semibold transition sm:px-4 sm:text-xs ${feedMode==='discover'?'bg-white text-ink-900':'text-white/75 hover:text-white'}`}>Découverte / Pour toi</button>
       <button role="tab" aria-selected={feedMode==='following'} onClick={()=>setFeedMode('following')} className={`whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-semibold transition sm:px-4 sm:text-xs ${feedMode==='following'?'bg-white text-ink-900':'text-white/75 hover:text-white'}`}>Suivis</button>
     </div>
     <button onClick={()=>navigate('cart')} aria-label={cartCount?`Ouvrir le panier, ${cartCount} article${cartCount>1?'s':''}`:'Ouvrir le panier'} title="Ouvrir le panier" className="absolute right-3 top-3 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/55 text-white backdrop-blur-xl transition hover:bg-black/75">
       <ShoppingCart size={18}/>
       {cartCount>0&&<span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-[9px] font-bold text-white">{cartCount>99?'99+':cartCount}</span>}
+    </button>
+    <button type="button" onClick={()=>setShowAiReelComposer(true)} aria-label="Générer un Reel IA" title="Générer un Reel IA" className="absolute right-[3.25rem] top-3 z-40 flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-black/45 text-white/85 backdrop-blur-xl transition hover:bg-black/70 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue">
+      <WandSparkles size={16}/>
     </button>
     {loading?<div className="flex h-full items-center justify-center bg-ink-900 text-sm text-ink-200" role="status"><div className="w-full max-w-sm space-y-4 px-6"><div className="h-5 w-36 animate-pulse rounded bg-ink-700" /><div className="h-2 w-full animate-pulse rounded bg-ink-800" /><div className="h-4 w-3/4 animate-pulse rounded bg-ink-800" /></div></div>:
       error?<div className="flex h-full flex-col items-center justify-center gap-3 bg-ink-900 px-6 text-center"><p className="text-sm text-ink-200">{error}</p><button onClick={()=>void refresh()} className="rounded-xl bg-gradient-accent px-4 py-2 text-sm text-white">Réessayer</button></div>:
@@ -214,15 +217,6 @@ export default function Home() {
           <button onClick={()=>moveTo(currentIndex+1)} disabled={currentIndex>=posts.length-1} aria-label="Publication suivante" className="flex h-10 w-10 items-center justify-center rounded-full glass-strong text-white disabled:opacity-30"><ChevronDown size={20}/></button>
         </div>
       </>}
-    <button
-      type="button"
-      onClick={() => setShowAiReelComposer(true)}
-      className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-30 inline-flex -translate-x-1/2 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-white/20 bg-gradient-accent px-5 py-3 text-xs font-bold text-white shadow-[0_12px_34px_rgba(0,212,255,.3)] backdrop-blur-xl transition hover:-translate-y-0.5 hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:px-6 sm:text-sm"
-      aria-label="Générer un Reel avec l’intelligence artificielle"
-    >
-      <Sparkles size={16} />
-      Générer un Reel IA
-    </button>
     <AiReelComposer
       open={showAiReelComposer}
       onClose={() => setShowAiReelComposer(false)}
@@ -353,7 +347,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
       <div className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-32 bg-gradient-to-l from-black/55 via-black/20 to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-[48%] bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
 
-      <div className="absolute bottom-0 left-0 right-[5.4rem] z-10 px-4 pb-24 pt-28 md:px-6">
+      <div className="absolute bottom-0 left-0 right-[5.4rem] z-10 px-4 pb-7 pt-28 md:px-6">
         <button onClick={() => navigate('profile', { userId: post.userId })} className="mb-2 inline-flex max-w-full items-center gap-1 truncate text-left text-sm font-bold text-white" aria-label={`Voir le profil de ${post.displayName}`}>
           @{post.username}{post.isVerified && <Check size={13} className="shrink-0 text-accent-blue" />}
         </button>
@@ -370,24 +364,27 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
         <p className="text-[10px] text-white/55">{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</p>
       </div>
 
-      <div className="absolute bottom-[calc(5.6rem+env(safe-area-inset-bottom))] right-2 z-20 flex flex-col items-center gap-3 md:bottom-8 md:right-4">
+      <div className="absolute right-2 top-[47%] z-20 flex -translate-y-1/2 flex-col items-center gap-3 md:right-4">
         <button onClick={() => void runSerialized('like', onLike, 'Réaction impossible.')} aria-label={post.liked ? 'Retirer la mention J’aime' : 'Aimer cette publication'} className="flex flex-col items-center gap-1 text-white">
           <span className={`flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90 ${post.liked ? 'bg-red-500/15' : 'drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]'}`}><Heart size={25} className={post.liked ? 'text-red-500' : 'text-white'} fill={post.liked ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.likes)}</span>
         </button>
         <button onClick={() => setShowComments(true)} aria-label={`Commentaires, ${post.commentsCount}`} className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]"><MessageCircle size={25} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.commentsCount)}</span></button>
         <button onClick={() => void runSerialized('save', onSave, 'Favori impossible.')} aria-label={post.saved ? 'Retirer des favoris' : 'Enregistrer cette publication'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.saved ? 'bg-accent-blue/25' : 'drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]'}`}><Bookmark size={24} className={post.saved ? 'text-accent-blue' : 'text-white'} fill={post.saved ? 'currentColor' : 'none'} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.saves)}</span></button>
         <button onClick={() => void runSerialized('share', share, 'Partage impossible.')} aria-label="Partager cette publication" className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full drop-shadow-[0_2px_8px_rgba(0,0,0,.8)]"><Forward size={25} /></span><span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">{formatFeedCount(post.shares)}</span></button>
-        {post.mediaType==='video'&&post.music!==AI_REEL_SILENT_MARKER&&!mediaError&&<button onClick={onToggleMute} aria-label={muted?'Activer le son':'Couper le son'} title={muted?'Activer le son':'Couper le son'} className="flex flex-col items-center gap-1 text-white"><span className="flex h-11 w-11 items-center justify-center rounded-full glass-strong">{muted?<VolumeX size={20}/>:<Volume2 size={20}/>}</span><span className="text-[10px] font-semibold">Son</span></button>}
-        {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('repost', onRepost, 'Repost impossible.')} aria-label={post.reposted?'Retirer le repost':'Reposter cette publication'} className="flex flex-col items-center gap-1 text-white"><span className={`flex h-11 w-11 items-center justify-center rounded-full ${post.reposted?'bg-accent-green/25':'glass-strong'}`}><Repeat size={20} className={post.reposted?'text-accent-green':'text-white'}/></span><span className="text-[10px] font-semibold">Repost</span></button>}
-        <div className="flex flex-col items-center gap-1.5">
-          <button onClick={() => navigate('profile', { userId: post.userId })} aria-label={`Voir le profil de ${post.displayName}`} title={`Voir le profil de @${post.username}`} className="h-11 w-11 overflow-hidden rounded-full border-2 border-white shadow-lg shadow-black/50">
-            <img src={post.avatar} alt="" className="h-full w-full object-cover" />
-          </button>
-          {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('follow', toggleFollow, 'Abonnement impossible.')} disabled={followPending} aria-label={post.isFollowing?`Ne plus suivre @${post.username}`:`Suivre @${post.username}`} title={post.isFollowing?'Abonné':'Suivre le créateur'} className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-black text-white disabled:opacity-60 ${post.isFollowing?'bg-accent-green':'bg-[#ff4d32]'}`}>
-            {post.isFollowing?<Check size={12}/>:<Plus size={13}/>}
-          </button>}
-        </div>
       </div>
+
+      {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('repost', onRepost, 'Repost impossible.')} aria-label={post.reposted?'Retirer le repost':'Reposter cette publication'} className="absolute right-2 top-[calc(47%+9rem)] z-20 flex flex-col items-center gap-1 text-white md:right-4"><span className={`flex h-10 w-10 items-center justify-center rounded-full ${post.reposted?'bg-accent-green/25':'glass-strong'}`}><Repeat size={18} className={post.reposted?'text-accent-green':'text-white'}/></span><span className="text-[9px] font-semibold">Repost</span></button>}
+
+      <div className="absolute bottom-[4.5rem] right-2 z-20 flex flex-col items-center gap-1.5 md:right-4">
+        <button onClick={() => navigate('profile', { userId: post.userId })} aria-label={`Voir le profil de ${post.displayName}`} title={`Voir le profil de @${post.username}`} className="h-11 w-11 overflow-hidden rounded-full border-2 border-white shadow-lg shadow-black/50">
+          <img src={post.avatar} alt="" className="h-full w-full object-cover" />
+        </button>
+        {post.userId!==currentUser?.id&&<button onClick={() => void runSerialized('follow', toggleFollow, 'Abonnement impossible.')} disabled={followPending} aria-label={post.isFollowing?`Ne plus suivre @${post.username}`:`Suivre @${post.username}`} title={post.isFollowing?'Abonné':'Suivre le créateur'} className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-black text-white disabled:opacity-60 ${post.isFollowing?'bg-accent-green':'bg-[#ff4d32]'}`}>
+          {post.isFollowing?<Check size={12}/>:<Plus size={13}/>}
+        </button>}
+      </div>
+
+      {post.mediaType==='video'&&post.music!==AI_REEL_SILENT_MARKER&&!mediaError&&<button onClick={onToggleMute} aria-label={muted?'Activer le son':'Couper le son'} title={muted?'Activer le son':'Couper le son'} className="absolute bottom-2 right-2 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-black/45 text-white backdrop-blur-xl md:right-4">{muted?<VolumeX size={20}/>:<Volume2 size={20}/>}</button>}
 
       {post.mediaType === 'video' && <div
         role="progressbar"
@@ -395,7 +392,7 @@ function VideoCard({ post, index, isActive, muted, onToggleMute, onLike, onSave,
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(playbackProgress)}
-        className="absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/30"
+        className="absolute inset-x-0 bottom-0 z-30 h-[2px] bg-white/20"
       ><div className="h-full bg-white transition-[width] duration-100" style={{ width: `${playbackProgress}%` }} /></div>}
 
       {showComments && <div className="absolute inset-x-0 bottom-0 z-40 flex max-h-[72%] flex-col rounded-t-3xl border-t border-white/10 glass-strong">
