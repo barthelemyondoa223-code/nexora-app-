@@ -3,7 +3,7 @@
 - [Simulation IA locale](ai-local-simulation.md) — Tests explicites sans crédits, étiquetés et persistants; jamais de repli simulé silencieux sur une erreur xAI.
 - [Seed vidéo sans perte](demo-video-seeding.md) — Stocke l’idempotence du contenu de démonstration à part pour ne jamais contraindre les publications existantes.
 - [Services facultatifs sans accès invité](optional-services.md) — Les fournisseurs externes manquants ne doivent jamais désactiver PostgreSQL ni contourner l’authentification ou les rôles.
-- [Brouillons IA](gemini-posts.md) — Texte Google avec hashtags séparés; images Pollinations sans clé ni repli payant; validation avant publication.
+- [Brouillons IA](gemini-posts.md) — Texte/hashtags Google séparés; images Gemini, Secret `GEMINI_API_KEY` avec repli `GOOGLE_API_KEY` et téléversement après confirmation.
 - [Catalogue Headless Shopify](shopify-headless.md) — Utiliser le jeton privé fourni par l’utilisateur; ne pas confondre la boutique connectée et sa boutique Headless.
 - [Routage IA multi-fournisseurs](ai-provider-routing.md) — L’utilisateur a validé le secours Gemini après un quota DeepSeek épuisé.
 - [Données Creator](creator-analytics.md) — Les statistiques et revenus du Creator Studio doivent venir de sources réelles, jamais de valeurs d’exemple.

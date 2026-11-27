@@ -9,6 +9,7 @@ import LocalMediaUpload from '@/components/LocalMediaUpload';
 import VideoWatermark from '@/components/VideoWatermark';
 import GeneratePostImageModal from '@/components/GeneratePostImageModal';
 import { isValidMediaUrl } from '@/lib/mediaUrl';
+import { uploadGeneratedPostImage } from '@/lib/aiImageApi';
 
 type PostType = 'video' | 'image' | 'text';
 
@@ -187,7 +188,7 @@ export default function Publish() {
               Lien de la {type === 'video' ? 'vidéo' : 'photo'}
               <input required type="text" inputMode="url" value={mediaUrl} onChange={event => setMediaUrl(event.target.value)}
                 placeholder="https://… ou importez depuis l’appareil" className={`${fieldClass} mt-2`} />
-              <span className="mt-1 block text-xs text-ink-300">Les liens, y compris Pollinations, sont enregistrés comme URL. Pour un fichier local, utilisez l’import ci-dessous : n’envoyez pas l’image en Base64.</span>
+              <span className="mt-1 block text-xs text-ink-300">Les images générées sont enregistrées dans votre espace après confirmation. Pour un média externe, utilisez un lien HTTPS; pour un fichier local, importez-le ci-dessous.</span>
             </label>
           )}
           {type!=='text'&&<LocalMediaUpload
@@ -290,9 +291,10 @@ export default function Publish() {
           hasExistingMedia={Boolean(mediaUrl)}
           type={type}
           onClose={() => setShowImageModal(false)}
-          onUseImage={url => {
+          onUseImage={async (image, signal) => {
+            const uploaded = await uploadGeneratedPostImage(image, signal);
             setType('image');
-            setMediaUrl(url);
+            setMediaUrl(uploaded.url);
             setPreviewFailed(false);
             showToast('Image ajoutée à votre brouillon. Relisez et modifiez votre publication avant de l’enregistrer.', 'success');
           }}

@@ -25,14 +25,14 @@ export function googleAiFailure(error: unknown): { status: number; message: stri
   if (error.status === 401 || error.status === 403) {
     return {
       status: 503,
-      message: 'La clé GOOGLE_API_KEY ne permet pas d’utiliser Google AI. Vérifiez la clé, le projet et ses autorisations.',
+      message: 'La clé Gemini configurée ne permet pas d’utiliser Google AI. Vérifiez la clé, le projet et ses autorisations.',
     };
   }
 
   if (error.status === 404) {
     return {
       status: 503,
-      message: 'Le modèle Gemini configuré n’est pas disponible pour cette clé ou ce projet.',
+      message: 'Le modèle Google AI configuré n’est pas disponible pour cette clé ou ce projet.',
     };
   }
 

@@ -7,7 +7,7 @@ interface Props {
   hasExistingMedia: boolean;
   type: 'video' | 'image' | 'text';
   onClose: () => void;
-  onUseImage: (url: string) => void;
+  onUseImage: (image: GeneratedPostImage, signal: AbortSignal) => Promise<void>;
 }
 
 export default function GeneratePostImageModal({ hasExistingMedia, type, onClose, onUseImage }: Props) {
@@ -16,6 +16,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
   const [error, setError] = useState('');
   const [generating, setGenerating] = useState(false);
   const [imageLoading, setImageLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [imageReady, setImageReady] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -23,7 +24,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
   const useImageRef = useRef(onUseImage);
   const busyRef = useRef(false);
   const generationController = useRef<AbortController | null>(null);
-  const busy = generating || imageLoading;
+  const busy = generating || imageLoading || uploading;
   busyRef.current = busy;
   closeRef.current = onClose;
   useImageRef.current = onUseImage;
@@ -71,7 +72,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
       setImageLoading(false);
       setImageReady(false);
       setGenerated(null);
-      setError('Pollinations met trop de temps à répondre. Le service peut être saturé. Réessayez dans quelques instants.');
+      setError('Le chargement de l’aperçu Google Gemini a expiré. Relancez la génération.');
     }, 120_000);
     return () => window.clearTimeout(timeout);
   }, [generated, imageLoading]);
@@ -114,11 +115,27 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
     }
   }
 
-  function attachImage() {
+  async function attachImage() {
     if (busyRef.current || !generated || !imageReady) return;
     busyRef.current = true;
-    useImageRef.current(generated.imageUrl);
-    closeRef.current();
+    setUploading(true);
+    setError('');
+    const controller = new AbortController();
+    generationController.current = controller;
+    try {
+      await useImageRef.current(generated, controller.signal);
+      if (!controller.signal.aborted) closeRef.current();
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        setError(failure instanceof Error ? failure.message : 'L’image générée n’a pas pu être enregistrée. Réessayez.');
+      }
+    } finally {
+      if (generationController.current === controller) generationController.current = null;
+      if (!controller.signal.aborted) {
+        busyRef.current = false;
+        setUploading(false);
+      }
+    }
   }
 
   return createPortal(
@@ -167,7 +184,7 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
           <div className="mt-1 flex justify-between text-[11px] text-ink-400">
             <span>3 caractères minimum · 1 000 maximum</span><span>{prompt.length}/1 000</span>
           </div>
-          <p className="mt-3 text-xs leading-5 text-ink-400">Image fournie par Pollinations, sans clé API configurée dans NEXORA. Votre description figure dans l’URL transmise à ce service externe : n’y incluez pas d’informations confidentielles. L’affichage dépend de sa disponibilité.</p>
+          <p className="mt-3 text-xs leading-5 text-ink-400">Image générée par Google Gemini. Les quotas et conditions du projet Google associé à la clé s’appliquent.</p>
 
           {hasExistingMedia && (
             <div className="mt-4 flex gap-3 rounded-xl border border-accent-orange/20 bg-accent-orange/5 p-3.5 text-xs leading-5 text-ink-200">
@@ -188,22 +205,22 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
           {busy && (
             <div className="mt-5 flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-accent-blue/15 bg-ink-800/70 text-center" role="status" aria-live="polite">
               <LoaderCircle size={24} className="animate-spin text-accent-blue" />
-              <div><p className="text-sm font-semibold text-white">Création de votre image…</p><p className="mt-1 text-xs text-ink-300">Cela peut prendre quelques instants.</p></div>
+              <div><p className="text-sm font-semibold text-white">{uploading ? 'Enregistrement de votre image…' : 'Génération de votre image en cours...'}</p><p className="mt-1 text-xs text-ink-300">Cela peut prendre quelques instants.</p></div>
             </div>
           )}
 
           {!generating && generated && (
             <div className="mt-5 overflow-hidden rounded-2xl border border-white/10 bg-ink-800">
               <div className="flex items-center gap-2 border-b border-white/10 px-3.5 py-2.5 text-xs font-medium text-ink-200">
-                <ImageIcon size={14} className="text-accent-blue" /> Aperçu Pollinations · non ajouté
+                <ImageIcon size={14} className="text-accent-blue" /> Aperçu Gemini · non ajouté
               </div>
               <div className="flex max-h-[38dvh] min-h-36 items-center justify-center bg-[#080d18] p-2">
-                <img key={generated.imageUrl} src={generated.imageUrl} referrerPolicy="no-referrer"
+                <img key={generated.imageDataUrl.slice(0, 64)} src={generated.imageDataUrl}
                   alt="Aperçu de l’image générée"
                   onLoad={() => { setImageLoading(false); setImageReady(true); setError(''); }}
                   onError={() => {
                     setImageLoading(false); setImageReady(false); setGenerated(null);
-                    setError('Pollinations n’a pas pu charger l’image. Le service peut être saturé ou avoir refusé la demande. Réessayez dans quelques instants.');
+                    setError('Google Gemini a généré une image qui ne peut pas être affichée. Relancez la génération.');
                   }}
                   className={`max-h-[34dvh] max-w-full rounded-lg object-contain ${imageReady ? '' : 'invisible'}`} />
               </div>
@@ -229,8 +246,8 @@ export default function GeneratePostImageModal({ hasExistingMedia, type, onClose
                   Générer une autre image
                 </button>
                 <button type="button" onClick={attachImage} disabled={busy || !imageReady} className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-accent px-4 py-3 text-sm font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
-                  {imageLoading ? <LoaderCircle size={16} className="animate-spin" /> : <Check size={16} />}
-                  {imageLoading ? 'Chargement de l’image…' : 'Confirmer et ajouter'}
+                  {imageLoading || uploading ? <LoaderCircle size={16} className="animate-spin" /> : <Check size={16} />}
+                  {uploading ? 'Enregistrement…' : imageLoading ? 'Chargement de l’image…' : 'Confirmer et ajouter'}
                 </button>
               </>
             ) : (
