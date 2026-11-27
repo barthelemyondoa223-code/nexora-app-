@@ -364,7 +364,7 @@ export default function Profile() {
     </div>
 
     <section className="relative isolate overflow-hidden rounded-[1.65rem] border border-accent-blue/15 bg-gradient-to-br from-ink-850 via-ink-900 to-[#070d1b] shadow-[0_28px_90px_-42px_rgba(0,212,255,0.22)] animate-fade-in-up">
-      <div className="absolute inset-x-0 top-0 h-40 overflow-hidden sm:h-52">
+      <div className="relative aspect-[3/1] overflow-hidden">
         {viewedUser.bannerUrl
           ? <img src={viewedUser.bannerUrl} alt="" loading="eager" className="h-full w-full object-cover opacity-60"/>
           : <div aria-hidden="true" className="absolute inset-0 overflow-hidden bg-[#111c31]">
@@ -382,7 +382,7 @@ export default function Profile() {
           <span className="h-1.5 w-1.5 rounded-full bg-accent-blue shadow-[0_0_12px_rgba(0,212,255,0.9)]"/>NEXORA CREATOR
         </span>
       </div>
-      <div className="relative p-5 pt-24 sm:p-8 sm:pt-28">
+      <div className="relative -mt-10 p-5 pt-0 sm:-mt-12 sm:p-8 sm:pt-0">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
           <div className="relative mx-auto shrink-0 sm:mx-0">
             <div className="relative rounded-full bg-gradient-to-br from-accent-blue via-[#2563eb] to-accent-purple p-[3px] shadow-[0_0_34px_rgba(0,212,255,0.32)]">

@@ -118,7 +118,7 @@ export default function ProfileEditorModal({ mode, initialBio, initialBannerUrl,
           </form>
         ) : (
           <div>
-            <div className="relative flex aspect-[3.5/1] min-h-28 items-center justify-center overflow-hidden rounded-2xl border border-white/[.08] bg-[#080d19]">
+            <div className="relative flex aspect-[3/1] items-center justify-center overflow-hidden rounded-2xl border border-white/[.08] bg-[#080d19]">
               {bannerUrl ? (
                 <img src={bannerUrl} alt="Aperçu de la bannière sélectionnée" className="h-full w-full object-cover" />
               ) : (
