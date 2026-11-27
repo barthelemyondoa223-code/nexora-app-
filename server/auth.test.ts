@@ -145,14 +145,16 @@ test('Clerk auth provisions a profile, rejects anonymous calls, and denies membe
     await updateUserProfile(fixtureId, {
       bio: 'Biographie de test persistée',
       bannerUrl: 'https://images.example.invalid/profile-banner.webp',
+      profileSkills: ['Montage vidéo', 'Design graphique'],
     });
     const editedProfile = await pool.query(
-      'SELECT bio, banner_url FROM user_profiles WHERE clerk_user_id = $1',
+      'SELECT bio, banner_url, profile_skills FROM user_profiles WHERE clerk_user_id = $1',
       [fixtureId],
     );
     assert.deepEqual(editedProfile.rows, [{
       bio: 'Biographie de test persistée',
       banner_url: 'https://images.example.invalid/profile-banner.webp',
+      profile_skills: ['Montage vidéo', 'Design graphique'],
     }]);
 
     const signedInAdmin = await fetch(`${baseUrl}/api/admin/health`, {

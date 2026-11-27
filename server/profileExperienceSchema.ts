@@ -9,7 +9,8 @@ export async function ensureProfileExperienceSchema() {
     ALTER TABLE user_profiles
       ADD COLUMN IF NOT EXISTS banner_url text,
       ADD COLUMN IF NOT EXISTS creator_category varchar(64),
-      ADD COLUMN IF NOT EXISTS profile_links jsonb NOT NULL DEFAULT '[]'::jsonb
+      ADD COLUMN IF NOT EXISTS profile_links jsonb NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS profile_skills jsonb NOT NULL DEFAULT '[]'::jsonb
   `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS social_profile_pins (

@@ -81,6 +81,7 @@ app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {
       bannerUrl?: string | null;
       creatorCategory?: string | null;
       profileLinks?: Array<{ label: string; url: string }>;
+      profileSkills?: string[];
     } = {};
 
     if ('username' in input) {
@@ -186,7 +187,29 @@ app.patch('/api/me', requireAuthenticatedUser, async (req, res, next) => {
       updates.profileLinks = links;
     }
 
-    if (Object.keys(input).some((key) => !['username', 'displayName', 'bio', 'countryCode', 'bannerUrl', 'creatorCategory', 'profileLinks'].includes(key))) {
+    if ('profileSkills' in input) {
+      if (!Array.isArray(input.profileSkills) || input.profileSkills.length > 12) {
+        res.status(400).json({ error: 'Ajoutez au maximum douze compétences.' });
+        return;
+      }
+      const skills: string[] = [];
+      const seen = new Set<string>();
+      for (const value of input.profileSkills) {
+        if (typeof value !== 'string' || !value.trim() || value.trim().length > 32) {
+          res.status(400).json({ error: 'Chaque compétence doit contenir de 1 à 32 caractères.' });
+          return;
+        }
+        const skill = value.trim();
+        const key = skill.toLocaleLowerCase();
+        if (!seen.has(key)) {
+          skills.push(skill);
+          seen.add(key);
+        }
+      }
+      updates.profileSkills = skills;
+    }
+
+    if (Object.keys(input).some((key) => !['username', 'displayName', 'bio', 'countryCode', 'bannerUrl', 'creatorCategory', 'profileLinks', 'profileSkills'].includes(key))) {
       res.status(400).json({ error: 'Le profil contient un champ non modifiable.' });
       return;
     }

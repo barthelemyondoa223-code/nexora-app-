@@ -23,6 +23,7 @@ interface AccountProfile {
   bannerUrl: string | null;
   creatorCategory: string | null;
   profileLinks: Array<{ label: string; url: string }>;
+  profileSkills: string[];
   countryCode: string | null;
   role: 'member' | 'creator' | 'seller' | 'admin';
 }
@@ -39,7 +40,7 @@ interface AppState {
   profileLoading: boolean;
   profileError: string | null;
   retryProfile: () => void;
-  updateProfile: (updates: Partial<{ username: string; displayName: string; bio: string; countryCode: string | null; bannerUrl: string | null; creatorCategory: string | null; profileLinks: Array<{ label: string; url: string }> }>) => Promise<void>;
+  updateProfile: (updates: Partial<{ username: string; displayName: string; bio: string; countryCode: string | null; bannerUrl: string | null; creatorCategory: string | null; profileLinks: Array<{ label: string; url: string }>; profileSkills: string[] }>) => Promise<void>;
   logout: () => Promise<void>;
   subscription: SubscriptionView | null;
   subscriptionError: string | null;
@@ -204,6 +205,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     bannerUrl: profile.bannerUrl,
     creatorCategory: profile.creatorCategory,
     profileLinks: profile.profileLinks,
+    profileSkills: profile.profileSkills,
     country: countries.find((item) => item.code === profile.countryCode)?.nameFr || '',
     countryCode: profile.countryCode || '',
     followers: 0,
@@ -315,7 +317,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const country = countries.find((item) => item.code === countryCode) || countries[0];
   const retryProfile = useCallback(() => setProfileAttempt((attempt) => attempt + 1), []);
-  const updateProfile = useCallback(async (updates: Partial<{ username: string; displayName: string; bio: string; countryCode: string | null; bannerUrl: string | null; creatorCategory: string | null; profileLinks: Array<{ label: string; url: string }> }>) => {
+  const updateProfile = useCallback(async (updates: Partial<{ username: string; displayName: string; bio: string; countryCode: string | null; bannerUrl: string | null; creatorCategory: string | null; profileLinks: Array<{ label: string; url: string }>; profileSkills: string[] }>) => {
     const response = await fetch('/api/me', {
       method: 'PATCH',
       credentials: 'same-origin',

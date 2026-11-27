@@ -47,7 +47,7 @@ export async function syncUserProfile(clerkUserId: string) {
 
 export async function updateUserProfile(
   clerkUserId: string,
-  updates: Partial<Pick<typeof userProfiles.$inferInsert, 'username' | 'displayName' | 'bio' | 'countryCode' | 'bannerUrl' | 'creatorCategory' | 'profileLinks'>>,
+  updates: Partial<Pick<typeof userProfiles.$inferInsert, 'username' | 'displayName' | 'bio' | 'countryCode' | 'bannerUrl' | 'creatorCategory' | 'profileLinks' | 'profileSkills'>>,
 ) {
   await syncUserProfile(clerkUserId);
 

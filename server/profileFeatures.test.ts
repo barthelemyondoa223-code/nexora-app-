@@ -54,11 +54,12 @@ test('profile collections, highlights, views, reposts, shop links and unread cou
     await pool.query(`UPDATE social_posts SET hashtags=ARRAY['culture','creation'] WHERE id=$1`,[candidateVideo]);
     await pool.query(
       `UPDATE user_profiles SET banner_url='https://images.example.test/cover.webp',creator_category='Culture',
-        profile_links='[{"label":"Portfolio","url":"https://portfolio.example.test"}]'::jsonb
+        profile_links='[{"label":"Portfolio","url":"https://portfolio.example.test"}]'::jsonb,
+        profile_skills='["Illustration","Montage vidéo"]'::jsonb
        WHERE clerk_user_id=$1`,[owner],
     );
 
-    const publicProfile=await json<{user:{followers:number;following:number;likesCount:number;createdAt:string;bannerUrl:string;creatorCategory:string;profileLinks:Array<{label:string;url:string}>;featuredProduct:{name:string;storeName:string}}}>(await request(`/social/users/${owner}`,'GET',undefined,stranger));
+    const publicProfile=await json<{user:{followers:number;following:number;likesCount:number;createdAt:string;bannerUrl:string;creatorCategory:string;profileLinks:Array<{label:string;url:string}>;profileSkills:string[];featuredProduct:{name:string;storeName:string}}}>(await request(`/social/users/${owner}`,'GET',undefined,stranger));
     assert.equal(publicProfile.user.followers,1);
     assert.equal(publicProfile.user.featuredProduct.name,'Produit test réel');
     assert.equal(publicProfile.user.featuredProduct.storeName,'Boutique profile test');
@@ -66,6 +67,7 @@ test('profile collections, highlights, views, reposts, shop links and unread cou
     assert.equal(publicProfile.user.bannerUrl,'https://images.example.test/cover.webp');
     assert.equal(publicProfile.user.creatorCategory,'Culture');
     assert.deepEqual(publicProfile.user.profileLinks,[{label:'Portfolio',url:'https://portfolio.example.test'}]);
+    assert.deepEqual(publicProfile.user.profileSkills,['Illustration','Montage vidéo']);
     const products=await json<{products:Array<{name:string;currency:string;ownerId:string}>}>(await request(`/social/users/${owner}/products`,'GET',undefined,stranger));
     assert.equal(products.products.length,1);
     assert.deepEqual({name:products.products[0].name,currency:products.products[0].currency,ownerId:products.products[0].ownerId},{name:'Produit test réel',currency:'USD',ownerId:owner});

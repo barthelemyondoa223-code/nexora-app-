@@ -19,8 +19,8 @@ import { getCreatorMembershipStatus, simulateCreatorCheckout, type CreatorMember
 import {
   ArrowLeft, ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
   Clapperboard, CreditCard, Crown, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
-  LoaderCircle, MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
-  ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink, Pencil,
+  Instagram, Linkedin, LoaderCircle, MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
+  ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink, Pencil, Youtube,
 } from 'lucide-react';
 
 type ProfileTab='videos'|'posts'|'shop'|'about'|'moments'|'drafts'|'reposts'|'saved'|'liked';
@@ -45,6 +45,14 @@ const publicationFilters:Array<{key:PublicationFilter;label:string;icon:typeof F
   {key:'reels',label:'Reels',icon:Clapperboard},
   {key:'liked',label:'J’aime',icon:Heart},
 ];
+
+function profileLinkIcon(link:{label:string;url:string}){
+  const source=`${link.label} ${link.url}`.toLowerCase();
+  if(source.includes('instagram'))return Instagram;
+  if(source.includes('youtube')||source.includes('youtu.be'))return Youtube;
+  if(source.includes('linkedin'))return Linkedin;
+  return Globe2;
+}
 
 export default function Profile() {
   const {pageData,navigate,showToast,currentUser,addToCart}=useApp();
@@ -210,14 +218,9 @@ export default function Profile() {
     url.search='';
     url.searchParams.set('profile',viewedUser?.id||viewedUserId);
     try{
-      if(navigator.share){
-        await navigator.share({title:`Profil de ${viewedUser?.displayName||viewedUser?.username||'créateur'} sur NEXORA`,url:url.toString()});
-      }else{
-        await navigator.clipboard.writeText(url.toString());
-        showToast('Lien du profil copié.');
-      }
+      await navigator.clipboard.writeText(url.toString());
+      showToast('Lien du profil copié.');
     }catch(failure){
-      if(failure instanceof Error&&failure.name==='AbortError')return;
       showToast('Le lien du profil n’a pas pu être partagé.','error');
     }
   }
@@ -409,9 +412,12 @@ export default function Profile() {
               {countryName&&<span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 break-words [overflow-wrap:anywhere] sm:justify-start"><MapPin size={13} className="shrink-0 text-accent-blue"/>{countryName}</span>}
               {joinedLabel&&<span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5 break-words [overflow-wrap:anywhere] sm:justify-start"><CalendarDays size={13} className="shrink-0 text-accent-blue"/>Membre depuis {joinedLabel}</span>}
             </div>
-            {!!viewedUser.profileLinks?.length&&<div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
-              {viewedUser.profileLinks.map(link=><a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-ink-900/55 px-3 py-1.5 text-xs text-ink-100 transition hover:border-accent-blue/40 hover:text-white">{link.label}<ExternalLink size={12}/></a>)}
-            </div>}
+            <div className="mt-4 min-w-0">
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-[.18em] text-ink-400">Liens sociaux</p>
+              {viewedUser.profileLinks?.length?<div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+                {viewedUser.profileLinks.map(link=>{const Icon=profileLinkIcon(link);return <a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-ink-900/55 px-3 py-1.5 text-xs text-ink-100 transition hover:border-accent-blue/40 hover:text-white"><Icon size={14} className="shrink-0 text-accent-blue"/><span className="min-w-0 break-words [overflow-wrap:anywhere]">{link.label}</span><ExternalLink size={11} className="shrink-0 text-ink-400"/></a>;})}
+              </div>:<p className="text-xs text-ink-400">Aucun lien social ajouté.{isMe&&<button onClick={()=>navigate('settings')} className="ml-2 font-semibold text-accent-blue hover:text-white">Ajouter des liens</button>}</p>}
+            </div>
             {viewedUser.featuredProduct&&<button onClick={()=>navigate('local-product',{productId:viewedUser.featuredProduct!.id})} className="mx-auto mt-4 flex max-w-full items-center gap-3 rounded-2xl border border-accent-blue/20 bg-ink-800/70 p-2.5 text-left transition hover:border-accent-blue/45 sm:mx-0">
               {viewedUser.featuredProduct.imageUrl?<img src={viewedUser.featuredProduct.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover"/>:<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-blue/10 text-accent-blue"><ShoppingBag size={18}/></span>}
               <span className="min-w-0"><span className="block text-[10px] uppercase tracking-wider text-accent-blue">{viewedUser.featuredProduct.storeName}</span><span className="block truncate text-sm font-semibold text-white">{viewedUser.featuredProduct.name}</span><span className="text-xs text-ink-300">{formatPrice(viewedUser.featuredProduct.priceCents/100,'USD')} · Voir l’article</span></span>
@@ -585,8 +591,9 @@ export default function Profile() {
       </div>}
 
       {tab==='about'&&<div className="grid gap-4 pt-5 md:grid-cols-2">
-        <article className="rounded-2xl border border-white/10 bg-ink-800/60 p-5"><h2 className="font-display text-base font-semibold text-white">À propos</h2><p className="mt-3 whitespace-pre-line text-sm leading-6 text-ink-200">{viewedUser.bio||'Aucune biographie renseignée.'}</p><dl className="mt-5 space-y-3 text-sm"><div className="flex justify-between gap-3 border-t border-white/5 pt-3"><dt className="text-ink-400">Catégorie</dt><dd className="text-right text-ink-100">{viewedUser.creatorCategory||'Non renseignée'}</dd></div><div className="flex justify-between gap-3 border-t border-white/5 pt-3"><dt className="text-ink-400">Localisation</dt><dd className="text-right text-ink-100">{countryName||'Non renseignée'}</dd></div></dl></article>
-        <article className="rounded-2xl border border-white/10 bg-ink-800/60 p-5"><h2 className="font-display text-base font-semibold text-white">Liens</h2>{viewedUser.profileLinks?.length?<div className="mt-3 space-y-2">{viewedUser.profileLinks.map(link=><a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-ink-900/50 px-3 py-3 text-sm text-ink-100 hover:border-accent-blue/35"><span className="truncate">{link.label}</span><ExternalLink size={15} className="shrink-0 text-accent-blue"/></a>)}</div>:<p className="mt-3 text-sm text-ink-400">Aucun lien ajouté.</p>}</article>
+        <article className="min-w-0 rounded-2xl border border-white/10 bg-ink-800/60 p-5"><h2 className="font-display text-base font-semibold text-white">À propos</h2><p className="mt-3 line-clamp-4 break-words whitespace-pre-line text-sm leading-6 text-ink-200 [overflow-wrap:anywhere]">{viewedUser.bio||'Aucune biographie renseignée.'}</p><dl className="mt-5 space-y-3 text-sm"><div className="flex justify-between gap-3 border-t border-white/5 pt-3"><dt className="text-ink-400">Catégorie</dt><dd className="min-w-0 break-words text-right text-ink-100 [overflow-wrap:anywhere]">{viewedUser.creatorCategory||'Non renseignée'}</dd></div><div className="flex justify-between gap-3 border-t border-white/5 pt-3"><dt className="text-ink-400">Localisation</dt><dd className="min-w-0 break-words text-right text-ink-100 [overflow-wrap:anywhere]">{countryName||'Non renseignée'}</dd></div></dl></article>
+        <article className="min-w-0 rounded-2xl border border-white/10 bg-ink-800/60 p-5"><h2 className="font-display text-base font-semibold text-white">Compétences</h2>{viewedUser.profileSkills?.length?<div className="mt-3 flex flex-wrap gap-2">{viewedUser.profileSkills.map((skill,index)=><span key={`${skill}-${index}`} className="max-w-full rounded-full border border-accent-blue/20 bg-accent-blue/[.07] px-3 py-1.5 text-xs font-medium text-accent-blue break-words [overflow-wrap:anywhere]">{skill}</span>)}</div>:<div className="mt-3"><p className="text-sm text-ink-400">Aucune compétence renseignée.</p>{isMe&&<button onClick={()=>navigate('settings')} className="mt-2 text-xs font-semibold text-accent-blue hover:text-white">Ajouter des compétences</button>}</div>}</article>
+        <article className="min-w-0 rounded-2xl border border-white/10 bg-ink-800/60 p-5"><h2 className="font-display text-base font-semibold text-white">Liens sociaux</h2>{viewedUser.profileLinks?.length?<div className="mt-3 space-y-2">{viewedUser.profileLinks.map(link=>{const Icon=profileLinkIcon(link);return <a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-3 rounded-xl border border-white/5 bg-ink-900/50 px-3 py-3 text-sm text-ink-100 hover:border-accent-blue/35"><Icon size={16} className="shrink-0 text-accent-blue"/><span className="min-w-0 flex-1 truncate">{link.label}</span><ExternalLink size={14} className="shrink-0 text-ink-400"/></a>;})}</div>:<p className="mt-3 text-sm text-ink-400">Aucun lien social ajouté.</p>}</article>
       </div>}
 
       {tab==='moments'&&<div className="grid grid-cols-2 gap-3 pt-5 sm:grid-cols-3 lg:grid-cols-4">

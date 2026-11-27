@@ -30,6 +30,7 @@ export interface User {
   bannerUrl?: string | null;
   creatorCategory?: string | null;
   profileLinks?: Array<{ label: string; url: string }>;
+  profileSkills?: string[];
   followers: number;
   following: number;
   isVerified: boolean;

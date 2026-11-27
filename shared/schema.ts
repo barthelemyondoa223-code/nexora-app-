@@ -12,6 +12,7 @@ export const userProfiles = pgTable('user_profiles', {
   bannerUrl: text('banner_url'),
   creatorCategory: varchar('creator_category', { length: 64 }),
   profileLinks: jsonb('profile_links').$type<Array<{ label: string; url: string }>>().notNull().default(sql`'[]'::jsonb`),
+  profileSkills: jsonb('profile_skills').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   countryCode: varchar('country_code', { length: 2 }),
   role: userRole('role').notNull().default('member'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

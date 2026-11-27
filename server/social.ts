@@ -622,7 +622,7 @@ router.get('/users', asyncHandler(async (req, res) => {
   const followingOnly=req.query.following==='true';
   const result = await pool.query(
     `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.banner_url, u.creator_category,
-            u.profile_links, u.bio, u.country_code, u.role,
+            u.profile_links, u.profile_skills, u.bio, u.country_code, u.role,
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
@@ -650,6 +650,7 @@ router.get('/users', asyncHandler(async (req, res) => {
     bannerUrl: user.banner_url ?? null,
     creatorCategory: user.creator_category ?? null,
     profileLinks: Array.isArray(user.profile_links) ? user.profile_links : [],
+     profileSkills: Array.isArray(user.profile_skills) ? user.profile_skills : [],
     bio: user.bio,
     countryCode: user.country_code ?? '',
     followers: user.followers,
@@ -672,7 +673,7 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
   const userId = routeParam(req, 'userId');
   const result = await pool.query(
     `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.banner_url, u.creator_category,
-            u.profile_links, u.bio, u.country_code, u.role, u.created_at,
+            u.profile_links, u.profile_skills, u.bio, u.country_code, u.role, u.created_at,
             (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
@@ -699,6 +700,7 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
     bannerUrl: user.banner_url ?? null,
     creatorCategory: user.creator_category ?? null,
     profileLinks: Array.isArray(user.profile_links) ? user.profile_links : [],
+    profileSkills: Array.isArray(user.profile_skills) ? user.profile_skills : [],
     bio: user.bio,
     countryCode: user.country_code ?? '',
     country: user.country_code ?? '',
@@ -1033,7 +1035,7 @@ router.get('/discover/creators', asyncHandler(async(req,res)=>{
         GROUP BY lower(tags.tag)
      ), creator_scores AS (
        SELECT u.clerk_user_id,u.username,u.display_name,u.avatar_url,u.banner_url,u.creator_category,
-              u.profile_links,u.bio,u.country_code,u.role,u.created_at,
+               u.profile_links,u.profile_skills,u.bio,u.country_code,u.role,u.created_at,
               (SELECT count(*)::int FROM social_follows f WHERE f.followed_id=u.clerk_user_id) AS followers,
               (SELECT count(*)::int FROM social_follows f WHERE f.follower_id=u.clerk_user_id) AS following,
               (SELECT count(*)::int FROM social_posts p WHERE p.author_id=u.clerk_user_id AND p.status='published' AND p.visibility='public') AS posts_count,
@@ -1074,6 +1076,7 @@ router.get('/discover/creators', asyncHandler(async(req,res)=>{
     id:user.clerk_user_id,username:user.username??'membre',displayName:user.display_name,
     avatar:user.avatar_url??'/nexora.svg',bannerUrl:user.banner_url??null,
     creatorCategory:user.creator_category??null,profileLinks:Array.isArray(user.profile_links)?user.profile_links:[],
+     profileSkills:Array.isArray(user.profile_skills)?user.profile_skills:[],
     bio:user.bio,countryCode:user.country_code??'',country:user.country_code??'',
     followers:user.followers,following:user.following,postsCount:user.posts_count,likesCount:user.likes_count,
     videosCount:user.videos_count,featuredProduct:user.featured_product,isFollowing:user.is_following,
