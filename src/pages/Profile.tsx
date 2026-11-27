@@ -326,9 +326,15 @@ export default function Profile() {
       </div>}
     </div>
 
-    <section className="relative isolate overflow-hidden rounded-[2rem] border border-accent-blue/15 bg-gradient-to-br from-ink-850 via-ink-900 to-[#070d1b] shadow-[0_28px_90px_-42px_rgba(0,212,255,0.22)] animate-fade-in-up">
-      <div className="absolute inset-x-0 top-0 h-56 overflow-hidden sm:h-64">
-        {viewedUser.bannerUrl&&<img src={viewedUser.bannerUrl} alt="" loading="eager" className="h-full w-full object-cover opacity-60"/>}
+    <section className="relative isolate overflow-hidden rounded-[1.65rem] border border-accent-blue/15 bg-gradient-to-br from-ink-850 via-ink-900 to-[#070d1b] shadow-[0_28px_90px_-42px_rgba(0,212,255,0.22)] animate-fade-in-up">
+      <div className="absolute inset-x-0 top-0 h-40 overflow-hidden sm:h-52">
+        {viewedUser.bannerUrl
+          ? <img src={viewedUser.bannerUrl} alt="" loading="eager" className="h-full w-full object-cover opacity-60"/>
+          : <div aria-hidden="true" className="absolute inset-0 overflow-hidden bg-[#111c31]">
+            <div className="absolute -right-8 -top-28 h-72 w-[60%] rotate-[-17deg] border border-accent-blue/10 bg-accent-blue/[.035]"/>
+            <div className="absolute right-[18%] -top-12 h-72 w-[26%] rotate-[-17deg] border border-accent-purple/10 bg-accent-purple/[.035]"/>
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_0%,rgba(0,212,255,.13),transparent_48%),linear-gradient(100deg,#0c1424_0%,transparent_75%)]"/>
+          </div>}
         <div className="absolute inset-0 bg-gradient-to-b from-[#060b16]/15 via-[#080b14]/60 to-[#080b14]"/>
         <div className="absolute inset-0 bg-gradient-to-r from-accent-blue/15 via-transparent to-[#2563eb]/15 mix-blend-screen"/>
         <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-accent-blue/50 to-transparent"/>
@@ -374,6 +380,11 @@ export default function Profile() {
               <ShoppingBag size={16} className="mr-1 shrink-0 text-ink-300"/>
             </button>}
           </div>
+          {isMe&&<div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:pt-1">
+            <button onClick={()=>navigate('creator-studio')} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-blue px-4 py-3 text-xs font-bold text-ink-950 shadow-[0_10px_28px_rgba(0,212,255,.12)] transition hover:-translate-y-0.5 sm:w-auto">
+              <Clapperboard size={15}/>Studio Créateur<ArrowRight size={14}/>
+            </button>
+          </div>}
           {!isMe&&<div className="flex flex-wrap justify-center gap-2 sm:pt-1">
             <button onClick={()=>void startConversation()} aria-label="Envoyer un message" title="Envoyer un message" className="rounded-xl glass p-3 text-white transition hover:border-accent-blue/45 hover:text-accent-blue"><MessageCircle size={18}/></button>
             <button onClick={()=>void shareProfile()} aria-label="Partager le profil" title="Partager le profil" className="inline-flex items-center gap-2 rounded-xl glass px-3 py-3 text-xs font-semibold text-white transition hover:border-accent-blue/45 hover:text-accent-blue"><Share2 size={17}/><span className="hidden sm:inline">Partager</span></button>
@@ -385,16 +396,16 @@ export default function Profile() {
           </div>}
         </div>
 
-        <div className="mt-7 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mt-7 grid grid-cols-2 overflow-hidden rounded-2xl border border-white/[.07] bg-[#080d19]/65 sm:grid-cols-4">
           {isMe?<>
-            <Stat value={analytics?.summary.following??viewedUser.following} label="Abonnements" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
-            <Stat value={analytics?.summary.followers??viewedUser.followers} label="Abonnés" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
-            <Stat value={analytics?formatNumber(analytics.summary.views):analyticsLoading?'…':'—'} label="Vues" onClick={()=>setAnalyticsDetail('views')} hint="Voir les vues"/>
+            <Stat className="border-b border-r border-white/[.06] sm:border-b-0" value={analytics?.summary.following??viewedUser.following} label="Abonnements" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
+            <Stat className="border-b border-white/[.06] sm:border-r" value={analytics?.summary.followers??viewedUser.followers} label="Abonnés" onClick={()=>setAnalyticsDetail('audience')} hint="Ouvrir l’audience"/>
+            <Stat className="border-r border-white/[.06]" value={analytics?formatNumber(analytics.summary.views):analyticsLoading?'…':'—'} label="Vues" onClick={()=>setAnalyticsDetail('views')} hint="Voir les vues"/>
             <Stat value={analytics?formatNumber(analytics.summary.engagements):analyticsLoading?'…':'—'} label="Interactions" onClick={()=>setAnalyticsDetail('interactions')} hint="Voir les interactions"/>
           </>:<>
-            <Stat value={viewedUser.following} label="Abonnements"/>
-            <Stat value={viewedUser.followers} label="Abonnés"/>
-            <Stat value={viewedUser.likesCount??0} label="J’aime"/>
+            <Stat className="border-b border-r border-white/[.06] sm:border-b-0" value={viewedUser.following} label="Abonnements"/>
+            <Stat className="border-b border-white/[.06] sm:border-r" value={viewedUser.followers} label="Abonnés"/>
+            <Stat className="border-r border-white/[.06]" value={viewedUser.likesCount??0} label="J’aime"/>
             <Stat value={viewedUser.postsCount??posts.posts.length} label="Publications"/>
           </>}
         </div>
@@ -411,7 +422,6 @@ export default function Profile() {
           <button onClick={()=>setTab('shop')} className="inline-flex items-center gap-2 rounded-xl border border-accent-blue/20 bg-accent-blue/5 px-4 py-2.5 text-xs font-semibold text-white transition hover:-translate-y-0.5 hover:border-accent-blue/45"><Store size={15}/>Voir la boutique</button>
           <button onClick={()=>navigate('marketplace')} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-medium text-ink-100 transition hover:-translate-y-0.5 hover:border-accent-blue/35 hover:bg-white/5">Gérer les produits</button>
           <button onClick={()=>navigate('settings')} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-medium text-ink-100 transition hover:-translate-y-0.5 hover:border-accent-blue/35 hover:bg-white/5">Modifier le profil</button>
-          <button onClick={()=>navigate('creator-studio')} className="inline-flex items-center gap-2 rounded-xl bg-gradient-blue px-4 py-2.5 text-xs font-semibold text-ink-950 shadow-[0_10px_30px_rgba(0,212,255,0.16)] transition hover:-translate-y-0.5"><Clapperboard size={15}/>Studio Créateur</button>
         </div>}
         {!isMe&&(viewedUser.isSeller||viewedUser.featuredProduct)&&<button onClick={()=>setTab('shop')} className="mt-4 inline-flex items-center gap-2 rounded-xl glass px-4 py-2.5 text-xs font-semibold text-white"><Store size={15}/>Voir la boutique</button>}
       </div>
@@ -577,9 +587,9 @@ export default function Profile() {
   </div>;
 }
 
-function Stat({value,label,onClick,hint}:{value:number|string;label:string;onClick?:()=>void;hint?:string}){
+function Stat({value,label,onClick,hint,className=''}:{value:number|string;label:string;onClick?:()=>void;hint?:string;className?:string}){
   const content=<><p className="font-display text-xl font-bold tracking-tight text-gradient-blue sm:text-2xl">{typeof value==='number'?formatNumber(value):value}</p><p className="mt-1 text-[9px] font-semibold uppercase tracking-[.16em] text-ink-300 sm:text-[10px]">{label}</p>{hint&&<span className="sr-only">{hint}</span>}</>;
-  return onClick?<button type="button" onClick={onClick} aria-label={`${label} : ${value}. ${hint||'Ouvrir le détail'}`} className="rounded-2xl border border-white/[.06] bg-gradient-to-b from-white/[.035] to-transparent px-3 py-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition duration-200 hover:-translate-y-0.5 hover:border-accent-blue/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue">{content}</button>:<div className="rounded-2xl border border-white/[.06] bg-gradient-to-b from-white/[.035] to-transparent px-3 py-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-colors hover:border-accent-blue/15">{content}</div>;
+  return onClick?<button type="button" onClick={onClick} aria-label={`${label} : ${value}. ${hint||'Ouvrir le détail'}`} className={`min-w-0 px-2 py-4 text-center transition hover:bg-white/[.035] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-blue sm:px-3 ${className}`}>{content}</button>:<div className={`min-w-0 px-2 py-4 text-center transition-colors hover:bg-white/[.025] sm:px-3 ${className}`}>{content}</div>;
 }
 
 function AnalyticsDetail({analytics,detail,onOpenPost}:{analytics:CreatorAnalytics;detail:'views'|'interactions'|'posts'|'audience';onOpenPost:(postId:string)=>void}){
