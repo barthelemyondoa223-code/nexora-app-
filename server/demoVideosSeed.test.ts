@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { seedDemoVideos, seedDemoVideosIfNeeded, type DemoVideoStyle } from './demoVideosSeed.js';
 import { pool } from './db.js';
 import socialRouter from './social.js';
+import { sellerIsVisibleSql } from './storeVisibility.js';
 
 test('eleven public demo videos seed additively with varied themes and remain idempotent',async()=>{
   await seedDemoVideosIfNeeded();
@@ -20,15 +21,29 @@ test('eleven public demo videos seed additively with varied themes and remain id
     `SELECT count(*)::int AS count FROM demo_video_seeds WHERE seed_key LIKE 'nexora-demo-%'`,
   );
   const productLinks=await pool.query(
-    `SELECT count(*)::int AS count,count(*) FILTER(WHERE lower(l.name)='iphon 18')::int AS iphone
+    `SELECT count(*)::int AS count
        FROM creator_video_products l JOIN creator_videos cv ON cv.id=l.video_id
        JOIN demo_video_seeds d ON d.post_id=cv.post_id
       WHERE d.seed_key LIKE 'nexora-demo-%'`,
   );
+  const productAvailable=await pool.query(
+    `SELECT EXISTS(
+       SELECT 1 FROM seller_products p JOIN seller_stores s ON s.id=p.store_id
+       JOIN user_profiles u ON u.clerk_user_id=s.owner_id
+       LEFT JOIN user_subscriptions sub ON sub.user_id=u.clerk_user_id
+       WHERE p.published=true AND ${sellerIsVisibleSql}
+     ) AS available`,
+  );
+  const unrelatedProducts=await pool.query(
+    `SELECT count(*)::int AS count FROM creator_video_products l
+       JOIN creator_videos cv ON cv.id=l.video_id
+       JOIN demo_video_seeds d ON d.post_id=cv.post_id
+      WHERE d.seed_key LIKE 'nexora-demo-%' AND d.seed_key<>'nexora-demo-video-studio-shop'`,
+  );
   assert.equal(first.rowCount,11);
   assert.equal(second.rows[0].count,11);
-  assert.equal(productLinks.rows[0].count,11);
-  assert.equal(productLinks.rows[0].iphone,11);
+  assert.equal(productLinks.rows[0].count,productAvailable.rows[0].available?1:0);
+  assert.equal(unrelatedProducts.rows[0].count,0);
   for(const row of first.rows){
     assert.equal(row.status,'published');
     assert.equal(row.visibility,'public');
@@ -45,7 +60,7 @@ test('eleven public demo videos seed additively with varied themes and remain id
   assert.ok(origins.every(row=>['origine','culture','decouverte','nexora'].every(tag=>row.hashtags.includes(tag))));
   assert.equal(studio.length,2);
   assert.ok(studio.every(row=>row.hashtags.includes('coulisses')&&row.hashtags.includes('createur')&&row.hashtags.includes('nexora')));
-  assert.ok(first.rows.find(row=>row.seed_key.endsWith('studio-shop'))?.caption.includes('Iphon 18'));
+  assert.match(first.rows.find(row=>row.seed_key.endsWith('studio-shop'))?.caption||'',/boutique/i);
 });
 
 test('the video seed can ensure each style independently without duplicates',async()=>{

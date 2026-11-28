@@ -1,30 +1,32 @@
+import { lazy, Suspense } from 'react';
 import { AppProvider, useApp } from '@/context/AppContext';
 import Sidebar from '@/components/Sidebar';
 import BottomNav from '@/components/BottomNav';
 import TopBar from '@/components/TopBar';
 import Toast from '@/components/Toast';
-import Home from '@/pages/Home';
-import Discover from '@/pages/Discover';
-import Marketplace from '@/pages/Marketplace';
-import ProductDetail from '@/pages/ProductDetail';
-import Cart from '@/pages/Cart';
-import Publish from '@/pages/Publish';
-import Profile from '@/pages/Profile';
-import Messages from '@/pages/Messages';
-import Notifications from '@/pages/Notifications';
-import Subscriptions from '@/pages/Subscriptions';
-import NexWallet from '@/pages/NexWallet';
-import SellerStudio from '@/pages/SellerStudio';
-import NexoraAI from '@/pages/NexoraAI';
-import Admin from '@/pages/Admin';
-import CommandCenter from '@/pages/CommandCenter';
-import Settings from '@/pages/Settings';
-import Shop from '@/pages/Shop';
-import LocalSellerStudio from '@/components/LocalSellerStudio';
-import CreatorStudio from '@/pages/CreatorStudio';
-import LocalProductDetail from '@/pages/LocalProductDetail';
 import { ArrowLeft } from 'lucide-react';
-import AiVideoStudio from '@/pages/AiVideoStudio';
+
+const Home = lazy(() => import('@/pages/Home'));
+const Discover = lazy(() => import('@/pages/Discover'));
+const Marketplace = lazy(() => import('@/pages/Marketplace'));
+const ProductDetail = lazy(() => import('@/pages/ProductDetail'));
+const Cart = lazy(() => import('@/pages/Cart'));
+const Publish = lazy(() => import('@/pages/Publish'));
+const Profile = lazy(() => import('@/pages/Profile'));
+const Messages = lazy(() => import('@/pages/Messages'));
+const Notifications = lazy(() => import('@/pages/Notifications'));
+const Subscriptions = lazy(() => import('@/pages/Subscriptions'));
+const NexWallet = lazy(() => import('@/pages/NexWallet'));
+const SellerStudio = lazy(() => import('@/pages/SellerStudio'));
+const NexoraAI = lazy(() => import('@/pages/NexoraAI'));
+const Admin = lazy(() => import('@/pages/Admin'));
+const CommandCenter = lazy(() => import('@/pages/CommandCenter'));
+const Settings = lazy(() => import('@/pages/Settings'));
+const Shop = lazy(() => import('@/pages/Shop'));
+const LocalSellerStudio = lazy(() => import('@/components/LocalSellerStudio'));
+const CreatorStudio = lazy(() => import('@/pages/CreatorStudio'));
+const LocalProductDetail = lazy(() => import('@/pages/LocalProductDetail'));
+const AiVideoStudio = lazy(() => import('@/pages/AiVideoStudio'));
 
 function AppContent() {
   const { currentUser, page, profileLoading, profileError, retryProfile, goBack, subscription } = useApp();
@@ -118,7 +120,9 @@ function AppContent() {
           <main
             className={`${page === 'home' ? `min-h-0 flex-none overflow-hidden ${import.meta.env.DEV ? 'h-[calc(100dvh-96px-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-38px)]' : 'h-[calc(100dvh-58px-env(safe-area-inset-bottom))] lg:h-[100dvh]'}` : 'min-h-0 flex-1'}`}
           >
-            {renderPage()}
+            <Suspense fallback={<div className="flex min-h-48 items-center justify-center text-sm text-ink-300" role="status" aria-live="polite">Chargement de la page…</div>}>
+              {renderPage()}
+            </Suspense>
           </main>
         </div>
         <BottomNav />

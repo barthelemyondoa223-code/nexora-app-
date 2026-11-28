@@ -39,6 +39,7 @@ test('public home and sign-in paths serve the frontend and remain registered', a
     configFile: resolve(process.cwd(), 'vite.config.ts'),
     appType: 'custom',
     server: { middlewareMode: true },
+    optimizeDeps: { noDiscovery: true, include: [] },
   });
   const app = express();
   const server = createHttpServer(app);

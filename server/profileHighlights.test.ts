@@ -30,6 +30,7 @@ test('uploaded highlights persist, preserve featured posts, and enforce ownershi
   app.use('/api/social',socialRouter);
   app.use('/uploads',uploadedMediaRouter);
   app.use((error:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
+    void _next;
     res.status(500).json({error:error instanceof Error?error.message:'Unexpected failure'});
   });
   const server=app.listen(0,'127.0.0.1');

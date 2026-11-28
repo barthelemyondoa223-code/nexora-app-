@@ -30,7 +30,7 @@ test('private reply suggestions use only latest stored member context and never 
   const owner = `reply-owner-${randomUUID()}`, contact = `reply-contact-${randomUUID()}`, outsider = `reply-other-${randomUUID()}`;
   const conversationId = randomUUID(), emptyId = randomUUID();
   let configured = true, clock = 1_000_000;
-  let contexts: ReplyContextMessage[][] = [];
+  const contexts: ReplyContextMessage[][] = [];
   let failure: unknown;
   let invalidOutput = false;
   let started: (() => void) | undefined;

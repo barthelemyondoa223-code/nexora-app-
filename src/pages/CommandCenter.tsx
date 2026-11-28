@@ -42,7 +42,7 @@ function statusClass(status: string) {
 }
 
 export default function CommandCenter() {
-  const { navigate, goBack, showToast, currentUser } = useApp();
+  const { goBack, showToast, currentUser } = useApp();
   const [dashboard, setDashboard] = useState<AiCommandCenter | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const [loading, setLoading] = useState(true);

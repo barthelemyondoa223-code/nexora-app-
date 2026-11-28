@@ -1,13 +1,13 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import {
-  controlledImage, generatedImageUrl, imageBytes, originalImageUrl, originalVideoUrl,
-  prompt, quotaMessage,
+  controlledImage, imageBytes, originalImageUrl, originalVideoUrl, prompt,
+  uploadedImageUrl,
 } from './image-fixture';
 
 const caption = 'Mon texte à conserver — édition manuelle.';
 const hashtags = 'artisanat, #Nexora, été';
 
-type Calls = { generations: number; uploads: number; writes: string[]; mode: 'success' | 'quota' };
+type Calls = { generations: number; uploads: number; writes: string[]; mode: 'success' | 'unavailable' };
 const test = base.extend<{ calls: Calls }>({
   calls: [async ({ context }, use) => {
     const calls: Calls = { generations: 0, uploads: 0, writes: [], mode: 'success' };
@@ -16,8 +16,8 @@ const test = base.extend<{ calls: Calls }>({
     await context.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
-      if (url.hostname === 'generativelanguage.googleapis.com') {
-        calls.writes.push('Appel Google inattendu');
+      if (['generativelanguage.googleapis.com', 'api.openverse.org', 'pixabay.com', 'cdn.pixabay.com'].includes(url.hostname)) {
+        calls.writes.push(`Appel fournisseur inattendu : ${url.hostname}`);
         return route.abort();
       }
       // Keep the unrelated home feed empty: otherwise opening the portal
@@ -29,25 +29,24 @@ const test = base.extend<{ calls: Calls }>({
         expect(request.method()).toBe('POST');
         expect(request.postDataJSON()).toEqual({ prompt });
         calls.generations++;
-        return route.fulfill(calls.mode === 'quota'
-          ? { status: 429, headers: { 'Retry-After': '60' }, json: { error: quotaMessage } }
+        return route.fulfill(calls.mode === 'unavailable'
+          ? { status: 503, json: { error: 'Service temporairement indisponible.' } }
           : { status: 200, json: controlledImage });
       }
       if (url.pathname === '/api/upload') {
         calls.uploads++;
-        calls.writes.push(`${request.method()} ${url.pathname}`);
-        return route.fulfill({ status: 409, json: { error: 'Aucun import local attendu pour Pollinations.' } });
+        expect(request.method()).toBe('POST');
+        return route.fulfill({
+          status: 200,
+          json: { url: uploadedImageUrl, mimeType: 'image/png', sizeBytes: imageBytes.length },
+        });
       }
       if (url.pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(request.method())) {
         calls.writes.push(`${request.method()} ${url.pathname}`);
         return route.fulfill({ status: 409, json: { error: 'Écriture réelle interdite dans ce test navigateur.' } });
       }
-      if (request.url() === generatedImageUrl || request.url() === originalImageUrl) {
+      if (request.url() === originalImageUrl || url.pathname === uploadedImageUrl) {
         return route.fulfill({ contentType: 'image/png', body: imageBytes });
-      }
-      if (url.hostname === 'image.pollinations.ai') {
-        calls.writes.push('Appel Pollinations non contrôlé');
-        return route.abort();
       }
       if (request.url() === originalVideoUrl) return route.fulfill({ status: 204 });
       return route.continue();
@@ -92,10 +91,10 @@ async function preview(page: Page) {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Votre description').fill(prompt);
   await dialog.getByRole('button', { name: 'Générer l’image', exact: true }).click();
-  const image = dialog.getByAltText('Aperçu de l’image générée');
+  const image = dialog.getByAltText('Aperçu du visuel généré ou de secours');
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
-  await expect(dialog.getByText('Aperçu Pollinations · non ajouté')).toBeVisible();
+  await expect(dialog.getByText('Image générée par recherche intelligente · non ajouté')).toBeVisible();
   await image.scrollIntoViewIfNeeded();
   await inViewport(image);
   return dialogFits(page, true);
@@ -133,10 +132,10 @@ test('texte : aperçu seul, puis ajout explicite sans publier ni perdre le texte
   await expect(page.getByRole('button', { name: 'Texte', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Confirmer et ajouter' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(calls.uploads).toBe(0);
+  expect(calls.uploads).toBe(1);
   await expect(page.getByRole('button', { name: 'Photo', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('textbox', { name: 'Lien de la photo' })).toHaveValue(generatedImageUrl);
-  await expect(page.getByAltText('Aperçu de l’image importée')).toHaveAttribute('src', generatedImageUrl);
+  await expect(page.getByRole('textbox', { name: 'Lien de la photo' })).toHaveValue(uploadedImageUrl);
+  await expect(page.getByAltText('Aperçu de l’image importée')).toHaveAttribute('src', uploadedImageUrl);
   await draftIntact(page);
   await expect(page.getByRole('heading', { name: 'Créer une publication' })).toBeVisible();
 });
@@ -166,34 +165,36 @@ for (const media of [
     await preview(page);
     await page.getByRole('button', { name: 'Confirmer et ajouter' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    expect(calls.uploads).toBe(0);
+    expect(calls.uploads).toBe(1);
     expect(calls.generations).toBe(2);
     await expect(page.getByRole('button', { name: 'Photo', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('textbox', { name: 'Lien de la photo' })).toHaveValue(generatedImageUrl);
+    await expect(page.getByRole('textbox', { name: 'Lien de la photo' })).toHaveValue(uploadedImageUrl);
     await draftIntact(page);
   });
 }
 
-test('429 : erreur lisible, aucune nouvelle tentative, aucun import et brouillon intact', async ({ page, calls }) => {
-  calls.mode = 'quota';
+test('503 : le visuel local prend le relais, reste confirmable et garde le brouillon intact', async ({ page, calls }) => {
+  calls.mode = 'unavailable';
   await page.getByRole('button', { name: 'Photo', exact: true }).click();
   await page.getByRole('textbox', { name: 'Lien de la photo' }).fill(originalImageUrl);
   await page.getByRole('button', { name: 'Générer une image', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Votre description').fill(prompt);
   await dialog.getByRole('button', { name: 'Générer l’image', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toHaveText(quotaMessage);
-  await dialog.getByRole('alert').scrollIntoViewIfNeeded();
-  await inViewport(dialog.getByRole('alert'));
-  await inViewport(dialog.getByRole('button', { name: 'Générer l’image', exact: true }));
+  const image = dialog.getByAltText('Aperçu du visuel généré ou de secours');
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
+  await expect(dialog.getByText('Visuel de secours créé localement · non ajouté')).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
   await noHorizontalOverflow(dialog);
-  await expect(dialog.getByRole('button', { name: 'Confirmer et ajouter' })).toHaveCount(0);
-  // Observe beyond common immediate retry delays. The suite itself never retries.
+  // Observe beyond common retry delays. The suite itself never retries.
   await page.waitForTimeout(1500);
   expect(calls.generations).toBe(1);
   expect(calls.uploads).toBe(0);
-  await dialog.getByRole('button', { name: 'Annuler', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Lien de la photo' })).toHaveValue(originalImageUrl);
+  await dialog.getByRole('button', { name: 'Confirmer et ajouter' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(calls.uploads).toBe(1);
+  await expect(page.getByRole('textbox', { name: 'Lien de la photo' })).toHaveValue(uploadedImageUrl);
   await draftIntact(page);
 });
 

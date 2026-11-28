@@ -220,7 +220,7 @@ export default function Profile() {
     try{
       await navigator.clipboard.writeText(url.toString());
       showToast('Lien du profil copié.');
-    }catch(failure){
+    }catch{
       showToast('Le lien du profil n’a pas pu être partagé.','error');
     }
   }

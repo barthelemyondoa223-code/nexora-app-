@@ -7,8 +7,8 @@ test('confirmation uploads the selected file, reports progress and surfaces erro
   let status = 201;
   let body: unknown = { url: '/uploads/test.png', mimeType: 'image/png', sizeBytes: 3 };
   let sent: FormData | undefined;
-  let xhr: FakeXHR;
   class FakeXHR {
+    static latest: FakeXHR;
     status = status;
     responseText = JSON.stringify(body);
     withCredentials = false;
@@ -18,7 +18,7 @@ test('confirmation uploads the selected file, reports progress and surfaces erro
     onerror?: () => void;
     ontimeout?: () => void;
     onabort?: () => void;
-    constructor() { xhr = this; }
+    constructor() { FakeXHR.latest = this; }
     open(method: string, url: string) { assert.equal(method, 'POST'); assert.equal(url, '/api/upload'); }
     setRequestHeader() {}
     send(data: FormData) { sent = data; }
@@ -31,16 +31,16 @@ test('confirmation uploads the selected file, reports progress and surfaces erro
     const pending = uploadHighlightFile(file, value => progress.push(value), new AbortController().signal);
     assert.equal(sent?.get('file') instanceof File, true);
     assert.equal((sent?.get('file') as File).name, 'local.png');
-    assert.equal(xhr!.withCredentials, true);
-    xhr!.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 });
-    xhr!.onload?.();
+    assert.equal(FakeXHR.latest.withCredentials, true);
+    FakeXHR.latest.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 });
+    FakeXHR.latest.onload?.();
     assert.deepEqual(await pending, body);
     assert.deepEqual(progress, [50, 100]);
 
     status = 415;
     body = { error: 'Format refusé' };
     const refused = uploadHighlightFile(file, () => {}, new AbortController().signal);
-    xhr!.onload?.();
+    FakeXHR.latest.onload?.();
     await assert.rejects(refused, /Format refusé/);
 
     const controller = new AbortController();

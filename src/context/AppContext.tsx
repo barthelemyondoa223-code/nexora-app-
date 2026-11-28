@@ -372,6 +372,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// This hook intentionally shares the provider module to keep the app context API together.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used within AppProvider');

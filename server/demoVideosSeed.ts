@@ -28,7 +28,7 @@ const demoVideos:DemoVideoSeed[]=[
   {key:'nexora-demo-video-origin-karaoke',creator:5,title:'D’où vient le mot karaoké ?',caption:'Le mot japonais karaoké associe kara (« vide ») et ōkesutora (« orchestre »). Visuel d’illustration.',url:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',hashtags:['origine','culture','decouverte','nexora'],category:'Culture',location:'Japon',ageSeconds:4,style:'origins-culture'},
   {key:'nexora-demo-video-origin-safari',creator:5,title:'L’origine du mot safari',caption:'Safari vient du swahili safarī (« voyage »), lui-même issu de l’arabe safar. Visuel d’illustration.',url:'https://media.w3.org/2010/05/bunny/trailer.mp4',hashtags:['origine','culture','decouverte','nexora'],category:'Culture',location:'Afrique de l’Est',ageSeconds:5,style:'origins-culture'},
   {key:'nexora-demo-video-studio-behind-scenes',creator:6,title:'Des coulisses à la création',caption:'Un aperçu du travail créatif : idée, essais, montage et détails de finition.',url:'https://media.w3.org/2010/05/sintel/trailer.mp4',hashtags:['coulisses','createur','nexora'],category:'Création',location:'Douala, Cameroun',ageSeconds:6,style:'behind-scenes'},
-  {key:'nexora-demo-video-studio-shop',creator:6,title:'Coulisses de la boutique test',caption:'Découvre un aperçu de la boutique et ouvre directement la fiche Iphon 18.',url:'https://media.w3.org/2010/05/video/movie_300.mp4',hashtags:['coulisses','createur','boutique','produit','nexora'],category:'Boutique',location:'Douala, Cameroun',ageSeconds:7,style:'product-shop'},
+  {key:'nexora-demo-video-studio-shop',creator:6,title:'Coulisses de la boutique test',caption:'Découvre les coulisses d’une boutique de créateur.',url:'https://media.w3.org/2010/05/video/movie_300.mp4',hashtags:['coulisses','createur','boutique','produit','nexora'],category:'Boutique',location:'Douala, Cameroun',ageSeconds:7,style:'product-shop'},
 ];
 
 const selectVideos=(styles?:readonly DemoVideoStyle[])=>styles?.length
@@ -82,11 +82,16 @@ export async function seedDemoVideos(styles?:readonly DemoVideoStyle[]){
     let inserted=0;
     for(const item of selectedVideos){
       const creator=creators[item.creator];
+      const caption=item.style==='product-shop'
+        ?product
+          ?`Découvrez ${product.name} dans la boutique de ce créateur.`
+          :'Découvrez les coulisses d’une boutique de créateur.'
+        :item.caption;
       const existingSeed=(await client.query(
         'SELECT post_id FROM demo_video_seeds WHERE seed_key=$1 FOR UPDATE',[item.key],
       )).rows[0] as {post_id:string}|undefined;
       let postId=existingSeed?.post_id;
-      const postValues=[creator.id,item.caption,item.url,item.hashtags,item.category,item.location,item.ageSeconds];
+      const postValues=[creator.id,caption,item.url,item.hashtags,item.category,item.location,item.ageSeconds];
       if(postId){
         await client.query(
           `UPDATE social_posts SET author_id=$2,caption=$3,type='video',media_url=$4,hashtags=$5,category=$6,location=$7,
@@ -109,9 +114,9 @@ export async function seedDemoVideos(styles?:readonly DemoVideoStyle[]){
          ON CONFLICT(post_id) DO UPDATE SET title=EXCLUDED.title,caption=EXCLUDED.caption,
            media_url=EXCLUDED.media_url,updated_at=now()
          RETURNING id`,
-        [creator.id,item.title,item.caption,item.url,postId],
+        [creator.id,item.title,caption,item.url,postId],
       )).rows[0] as {id:string};
-      if(product)await client.query(
+      if(product&&item.style==='product-shop')await client.query(
         `INSERT INTO creator_video_products(video_id,source,product_ref,name,price_cents,currency,image_url,shop_name)
          VALUES($1,'local',$2,$3,$4,'USD',$5,$6)
          ON CONFLICT(video_id) DO NOTHING`,

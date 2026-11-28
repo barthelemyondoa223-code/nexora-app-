@@ -39,14 +39,14 @@ paysage (568 × 320). L’entrée se fait par le bouton **Créer** après connex
   sans débordement horizontal;
 - modale contenue dans le viewport, fermeture et actions visibles et cliquables,
   contenu et aperçu accessibles par défilement interne;
-- réponse Pollinations déterministe utilisant le constructeur d’URL réel, image
-  décodable fournie par le navigateur de test sans contacter le service;
-- aperçu sans modification du média, confirmation seule associant l’URL au
-  brouillon, sans import local;
+- réponse Openverse déterministe fournie par le navigateur de test sans contacter
+  Google, Openverse ou Pixabay;
+- aperçu sans modification du média, puis import local simulé uniquement après
+  confirmation explicite;
 - média photo ou vidéo conservé après annulation et remplacé seulement après
   confirmation, avec avertissement explicite et passage en Photo;
 - texte et hashtags saisis préservés dans chaque parcours;
-- refus 429 lisible, sans nouvelle tentative automatique ni import;
+- erreur fournisseur 503 suivie du dégradé local, sans blocage ni nouvelle tentative;
 - navigation clavier, fermeture Échap, restitution du focus et du défilement;
 - aucune publication ni sauvegarde automatique, même après confirmation.
 
@@ -55,15 +55,11 @@ génération et lecture des images sont contrôlées; toute autre mutation
 `/api/` est bloquée et fait échouer le scénario. Ni `/api/me` ni Clerk ne sont
 simulés. Le flux d’accueil est contrôlé vide pour ne pas enregistrer de vues sur
 les vidéos existantes avant d’ouvrir le formulaire.
-Aucun appel payant Google, aucun fichier importé ni publication réelle.
-Les tests serveur existants restent responsables des droits d’accès, de la base,
-de l’encodage de l’URL et de son enregistrement réel. Les tests navigateur
-vérifient l’interface sur leurs réponses contrôlées, pas la disponibilité de
-Pollinations.
-
-Le plan initial visait Google et un import multipart. Pendant l’intégration,
-le projet principal est passé à Pollinations à la demande de l’utilisateur :
-ces tests suivent ce nouveau parcours, sans restaurer Google ni l’import local.
+Aucun appel Google, aucune recherche Openverse/Pixabay ni publication réelle.
+L’upload est intercepté avec une réponse de fichier local contrôlée; les tests
+serveur vérifient l’import réel, l’authentification, la validation et les
+permissions. Les tests navigateur vérifient l’interface, l’aperçu, le repli local
+et l’import explicite simulé, pas la disponibilité continue des fournisseurs.
 
 Rapport et captures d’échec : `generated-artifacts/publish-browser/`.
 Pas de traces réseau contenant des cookies de session.
