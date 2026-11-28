@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApp } from '@/context/AppContext';
-import type { Product } from '@/types';
 import { countries, formatNumber, formatPrice } from '@/data';
 import { useSocialPosts } from '@/hooks/useSocialPosts';
 import {
@@ -15,11 +14,11 @@ import ProfileHighlightViewer from '@/components/ProfileHighlightViewer';
 import ProfileHighlightCover from '@/components/ProfileHighlightCover';
 import ProfileEditorModal from '@/components/ProfileEditorModal';
 import CreatorFollowerTrendChart from '@/components/CreatorFollowerTrendChart';
-import { getCreatorMembershipStatus, simulateCreatorCheckout, type CreatorMembershipStatus } from '@/lib/creatorSubscriptionsApi';
+import { getCreatorMembershipStatus, type CreatorMembershipStatus } from '@/lib/creatorSubscriptionsApi';
 import {
   ArrowRight, AudioLines, Bookmark, CalendarDays, CheckCircle2,
-  Camera, Clapperboard, CreditCard, Crown, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
-  Instagram, Linkedin, LoaderCircle, MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
+  Camera, Clapperboard, Crown, Eye, FileText, Heart, Image as ImageIcon, LockKeyhole,
+  Instagram, Linkedin, MapPin, MessageCircle, Pin, Plus, Repeat, Send, Settings, Share2, Globe2,
   ShoppingBag, Store, UserCheck, UserPlus, Video, X, ExternalLink, Pencil, Youtube,
 } from 'lucide-react';
 
@@ -55,7 +54,7 @@ function profileLinkIcon(link:{label:string;url:string}){
 }
 
 export default function Profile() {
-  const {pageData,navigate,showToast,currentUser,addToCart}=useApp();
+  const {pageData,navigate,showToast,currentUser}=useApp();
   const viewedUserId=pageData?.userId||currentUser?.id||'';
   const isMe=viewedUserId===currentUser?.id;
   const [viewedUser,setViewedUser]=useState<SocialUser|null>(null);
@@ -64,8 +63,6 @@ export default function Profile() {
   const [creatorMembership,setCreatorMembership]=useState<CreatorMembershipStatus|null>(null);
   const [membershipLoading,setMembershipLoading]=useState(false);
   const [membershipError,setMembershipError]=useState('');
-  const [subscribeModalOpen,setSubscribeModalOpen]=useState(false);
-  const [subscriptionPending,setSubscriptionPending]=useState(false);
   const [tab,setTab]=useState<ProfileTab>('posts');
   const [publicationFilter,setPublicationFilter]=useState<PublicationFilter>('all');
   const [profileEditor,setProfileEditor]=useState<'bio'|'banner'|null>(null);
@@ -162,12 +159,11 @@ export default function Profile() {
     let active=true;
     setCreatorMembership(null);
     setMembershipError('');
-    setSubscribeModalOpen(false);
     if(isMe||!viewedUserId){setMembershipLoading(false);return;}
     setMembershipLoading(true);
     void getCreatorMembershipStatus(viewedUserId)
       .then(status=>{if(active)setCreatorMembership(status);})
-      .catch(failure=>{if(active)setMembershipError(failure instanceof Error?failure.message:'L’abonnement test est indisponible.');})
+       .catch(failure=>{if(active)setMembershipError(failure instanceof Error?failure.message:'L’état de l’abonnement est indisponible.');})
       .finally(()=>{if(active)setMembershipLoading(false);});
     return()=>{active=false;};
   },[isMe,viewedUserId]);
@@ -185,22 +181,6 @@ export default function Profile() {
       setViewedUser(previous);
       showToast(failure instanceof Error?failure.message:'Abonnement impossible.','error');
     } finally {setFollowPending(false);}
-  }
-
-  async function confirmSimulatedSubscription(){
-    if(!viewedUser||!creatorMembership?.enabled||subscriptionPending)return;
-    setSubscriptionPending(true);
-    try{
-      const result=await simulateCreatorCheckout(viewedUser.id);
-      setCreatorMembership(current=>current
-        ?{...current,isSubscribed:true}
-        :{enabled:true,simulated:true,isSubscribed:true,priceCents:2900,currency:'USD'});
-      setSubscribeModalOpen(false);
-      await Promise.all([posts.refresh(),videos.refresh(),photoPosts.refresh(),reelPosts.refresh()]);
-      showToast(result.message);
-    }catch(failure){
-      showToast(failure instanceof Error?failure.message:'La simulation du paiement a échoué.','error');
-    }finally{setSubscriptionPending(false);}
   }
 
   async function startConversation(){
@@ -223,20 +203,6 @@ export default function Profile() {
     }catch{
       showToast('Le lien du profil n’a pas pu être partagé.','error');
     }
-  }
-
-  function addSandboxProduct(product:ProfileProduct){
-    if(product.stock<1){showToast('Cet article est en rupture de stock.','error');return;}
-    const cartProduct:Product={
-      id:product.id,source:'local',name:product.name,description:product.description,
-      price:product.priceCents/100,currency:product.currency||'USD',
-      images:product.imageUrl?[product.imageUrl]:[],category:'Boutique créateur',
-      shopId:product.storeId,shopName:product.storeName,shopAvatar:'/nexora.svg',
-      shopVerified:false,rating:0,reviewsCount:0,stock:product.stock,sold:0,
-      tags:[],country:countryName||'',
-    };
-    addToCart(cartProduct,1);
-    navigate('cart');
   }
 
   async function sendCollaborationRequest(event:FormEvent<HTMLFormElement>){
@@ -415,10 +381,10 @@ export default function Profile() {
                 {viewedUser.profileLinks.map(link=>{const Icon=profileLinkIcon(link);return <a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-ink-900/55 px-3 py-1.5 text-xs text-ink-100 transition hover:border-accent-blue/40 hover:text-white"><Icon size={14} className="shrink-0 text-accent-blue"/><span className="min-w-0 break-words [overflow-wrap:anywhere]">{link.label}</span><ExternalLink size={11} className="shrink-0 text-ink-400"/></a>;})}
               </div>:<p className="text-xs text-ink-400">Aucun lien social ajouté.{isMe&&<button onClick={()=>navigate('settings')} className="ml-2 font-semibold text-accent-blue hover:text-white">Ajouter des liens</button>}</p>}
             </div>
-            {!isMe&&creatorMembership?.enabled&&<div className="mx-auto mt-4 flex w-full max-w-[300px] flex-col items-center gap-2 sm:mx-0 sm:items-start">
+            {!isMe&&creatorMembership&&<div className="mx-auto mt-4 flex w-full max-w-[300px] flex-col items-center gap-2 sm:mx-0 sm:items-start">
               {creatorMembership.isSubscribed
-                ?<span title="Abonnement simulé, aucun paiement réel" aria-label="Abonné, accès simulé" className="inline-flex items-center gap-2 rounded-xl border border-accent-green/25 bg-accent-green/10 px-4 py-3 text-sm font-semibold text-accent-green"><UserCheck size={16}/>Abonné ✓</span>
-                :<button disabled={membershipLoading} onClick={()=>setSubscribeModalOpen(true)} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent-blue px-4 py-3 text-sm font-bold text-ink-950 shadow-[0_10px_30px_rgba(0,212,255,.22)] transition hover:-translate-y-0.5 hover:brightness-110 disabled:opacity-50"><Crown size={16}/>{membershipLoading?'Chargement…':'S’abonner pour 29 $/mois'}</button>}
+                ?<span title="Abonnement confirmé par le fournisseur de paiement" aria-label="Abonné" className="inline-flex items-center gap-2 rounded-xl border border-accent-green/25 bg-accent-green/10 px-4 py-3 text-sm font-semibold text-accent-green"><UserCheck size={16}/>Abonné ✓</span>
+                :<p className="rounded-xl border border-accent-orange/15 bg-accent-orange/[.04] px-3 py-2 text-center text-[11px] leading-relaxed text-ink-300">{creatorMembership.message||'Abonnements payants indisponibles : aucun fournisseur de paiement n’est connecté.'}</p>}
               {membershipError&&<p role="alert" className="text-center text-[11px] text-red-200 sm:text-left">{membershipError}</p>}
             </div>}
             {viewedUser.featuredProduct&&<button onClick={()=>navigate('local-product',{productId:viewedUser.featuredProduct!.id})} className="mx-auto mt-4 flex max-w-full items-center gap-3 rounded-2xl border border-accent-blue/20 bg-ink-800/70 p-2.5 text-left transition hover:border-accent-blue/45 sm:mx-0">
@@ -566,7 +532,7 @@ export default function Profile() {
           <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-accent-blue">{viewedUser.displayName}</p><h2 className="mt-1 font-display text-xl font-semibold text-white">Boutique du créateur</h2><p className="mt-1 text-xs text-ink-400">Articles réellement publiés · prix en USD</p></div>
           {isMe&&<button onClick={()=>navigate('marketplace')} className="rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-ink-100 transition hover:border-accent-blue/35 hover:bg-white/5">Gérer les produits</button>}
         </div>
-        {import.meta.env.DEV&&<p className="mb-4 rounded-xl border border-accent-blue/10 bg-accent-blue/[.04] px-3 py-2 text-[11px] text-ink-300">Les boutons d’achat ajoutent au panier Sandbox de développement. Aucun paiement réel n’est déclenché.</p>}
+        <p className="mb-4 rounded-xl border border-accent-blue/10 bg-accent-blue/[.04] px-3 py-2 text-[11px] text-ink-300">Le paiement en ligne des produits Nexora locaux n’est pas connecté. Contactez la boutique pour convenir de l’achat.</p>
         {productsLoading?<p className="py-10 text-center text-sm text-ink-300" role="status">Chargement de la boutique…</p>:
           productsError?<p className="py-8 text-center text-sm text-red-300" role="alert">{productsError}</p>:
           products.length?<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{products.map(product=><article key={product.id} className="group overflow-hidden rounded-3xl border border-white/[.07] bg-gradient-to-b from-ink-800/90 to-ink-900/95 shadow-[0_20px_55px_-42px_rgba(0,212,255,0.32)] transition-all duration-300 hover:-translate-y-1 hover:border-accent-blue/25">
@@ -584,7 +550,6 @@ export default function Profile() {
             </button>
             <div className="flex flex-wrap gap-2 px-4 pb-4">
               <button onClick={()=>navigate('local-product',{productId:product.id})} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 px-3 py-2.5 text-xs font-semibold text-ink-100 transition hover:border-accent-blue/35 hover:text-white">Voir le produit<ArrowRight size={14}/></button>
-              {import.meta.env.DEV&&<button disabled={product.stock<1} onClick={()=>addSandboxProduct(product)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-blue px-3 py-2.5 text-xs font-bold text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"><ShoppingBag size={14}/>Acheter</button>}
               {!isMe&&<button onClick={()=>void openConversation(product.ownerId).then(({id})=>navigate('messages',{conversationId:id})).catch(failure=>showToast(failure instanceof Error?failure.message:'Conversation impossible à ouvrir.','error'))} aria-label={`Contacter ${product.storeName}`} className="rounded-xl border border-white/10 px-3 py-2.5 text-xs text-ink-200 transition hover:border-accent-blue/35 hover:text-white"><MessageCircle size={15}/></button>}
             </div>
           </article>)}</div>:
@@ -633,25 +598,6 @@ export default function Profile() {
       </form>
     </div>}
 
-    {subscribeModalOpen&&creatorMembership?.enabled&&<div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/80 p-3 backdrop-blur-md sm:items-center" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!subscriptionPending)setSubscribeModalOpen(false);}}>
-      <section role="dialog" aria-modal="true" aria-labelledby="creator-subscribe-title" className="w-full max-w-md overflow-hidden rounded-t-[1.75rem] border border-accent-purple/20 bg-[#0b1020]/95 shadow-[0_28px_100px_-35px_rgba(129,87,255,.28)] sm:rounded-[1.75rem]">
-        <header className="flex items-start justify-between gap-4 border-b border-white/[.07] bg-gradient-to-r from-accent-purple/[.12] via-transparent to-accent-blue/[.10] px-5 py-5">
-          <div><p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-green"><LockKeyhole size={13}/>Paiement sécurisé · mode test</p><h2 id="creator-subscribe-title" className="mt-1 font-display text-xl font-semibold text-white">S’abonner à {viewedUser.displayName}</h2></div>
-          <button type="button" onClick={()=>setSubscribeModalOpen(false)} disabled={subscriptionPending} aria-label="Fermer" className="rounded-xl border border-white/10 bg-white/[.04] p-2 text-ink-200 transition hover:text-white disabled:opacity-50"><X size={17}/></button>
-        </header>
-        <div className="space-y-4 p-5">
-          <div className="rounded-2xl border border-white/[.07] bg-white/[.025] p-4">
-            <div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold text-white">Abonnement mensuel</span><span className="font-display text-xl font-bold text-white">29 $<span className="text-xs font-medium text-ink-300"> / mois</span></span></div>
-            <p className="mt-2 text-xs leading-5 text-ink-300">Débloquez les publications réservées aux abonnés payants de ce créateur.</p>
-          </div>
-          <p className="rounded-xl border border-accent-orange/20 bg-accent-orange/[.05] px-3 py-2.5 text-[11px] leading-5 text-ink-200">Mode test : aucun paiement réel ni renouvellement ne sera effectué. La simulation active l’accès immédiatement.</p>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <button type="button" onClick={()=>setSubscribeModalOpen(false)} disabled={subscriptionPending} className="flex-1 rounded-xl glass px-4 py-3 text-sm text-ink-100 disabled:opacity-50">Annuler</button>
-            <button type="button" onClick={()=>void confirmSimulatedSubscription()} disabled={subscriptionPending} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent-blue px-4 py-3 text-sm font-bold text-ink-950 transition hover:brightness-110 disabled:opacity-50">{subscriptionPending?<><LoaderCircle size={16} className="animate-spin"/>Activation…</>:<><CreditCard size={16}/>Payer 29 $ · simulation</>}</button>
-          </div>
-        </div>
-      </section>
-    </div>}
 
     {profileEditor==='bio'&&<ProfileEditorModal mode="bio" initialBio={viewedUser.bio} initialBannerUrl={viewedUser.bannerUrl} onClose={()=>setProfileEditor(null)} onSaved={value=>setViewedUser(current=>current?{...current,bio:value}:current)}/>}
     {profileEditor==='banner'&&<ProfileEditorModal mode="banner" initialBio={viewedUser.bio} initialBannerUrl={viewedUser.bannerUrl} onClose={()=>setProfileEditor(null)} onSaved={value=>setViewedUser(current=>current?{...current,bannerUrl:value}:current)}/>}

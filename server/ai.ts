@@ -4,8 +4,7 @@ import { pool } from './db.js';
 import { requireAuthenticatedUser } from './auth.js';
 import { syncUserProfile } from './profiles.js';
 import { aiAgentDefinitions } from '../shared/aiAgents.js';
-import { getAccountAccess, internalTestEnabled, requireEntitlement } from './entitlements.js';
-import { createLocalMission } from './aiSimulation.js';
+import { getAccountAccess, requireEntitlement } from './entitlements.js';
 import { decideMissionApproval } from './aiApprovals.js';
 import { isSensitiveAction } from '../shared/aiMissionPolicy.js';
 import {
@@ -420,7 +419,6 @@ router.get('/command-center', requireEntitlement('commandCenter'), asyncHandler(
       };
     }),
     model,
-    localSimulationAvailable: internalTestEnabled,
     missions: missions.rows.map(serializeMission),
     logs: logs.rows.map(serializeLog),
     approvals: approvals.rows.map(serializeApproval),
@@ -454,35 +452,33 @@ router.patch('/agents/:agentId', requireEntitlement('commandCenter'), asyncHandl
 }));
 
 router.post('/missions', requireEntitlement('commandCenter'), asyncHandler(async (req, res) => {
-  const executionMode = req.body?.executionMode ?? 'xai';
-  if (executionMode !== 'xai' && executionMode !== 'local_test') {
-    res.status(400).json({ error: 'Mode d’exécution invalide.' }); return;
+  const requestedExecutionMode = req.body?.executionMode;
+  if (requestedExecutionMode === 'local_test') {
+    res.status(410).json({ error: 'Les missions simulées sont désactivées. Seules les missions IA réellement exécutées sont acceptées.' });
+    return;
+  }
+  if (requestedExecutionMode !== undefined && requestedExecutionMode !== 'xai') {
+    res.status(400).json({ error: 'Mode d’exécution invalide.' });
+    return;
   }
   const agentId = typeof req.body?.agentId === 'string' ? req.body.agentId : '';
   const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
-  const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+  let description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
   const priority = req.body?.priority;
   const useShopifyData = req.body?.useShopifyData === true;
-  if (executionMode === 'local_test') {
-    if (!internalTestEnabled) { res.status(403).json({ error: 'Le test local est désactivé en production.' }); return; }
-    if (!aiAgentDefinitions.some(agent => agent.id === agentId) || !title || title.length > 160 ||
-      !description || description.length > 4000 || !['low', 'medium', 'high'].includes(priority) ||
-      useShopifyData || (req.body?.requireApproval !== undefined && typeof req.body.requireApproval !== 'boolean')) {
-      res.status(400).json({ error: 'Mission locale invalide. Aucun outil Shopify ne peut être utilisé en simulation.' }); return;
-    }
-    try {
-      const output = await createLocalMission({
-        ownerId: userId(req), agentId, title, description, priority,
-        requireApproval: req.body?.requireApproval === true,
-      });
-      res.status(201).json({ mission: serializeMission(output.mission), ...(output.approval ? { approval: serializeApproval(output.approval) } : {}) });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Le test local a échoué.';
-      if (message.includes('en pause')) { res.status(409).json({ error: message }); return; }
-      if (message.includes('Limite de test')) { res.status(429).json({ error: message }); return; }
-      throw error;
-    }
+  const creatorVideoId = req.body?.creatorVideoId;
+  if (creatorVideoId !== undefined && (typeof creatorVideoId !== 'string' || !uuidPattern.test(creatorVideoId))) {
+    res.status(400).json({ error: 'Identifiant de vidéo invalide.' });
     return;
+  }
+  if (typeof creatorVideoId === 'string') {
+    const video = await pool.query(
+      `SELECT title,caption FROM creator_videos WHERE id=$1 AND owner_id=$2`,
+      [creatorVideoId, userId(req)],
+    );
+    if (!video.rowCount) { res.status(404).json({ error: 'Vidéo introuvable dans votre compte.' }); return; }
+    const source = video.rows[0];
+    description += `\n\nMétadonnées de la vidéo du compte propriétaire (le fichier vidéo n’a pas été visionné) :\nTitre : ${source.title}\nLégende : ${source.caption}`;
   }
   if (useShopifyData) {
     const account = await getAccountAccess(userId(req));
@@ -491,7 +487,7 @@ router.post('/missions', requireEntitlement('commandCenter'), asyncHandler(async
     }
   }
   const agent = aiAgentDefinitions.find((item) => item.id === agentId);
-  if (!agent || !title || title.length > 160 || !description || description.length > 4_000 ||
+  if (!agent || !title || title.length > 160 || !description || description.length > 8_000 ||
     (priority !== 'low' && priority !== 'medium' && priority !== 'high') ||
     (useShopifyData && agentId !== 'commerce')) {
     res.status(400).json({ error: 'Agent, titre, description ou priorité invalide.' });
@@ -515,11 +511,12 @@ router.post('/missions', requireEntitlement('commandCenter'), asyncHandler(async
   try {
     await client.query('BEGIN');
     const created = await client.query(
-      `INSERT INTO ai_missions (owner_id, agent_id, title, description, priority, status)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO ai_missions (owner_id, agent_id, title, description, priority, status, execution_mode, creator_video_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, agent_id, title, description, priority, status, result, error_message, tools_used,
-                 prompt_tokens, completion_tokens, created_at, started_at, completed_at`,
-      [owner, agentId, title, description, priority, status],
+                 prompt_tokens, completion_tokens, created_at, started_at, completed_at, creator_video_id, execution_mode`,
+      [owner, agentId, title, description, priority, status, useShopifyData ? 'xai' : 'routed_ai',
+        typeof creatorVideoId === 'string' ? creatorVideoId : null],
     );
     missionRow = created.rows[0] as Record<string, unknown>;
     await client.query(
@@ -546,7 +543,7 @@ router.post('/missions', requireEntitlement('commandCenter'), asyncHandler(async
   }
   const mission = serializeMission(missionRow);
   if (approvalRequired) {
-    res.status(201).json({ mission, approval: serializeApproval(approvalRow!) });
+    res.status(201).json({ mission, approval: serializeApproval({ ...approvalRow!, execution_mode: missionRow.execution_mode }) });
     return;
   }
 

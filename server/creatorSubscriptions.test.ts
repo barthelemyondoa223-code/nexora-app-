@@ -15,7 +15,7 @@ const json = async <T>(response: Response) => await response.json() as T;
 const uploadDirectory = resolve(process.cwd(), 'uploads');
 const onePixelPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/oWQAAAAASUVORK5CYII=', 'base64');
 
-test('simulated creator memberships persist, unlock only paid posts, and report real test MRR', async () => {
+test('legacy simulated creator memberships stay archived and never unlock paid posts or revenue', async () => {
   await ensureCreatorSubscriptionsSchema();
   const creator = `creator_membership_${randomUUID()}`;
   const subscriber = `creator_membership_${randomUUID()}`;
@@ -70,6 +70,12 @@ test('simulated creator memberships persist, unlock only paid posts, and report 
     );
     const paidPostId = paidPost.rows[0].id as string;
     const privatePostId = privatePost.rows[0].id as string;
+    const oldMembership = await pool.query(
+      `INSERT INTO creator_paid_subscriptions
+        (creator_id,subscriber_id,status,price_cents,currency,billing_interval,provider,is_simulated)
+       VALUES ($1,$2,'active',2900,'USD','month','simulation',true) RETURNING id`,
+      [creator, subscriber],
+    );
 
     const before = await json<{ posts: Array<{ id: string }> }>(await request(`/api/social/posts?authorId=${creator}`));
     assert.deepEqual(before.posts, []);
@@ -78,50 +84,56 @@ test('simulated creator memberships persist, unlock only paid posts, and report 
     assert.equal((await request(`/uploads/${paidFilename}`)).status, 404);
     assert.equal((await request(`/api/social/posts/${paidPostId}/view`, 'POST', {})).status, 404);
 
-    assert.equal((await request(`/api/creator-subscriptions/${creator}/checkout`, 'POST', { priceCents: 1 })).status, 400);
-    assert.equal((await request(`/api/creator-subscriptions/${subscriber}/checkout`, 'POST', {})).status, 400);
+    assert.equal((await request(`/api/creator-subscriptions/${creator}/checkout`, 'POST', { priceCents: 1 })).status, 503);
+    assert.equal((await request(`/api/creator-subscriptions/${subscriber}/checkout`, 'POST', {})).status, 503);
     const checkout = await request(`/api/creator-subscriptions/${creator}/checkout`, 'POST', {});
-    assert.equal(checkout.status, 201);
-    assert.match((await json<{ message: string }>(checkout)).message, /Aucun paiement réel/);
-    assert.equal((await request(`/api/creator-subscriptions/${creator}/checkout`, 'POST', {})).status, 201, 'repeat checkout stays idempotent');
-    assert.equal((await request(`/api/creator-subscriptions/${creator}/checkout`, 'POST', {}, creator)).status, 400);
+    assert.equal(checkout.status, 503);
+    assert.match((await json<{ error: string }>(checkout)).error, /aucun fournisseur de paiement réel/i);
+    assert.equal((await request(`/api/creator-subscriptions/${creator}/checkout`, 'POST', {}, creator)).status, 503);
 
-    const status = await json<{ enabled: boolean; simulated: boolean; isSubscribed: boolean }>(
+    const status = await json<{ enabled: boolean; simulated: boolean; isSubscribed: boolean; message: string }>(
       await request(`/api/creator-subscriptions/${creator}`),
     );
-    assert.deepEqual(status, { enabled: true, simulated: true, isSubscribed: true, priceCents: 2900, currency: 'USD' });
+    assert.equal(status.enabled, false);
+    assert.equal(status.simulated, false);
+    assert.equal(status.isSubscribed, false, 'old simulated membership does not count as paid');
+    assert.match(status.message, /fournisseur de paiement/);
     const after = await json<{ posts: Array<{ id: string; visibility: string }> }>(
       await request(`/api/social/posts?authorId=${creator}`),
     );
-    assert.deepEqual(after.posts.map(post => post.id), [paidPostId]);
-    assert.equal(after.posts[0].visibility, 'subscribers');
+    assert.deepEqual(after.posts, [], 'the old simulated membership reveals no paid content');
     const afterFollowing = await json<{ posts: Array<{ id: string }> }>(await request('/api/social/posts?feed=following'));
-    assert.ok(afterFollowing.posts.some(post => post.id === paidPostId));
-    assert.equal((await request(`/api/social/posts/${paidPostId}/view`, 'POST', {})).status, 200);
+    assert.deepEqual(afterFollowing.posts, []);
+    assert.equal((await request(`/api/social/posts/${paidPostId}/view`, 'POST', {})).status, 404);
     assert.equal((await request(`/api/social/posts/${privatePostId}/view`, 'POST', {})).status, 404, 'owner-private post stays hidden after subscribing');
-    assert.equal((await request(`/uploads/${paidFilename}`)).status, 200, 'paid media is served to the active simulated subscriber');
+    assert.equal((await request(`/uploads/${paidFilename}`)).status, 404, 'paid media stays hidden from a simulated subscriber');
     assert.equal((await request(`/uploads/${privateFilename}`)).status, 404, 'owner-private media remains hidden');
     const converted = await request(`/api/social/posts/${privatePostId}/publish`, 'POST', { visibility: 'subscribers' }, creator);
     assert.equal(converted.status, 200, 'the owner can explicitly move a private post behind the paid-member visibility');
     const convertedPosts = await json<{ posts: Array<{ id: string; visibility: string }> }>(
       await request(`/api/social/posts?authorId=${creator}`),
     );
-    assert.deepEqual(new Set(convertedPosts.posts.map(post => post.id)), new Set([paidPostId, privatePostId]));
-    assert.ok(convertedPosts.posts.every(post => post.visibility === 'subscribers'));
-    assert.equal((await request(`/uploads/${privateFilename}`)).status, 200, 'converted paid media becomes visible to the subscriber');
+    assert.deepEqual(convertedPosts.posts, []);
+    const creatorPosts = await json<{ posts: Array<{ id: string; visibility: string }> }>(
+      await request(`/api/social/posts?authorId=${creator}`, 'GET', undefined, creator),
+    );
+    assert.ok(creatorPosts.posts.some(post => post.id === privatePostId && post.visibility === 'subscribers'));
+    assert.equal((await request(`/uploads/${privateFilename}`)).status, 404, 'old simulated membership still cannot fetch paid media');
     assert.equal((await request(`/api/social/posts?authorId=${creator}`, 'GET', undefined, other)).status, 200);
     const otherPosts = await json<{ posts: Array<{ id: string }> }>(await request(`/api/social/posts?authorId=${creator}`, 'GET', undefined, other));
     assert.deepEqual(otherPosts.posts, []);
     assert.equal((await request(`/uploads/${privateFilename}`, 'GET', undefined, other)).status, 404, 'paid content remains hidden from non-subscribers');
 
-    const revenue = await json<{ enabled: boolean; simulated: boolean; activeSubscribers: number; mrrCents: number }>(
+    const revenue = await json<{ enabled: boolean; simulated: boolean; message: string }>(
       await request('/api/creator-subscriptions/revenue', 'GET', undefined, creator),
     );
-    assert.deepEqual(revenue, { enabled: true, simulated: true, currency: 'USD', priceCents: 2900, activeSubscribers: 1, mrrCents: 2900 });
-    const otherRevenue = await json<{ activeSubscribers: number; mrrCents: number }>(
-      await request('/api/creator-subscriptions/revenue', 'GET', undefined, other),
-    );
-    assert.deepEqual(otherRevenue, { enabled: true, simulated: true, currency: 'USD', priceCents: 2900, activeSubscribers: 0, mrrCents: 0 });
+    assert.equal(revenue.enabled, false);
+    assert.equal(revenue.simulated, false);
+    assert.match(revenue.message, /fournisseur de paiement connecté/);
+    assert.equal((await pool.query(
+      `SELECT count(*)::int AS count FROM creator_paid_subscriptions WHERE id=$1 AND provider='simulation' AND is_simulated=true`,
+      [oldMembership.rows[0].id],
+    )).rows[0].count, 1, 'old simulated rows remain archived');
     const roles = await pool.query('SELECT role FROM user_profiles WHERE clerk_user_id=ANY($1::text[])', [[creator, subscriber]]);
     assert.ok(roles.rows.every(row => row.role === 'member'), 'simulated memberships do not grant roles');
   } finally {

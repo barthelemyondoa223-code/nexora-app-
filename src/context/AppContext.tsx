@@ -4,7 +4,7 @@ import { useLocation } from 'wouter';
 import { productDetailPath, productHandleFromPath } from '@/lib/productRoutes';
 import type { Page, CartItem, Product, User } from '@/types';
 import { countries } from '@/data';
-import { fetchSubscription, setTestPlan } from '@/lib/subscriptionsApi';
+import { fetchSubscription } from '@/lib/subscriptionsApi';
 import type { PlanId, SubscriptionView } from '../../shared/subscriptions';
 
 interface PageData {
@@ -47,7 +47,6 @@ interface AppState {
   subscriptionLoading: boolean;
   refreshSubscription: () => Promise<void>;
   savePlanInterest: (planId: Exclude<PlanId, 'basic'> | null) => Promise<void>;
-  switchTestPlan: (planId: Exclude<PlanId, 'vip'>) => Promise<void>;
 
   cart: CartItem[];
   addToCart: (product: Product, quantity?: number, variantId?: string) => void;
@@ -111,11 +110,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const savePlanInterest = useCallback(async (planId: Exclude<PlanId, 'basic'> | null) => {
     setSubscription(await fetchSubscription(planId));
-  }, []);
-  const switchTestPlan = useCallback(async (planId: Exclude<PlanId, 'vip'>) => {
-    const next = await setTestPlan(planId);
-    setSubscription(next);
-    setSubscriptionError(null);
   }, []);
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -357,7 +351,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      subscription, subscriptionError, subscriptionLoading, refreshSubscription, savePlanInterest, switchTestPlan,
+      subscription, subscriptionError, subscriptionLoading, refreshSubscription, savePlanInterest,
       page, pageData, navigate, goBack, canGoBack: history.length > 0,
       isAuthenticated: Boolean(isLoaded && isSignedIn),
       currentUser, profileLoading, profileError, retryProfile, updateProfile, logout,

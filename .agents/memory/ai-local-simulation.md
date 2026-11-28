@@ -1,22 +1,16 @@
 ---
-name: Simulation IA locale explicite
-description: Exception demandée aux réponses exclusivement réelles pour tester le Command Center sans crédits
+name: Missions IA réelles et rendu vidéo local
+description: Les nouvelles missions Command Center doivent appeler un fournisseur réel; distinguer le rendu vidéo local d’une génération IA
 ---
 
-L’utilisateur souhaite pouvoir simuler explicitement une mission locale dans le Command Center lorsque xAI est indisponible (403 ou crédits), pour vérifier missions, journaux et approbations sans dépense.
+L’utilisateur a demandé de remplacer les succès simulés par de vraies exécutions IA. Les nouvelles missions Command Center doivent appeler DeepSeek/Gemini ou signaler clairement l’indisponibilité; ne jamais fabriquer un succès. Les anciens résultats de test restent conservés et étiquetés comme non réels.
 
-**Why:** il a demandé un parcours de test utilisable malgré le blocage du fournisseur. Cela ne signifie pas qu’une simulation doit passer pour une véritable exécution IA.
+**Why:** l’utilisateur veut un produit réel et non des démos, tout en conservant ses données existantes.
 
-**How to apply:** conserver un avertissement clair sur xAI, étiqueter les sorties locales et les persister séparément des exécutions réelles. Ne jamais convertir silencieusement un échec xAI en faux succès. Garder la séparation Admin/paliers et la propriété des données.
+**How to apply:** toute mission nouvelle doit utiliser un fournisseur configuré et respecter les limites, les rôles et la propriété. Les approbations historiques `local_test` ne doivent jamais devenir une exécution réussie.
 
-Pour l’espace vidéo, le parcours de test doit rester sans appel xAI, y compris les vérifications de modèles du Command Center local.
+Les Reels réalisés avec Canvas sont des fichiers réellement rendus localement, pas une génération par modèle vidéo. Ne pas les présenter comme une génération IA; garder un visuel de secours lisible et une bande-son libre de droits dans le rendu.
 
-**Why:** l’utilisateur a demandé de conserver une simulation vidéo locale « sans appel xAI ni crédit payant ».
+**Why:** l’utilisateur a demandé des Reels qui restent lisibles et audibles quand les services d’image sont indisponibles.
 
-**How to apply:** indiquer un état fournisseur non vérifié plutôt que d’appeler xAI en arrière-plan ou de prétendre qu’un ancien blocage de crédits a disparu.
-
-**Rule:** Les Reels générés doivent toujours garder un visuel local lisible et une bande-son originale libre de droits; ne pas les rendre dépendants de Pollinations.
-
-**Why:** l’utilisateur a demandé qu’une saturation d’API d’image ne laisse jamais une vidéo vide et que les Reels ne restent pas silencieux.
-
-**How to apply:** conserver le dégradé animé avec le texte du script comme visuel de secours permanent et intégrer la musique locale dans la vidéo générée.
+**How to apply:** distinguer dans l’interface le montage local des fonctions d’image/vidéo réellement génératives; ne dépendre d’aucune clé facultative pour afficher le rendu local.

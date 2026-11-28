@@ -1,15 +1,17 @@
 export interface CreatorMembershipStatus {
   enabled: boolean;
-  simulated: true;
+  simulated: boolean;
   isSubscribed: boolean;
   priceCents: number;
   currency: 'USD';
+  message?: string;
 }
 
 export interface CreatorRevenueSummary {
   enabled: boolean;
-  simulated: true;
+  simulated: boolean;
   currency: 'USD';
+  message?: string;
   priceCents?: number;
   activeSubscribers?: number;
   mrrCents?: number;
@@ -28,13 +30,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getCreatorMembershipStatus(creatorId: string) {
   return request<CreatorMembershipStatus>(`/${encodeURIComponent(creatorId)}`);
-}
-
-export function simulateCreatorCheckout(creatorId: string) {
-  return request<{ subscription: { status: 'active'; simulated: true }; message: string }>(
-    `/${encodeURIComponent(creatorId)}/checkout`,
-    { method: 'POST', body: JSON.stringify({}) },
-  );
 }
 
 export function getCreatorRevenue() {

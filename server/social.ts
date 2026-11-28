@@ -74,10 +74,10 @@ async function userCanViewPost(postId:string,userId:string){
        (p.status='published' AND (p.visibility='public' OR
          (p.visibility='followers' AND EXISTS(
            SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
-         )) OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS(
+         )) OR (p.visibility='subscribers' AND EXISTS(
            SELECT 1 FROM creator_paid_subscriptions paid
             WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$2
-              AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
+              AND paid.status='active' AND paid.provider='stripe' AND paid.is_simulated=false
          ))
        ))
      )`,
@@ -129,10 +129,10 @@ router.get('/posts', asyncHandler(async (req, res) => {
     (p.visibility='followers' AND EXISTS (
       SELECT 1 FROM social_follows access_follow
       WHERE access_follow.follower_id=$1 AND access_follow.followed_id=p.author_id
-    )) OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS (
+    )) OR (p.visibility='subscribers' AND EXISTS (
       SELECT 1 FROM creator_paid_subscriptions paid
        WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$1
-         AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
+         AND paid.status='active' AND paid.provider='stripe' AND paid.is_simulated=false
     )))`;
   if (collection === 'drafts') {
     filters.push(`p.author_id=$1 AND (p.status='draft' OR p.visibility='private')`);
@@ -152,10 +152,10 @@ router.get('/posts', asyncHandler(async (req, res) => {
     filters.push(`p.status='published' AND (
       (p.visibility IN ('public','followers') AND EXISTS(SELECT 1 FROM social_follows feed_follow
         WHERE feed_follow.follower_id=$1 AND feed_follow.followed_id=p.author_id))
-      OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS(
+      OR (p.visibility='subscribers' AND EXISTS(
         SELECT 1 FROM creator_paid_subscriptions paid
          WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$1
-           AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
+           AND paid.status='active' AND paid.provider='stripe' AND paid.is_simulated=false
       )))`);
   } else {
     filters.push(`p.status='published' AND ${access}`);
@@ -210,7 +210,7 @@ router.get('/posts', asyncHandler(async (req, res) => {
             p.status, p.visibility,
             cv.id AS creator_video_id, cv.poster_url, COALESCE(${featuredVideoSql}, false) AS is_featured,
             p.location, p.music, p.created_at, u.username, u.display_name, u.avatar_url, u.country_code,
-            (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
+            false AS is_verified,
             (SELECT count(*)::int FROM social_post_likes l WHERE l.post_id = p.id) AS likes,
             (SELECT count(*)::int FROM social_post_saves s WHERE s.post_id = p.id) AS saves,
             (SELECT count(*)::int FROM social_post_shares sh WHERE sh.post_id = p.id) AS shares_count,
@@ -446,10 +446,10 @@ router.post('/posts/:postId/view', asyncHandler(async(req,res)=>{
     `SELECT p.id,p.author_id FROM social_posts p WHERE p.id=$1 AND p.status='published'
       AND (p.author_id=$2 OR p.visibility='public' OR (p.visibility='followers' AND EXISTS (
         SELECT 1 FROM social_follows f WHERE f.follower_id=$2 AND f.followed_id=p.author_id
-      )) OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS(
+      )) OR (p.visibility='subscribers' AND EXISTS(
         SELECT 1 FROM creator_paid_subscriptions paid
          WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$2
-           AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
+           AND paid.status='active' AND paid.provider='stripe' AND paid.is_simulated=false
       )))`,
     [postId,viewerId(req)],
   );
@@ -623,7 +623,7 @@ router.get('/users', asyncHandler(async (req, res) => {
   const result = await pool.query(
     `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.banner_url, u.creator_category,
             u.profile_links, u.profile_skills, u.bio, u.country_code, u.role,
-            (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
+            false AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
             (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.status='published' AND p.visibility='public') AS posts_count,
@@ -674,7 +674,7 @@ router.get('/users/:userId', asyncHandler(async (req, res) => {
   const result = await pool.query(
     `SELECT u.clerk_user_id, u.username, u.display_name, u.avatar_url, u.banner_url, u.creator_category,
             u.profile_links, u.profile_skills, u.bio, u.country_code, u.role, u.created_at,
-            (${internalTestEnabled ? 'true' : 'false'} AND EXISTS (SELECT 1 FROM user_subscriptions sub WHERE sub.user_id = u.clerk_user_id AND sub.test_plan_id IN ('premium', 'pro'))) AS is_verified,
+            false AS is_verified,
             (SELECT count(*)::int FROM social_follows f WHERE f.followed_id = u.clerk_user_id) AS followers,
             (SELECT count(*)::int FROM social_follows f WHERE f.follower_id = u.clerk_user_id) AS following,
             (SELECT count(*)::int FROM social_posts p WHERE p.author_id = u.clerk_user_id AND p.status='published' AND p.visibility='public') AS posts_count,
@@ -1054,9 +1054,7 @@ router.get('/discover/creators', asyncHandler(async(req,res)=>{
                  WHERE p.author_id=u.clerk_user_id AND p.status='published' AND p.visibility='public'
                    AND p.created_at>now()-interval '30 days'),0) AS engagement_score,
               EXISTS(SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=u.clerk_user_id) AS is_following,
-              (${internalTestEnabled?'true':'false'} AND EXISTS(
-                SELECT 1 FROM user_subscriptions sub WHERE sub.user_id=u.clerk_user_id AND sub.test_plan_id IN ('premium','pro')
-              )) AS is_verified,
+              false AS is_verified,
               (SELECT jsonb_build_object('id',p.id,'name',p.name,'storeName',s.name,'imageUrl',p.image_url,'priceCents',p.price_cents)
                  FROM seller_stores s JOIN seller_products p ON p.store_id=s.id
                 WHERE s.owner_id=u.clerk_user_id AND p.published=true

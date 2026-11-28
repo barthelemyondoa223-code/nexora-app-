@@ -8,7 +8,6 @@
     "start": "NODE_ENV=production node dist-server/server/index.js",
     "build": "vite build && tsc -p tsconfig.server.json",
     "db:push": "drizzle-kit push",
-    "seed:videos": "tsx scripts/seedDemoVideos.ts",
     "test": "tsx --tsconfig tsconfig.app.json --test --test-concurrency=1 server/*.test.ts src/lib/*.test.ts scripts/*.test.ts scripts/*.test.tsx",
     "test:auth": "tsx --test server/auth.test.ts",
     "test:publish-browser": "playwright test --config=playwright.publish.config.ts",

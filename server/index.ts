@@ -24,7 +24,6 @@ import creatorSubscriptionsRouter from './creatorSubscriptions.js';
 import storesRouter from './stores.js';
 import sandboxCommerceRouter from './sandboxCommerce.js';
 import { ownsLocalUpload, uploadApiRouter, uploadedMediaRouter } from './uploads.js';
-import { seedDemoVideosIfNeeded } from './demoVideosSeed.js';
 import { ensureProfileExperienceSchema } from './profileExperienceSchema.js';
 import { ensureCreatorSubscriptionsSchema } from './creatorSubscriptionsSchema.js';
 import { ensureStoreConnectorsSchema } from './storeConnectorsSchema.js';
@@ -312,8 +311,6 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
 await ensureProfileExperienceSchema();
 await ensureCreatorSubscriptionsSchema();
 await ensureStoreConnectorsSchema();
-const seededVideos=await seedDemoVideosIfNeeded();
-if(seededVideos)console.log(`Ensured ${seededVideos} public demo videos.`);
 
 httpServer.listen(port, '0.0.0.0', () => {
   console.log(`NEXORA server listening on port ${port}`);

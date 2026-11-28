@@ -1,8 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { pool } from './db.js';
-import { getAccountAccess, internalTestEnabled, requireEntitlement } from './entitlements.js';
+import { getAccountAccess, requireEntitlement } from './entitlements.js';
 import { syncUserProfile } from './profiles.js';
-import { createLocalMission } from './aiSimulation.js';
 import { featuredVideoSql } from './creatorVideoPolicy.js';
 import { createVideoProductsRouter, readVideoProducts } from './videoProducts.js';
 import { ownsLocalUpload } from './uploads.js';
@@ -58,7 +57,7 @@ router.get('/mine', wrap(async (req, res) => {
   );
   const videos = await pool.query('SELECT * FROM creator_videos WHERE owner_id = $1 ORDER BY created_at DESC', [req.authUserId]);
   const products = await readVideoProducts(videos.rows.map(row => row.id));
-  res.json({ videos: videos.rows.map(row => ({ ...row, product: products.get(row.id) ?? null })), canFeature: canFeature(account), canSimulate: account.access.commandCenter, localSimulationAvailable: internalTestEnabled });
+  res.json({ videos: videos.rows.map(row => ({ ...row, product: products.get(row.id) ?? null })), canFeature: canFeature(account) });
 }));
 router.get('/catalog', wrap(async (req, res) => {
   const videos = await pool.query(
@@ -68,10 +67,10 @@ router.get('/catalog', wrap(async (req, res) => {
      WHERE p.status='published' AND
        (p.author_id=$1 OR p.visibility='public' OR (p.visibility='followers' AND EXISTS(
          SELECT 1 FROM social_follows f WHERE f.follower_id=$1 AND f.followed_id=p.author_id
-       )) OR (${internalTestEnabled ? 'true' : 'false'} AND p.visibility='subscribers' AND EXISTS(
+       )) OR (p.visibility='subscribers' AND EXISTS(
          SELECT 1 FROM creator_paid_subscriptions paid
           WHERE paid.creator_id=p.author_id AND paid.subscriber_id=$1
-            AND paid.status='active' AND paid.provider='simulation' AND paid.is_simulated=true
+            AND paid.status='active' AND paid.provider='stripe' AND paid.is_simulated=false
        )))
      ORDER BY ${featuredVideoSql} DESC, p.created_at DESC LIMIT 100`,
     [req.authUserId],
@@ -156,28 +155,5 @@ router.delete('/:id', wrap(async (req, res) => {
     res.sendStatus(204);
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
-}));
-router.post('/:id/simulate', requireEntitlement('commandCenter'), wrap(async (req, res) => {
-  if (!internalTestEnabled) { res.status(403).json({ error: 'La simulation locale est désactivée en production.' }); return; }
-  const body = req.body ?? {};
-  const agentId = body.agentId ?? 'creator';
-  if (!['creator', 'executive'].includes(agentId) || (body.requireApproval !== undefined && typeof body.requireApproval !== 'boolean') ||
-      Object.keys(body).some(key => !['agentId', 'requireApproval'].includes(key))) {
-    res.status(400).json({ error: 'Choisissez Creator ou Executive et une option d’approbation valide.' }); return;
-  }
-  try {
-    const result = await createLocalMission({
-      ownerId: req.authUserId!, agentId, title: 'Préparation vidéo — test local',
-      description: 'Vérifier le parcours de préparation de cette vidéo. Test de consultation local uniquement, sans analyse IA ni génération de média.',
-      priority: 'low', requireApproval: body.requireApproval === true, creatorVideoId: idOf(req),
-    });
-    res.status(201).json(result);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : '';
-    if (message.includes('Vidéo introuvable')) { res.status(404).json({ error: message }); return; }
-    if (message.includes('en pause')) { res.status(409).json({ error: message }); return; }
-    if (message.includes('Limite de test local')) { res.status(429).json({ error: message }); return; }
-    throw error;
-  }
 }));
 export default router;

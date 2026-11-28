@@ -9,7 +9,7 @@ export interface AiMessage {
 
 export interface AiStatus {
   provider: 'DeepSeek + Gemini';
-  status: 'available' | 'credits_required' | 'unavailable' | 'local_only';
+  status: 'available' | 'credits_required' | 'unavailable';
   model?: string;
   models?: string[];
   providers?: { deepseekConfigured: boolean; geminiConfigured: boolean };
@@ -37,7 +37,7 @@ export interface AiMission {
   description: string;
   priority: MissionPriority;
   status: MissionStatus;
-  executionMode: 'xai' | 'local_test';
+  executionMode: 'routed_ai' | 'xai' | 'local_test';
   result: string | null;
   errorMessage: string | null;
   toolsUsed: string[];
@@ -66,13 +66,12 @@ export interface AiApproval {
   detail: string;
   risk: 'low' | 'medium' | 'high';
   status: 'pending' | 'approved' | 'rejected';
-  executionMode: 'xai' | 'local_test';
+  executionMode: 'routed_ai' | 'xai' | 'local_test';
   requestedAt: string;
   decidedAt: string | null;
 }
 
 export interface AiCommandCenter {
-  localSimulationAvailable: boolean;
   agents: AiAgent[];
   model: AiStatus;
   missions: AiMission[];
@@ -118,7 +117,7 @@ export function setAiAgentStatus(agentId: string, status: 'active' | 'paused') {
   });
 }
 
-export function createAiMission(input: { agentId: string; title: string; description: string; priority: MissionPriority; useShopifyData?: boolean; executionMode?: 'xai' | 'local_test'; requireApproval?: boolean }) {
+export function createAiMission(input: { agentId: string; title: string; description: string; priority: MissionPriority; useShopifyData?: boolean; creatorVideoId?: string }) {
   return request<{ mission: AiMission; approval?: AiApproval; provider?: string; model?: string; fallbackFrom?: string; usage?: { totalTokens: number } }>('/missions', {
     method: 'POST',
     body: JSON.stringify(input),

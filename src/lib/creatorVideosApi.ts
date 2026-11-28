@@ -29,8 +29,6 @@ export interface CreatorVideo {
 export interface CreatorVideosMine {
   videos: CreatorVideo[];
   canFeature: boolean;
-  canSimulate: boolean;
-  localSimulationAvailable: boolean;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -104,9 +102,3 @@ export function deleteCreatorVideo(id: string) {
   return request<void>(`/api/creator-videos/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export function simulateCreatorVideoMission(id: string, input: { agentId: 'creator' | 'executive'; requireApproval: boolean }) {
-  return request<{ mission: { id: string; status: string; execution_mode: 'local_test' }; approval?: object }>(
-    `/api/creator-videos/${encodeURIComponent(id)}/simulate`,
-    { method: 'POST', body: JSON.stringify(input) },
-  );
-}

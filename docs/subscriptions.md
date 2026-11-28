@@ -72,6 +72,6 @@ Dans le Command Center de développement, un mode **Simulation locale** explicit
 
 `npx tsx --test server/subscriptions*.test.ts` vérifie les tarifs, droits, absence d’escalade administrateur, désactivation en production, changements de palier et isolation des boutiques. Le test d’intégration utilise un serveur isolé, deux profils synthétiques en base de développement puis les supprime; il ne modifie pas l’authentification de l’application et ne contacte pas xAI.
 
-`npx tsx --test server/aiSimulation.test.ts` vérifie les missions Creator/Executive, les décisions acceptées/rejetées, le refus d’une décision d’un autre compte et la persistance. Tout appel HTTP sortant accidentel fait échouer le test; les profils synthétiques sont supprimés à la fin.
+`npx tsx --test server/aiLegacyApproval.test.ts` vérifie qu’une ancienne approbation de test ne peut pas fabriquer une réussite IA, qu’un autre compte ne peut pas la valider et qu’aucun fournisseur n’est appelé.
 
 Les tests interactifs avec les comptes réels restent confiés à l’utilisateur.

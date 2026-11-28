@@ -1,6 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { pool } from './db.js';
-import { internalTestEnabled, requireEntitlement } from './entitlements.js';
+import { requireEntitlement } from './entitlements.js';
 import { sellerIsVisibleSql } from './storeVisibility.js';
 import { ownsLocalUpload } from './uploads.js';
 import storeConnectorsRouter from './storeConnectors.js';
@@ -9,17 +9,15 @@ const router = Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction) => { void fn(req, res).catch(next); };
 const uuid = /^[0-9a-f-]{36}$/i;
-const enabledOwner = `($1::boolean AND sub.test_plan_id IN ('premium', 'pro') OR u.role IN ('seller', 'admin'))`;
+const enabledOwner = `u.role IN ('seller', 'admin')`;
 
 router.get('/catalog', wrap(async (_req, res) => {
   const result = await pool.query(
     `SELECT p.*, s.name AS store_name, s.owner_id FROM seller_products p
      JOIN seller_stores s ON s.id = p.store_id
      JOIN user_profiles u ON u.clerk_user_id = s.owner_id
-     LEFT JOIN user_subscriptions sub ON sub.user_id = s.owner_id
      WHERE p.published = true AND ${enabledOwner}
-     ORDER BY CASE WHEN $1::boolean AND sub.test_plan_id = 'pro' THEN 0 ELSE 1 END, p.created_at DESC LIMIT 100`,
-    [internalTestEnabled],
+     ORDER BY p.created_at DESC LIMIT 100`,
   );
   res.json({ products: result.rows });
 }));
@@ -30,7 +28,6 @@ router.get('/products/:id', wrap(async (req, res) => {
   const result = await pool.query(
     `SELECT p.*,s.name AS store_name,s.owner_id FROM seller_products p
      JOIN seller_stores s ON s.id=p.store_id JOIN user_profiles u ON u.clerk_user_id=s.owner_id
-     LEFT JOIN user_subscriptions sub ON sub.user_id=u.clerk_user_id
      WHERE p.id=$1 AND p.published=true AND ${sellerIsVisibleSql}`, [id],
   );
   if (!result.rowCount) { res.status(404).json({ error: 'Ce produit n’est plus disponible dans la boutique.' }); return; }

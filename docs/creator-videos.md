@@ -44,7 +44,7 @@ Les liens de média sont lus par votre navigateur et peuvent être bloqués par 
 ## Vérifications automatiques
 
 ```sh
-npx tsx --test server/creatorVideos.test.ts server/aiSimulation.test.ts server/subscriptions*.test.ts
+npx tsx --test server/creatorVideos.test.ts server/aiLegacyApproval.test.ts server/subscriptions*.test.ts
 npm run typecheck
 npm run build
 npm run lint
@@ -55,7 +55,7 @@ Les tests emploient un serveur HTTP isolé et des comptes synthétiques en Postg
 ## Fichiers ajoutés ou modifiés pour cette étape
 
 - Base/API : `shared/schema.ts`, `server/index.ts`, `server/creatorVideos.ts`, `server/creatorVideoPolicy.ts`, `server/social.ts`.
-- Missions locales : `server/aiSimulation.ts`, `server/ai.ts`, `src/lib/aiApi.ts`.
+- Analyses vidéo avec fournisseur réel : `server/ai.ts`, `src/lib/aiApi.ts`, `src/components/VideoCommandPanel.tsx`. Seuls le titre et la légende sont transmis; le fichier vidéo n’est pas analysé visuellement.
 - Espace et navigation : `src/pages/CreatorStudio.tsx`, `src/lib/creatorVideosApi.ts`, `src/components/VideoCommandPanel.tsx`, `src/pages/CommandCenter.tsx`, `src/pages/Publish.tsx`, `src/components/Sidebar.tsx`, `src/types.ts`, `src/App.tsx`.
 - Tests : `server/creatorVideos.test.ts`.
 - Documentation : ce fichier, `docs/subscriptions.md`, `replit.md`; la règle de simulation sans appel fournisseur a aussi été précisée dans la mémoire projet.

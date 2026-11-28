@@ -75,7 +75,7 @@ export default function CreatorStudio() {
     setRevenueLoading(true);
     setRevenueError('');
     try{setRevenue(await getCreatorRevenue());}
-    catch(failure){setRevenue(null);setRevenueError(failure instanceof Error?failure.message:'Les revenus simulés ne peuvent pas être chargés.');}
+    catch(failure){setRevenue(null);setRevenueError(failure instanceof Error?failure.message:'Les revenus ne peuvent pas être chargés.');}
     finally{setRevenueLoading(false);}
   },[]);
 
@@ -175,28 +175,28 @@ export default function CreatorStudio() {
       {studioTab==='revenue'
         ? <section aria-labelledby="studio-revenue-heading" className="mb-9 overflow-hidden rounded-[1.6rem] border border-accent-purple/15 bg-[radial-gradient(ellipse_at_top_right,rgba(129,87,255,.12),transparent_42%),linear-gradient(135deg,rgba(14,22,42,.96),rgba(8,12,25,.96))] shadow-[0_24px_70px_-48px_rgba(129,87,255,.3)]">
           <div className="flex flex-col gap-4 border-b border-white/[.06] px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
-            <div><p className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-purple"><BarChart3 size={14}/>Revenus créateur</p><h2 id="studio-revenue-heading" className="font-display text-xl font-semibold text-white">Abonnements et MRR</h2><p className="mt-1 text-xs text-ink-300">Indicateurs calculés à partir des abonnements de test actifs.</p></div>
-            <button onClick={()=>void loadRevenue()} disabled={revenueLoading} aria-label="Actualiser les revenus simulés" className="inline-flex w-fit items-center gap-2 rounded-xl border border-white/10 bg-white/[.035] px-3 py-2 text-xs font-semibold text-ink-100 transition hover:border-accent-purple/25 disabled:opacity-50"><RefreshCw size={14} className={revenueLoading?'animate-spin':''}/>Actualiser</button>
+            <div><p className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-accent-purple"><BarChart3 size={14}/>Revenus créateur</p><h2 id="studio-revenue-heading" className="font-display text-xl font-semibold text-white">Abonnements et MRR</h2><p className="mt-1 text-xs text-ink-300">Seuls les paiements confirmés par un fournisseur réel peuvent être comptabilisés.</p></div>
+            <button onClick={()=>void loadRevenue()} disabled={revenueLoading} aria-label="Actualiser les revenus" className="inline-flex w-fit items-center gap-2 rounded-xl border border-white/10 bg-white/[.035] px-3 py-2 text-xs font-semibold text-ink-100 transition hover:border-accent-purple/25 disabled:opacity-50"><RefreshCw size={14} className={revenueLoading?'animate-spin':''}/>Actualiser</button>
           </div>
           <div className="p-4 sm:p-6">
-            <p className="mb-4 rounded-xl border border-accent-orange/20 bg-accent-orange/[.05] px-3 py-2.5 text-[11px] leading-5 text-ink-200">Simulation uniquement : ces montants ne sont pas des paiements réels et aucun argent n’a été encaissé.</p>
+            <p className="mb-4 rounded-xl border border-accent-orange/20 bg-accent-orange/[.05] px-3 py-2.5 text-[11px] leading-5 text-ink-200">Aucun fournisseur de paiement n’est connecté; les abonnements créateurs et le MRR restent indisponibles. Les anciens tests ne sont pas comptés.</p>
             {revenueLoading&&!revenue?<div role="status" className="h-32 animate-pulse rounded-2xl bg-white/[.05]"/>:
               revenueError?<div role="alert" className="rounded-xl border border-accent-red/20 bg-accent-red/5 p-4 text-sm text-ink-100"><p>{revenueError}</p><button onClick={()=>void loadRevenue()} className="mt-2 text-xs font-semibold text-white underline underline-offset-4">Réessayer</button></div>:
-              revenue&&!revenue.enabled?<div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center"><p className="text-sm font-semibold text-white">Les revenus simulés sont désactivés ici.</p><p className="mt-1 text-xs text-ink-300">La simulation est réservée au développement et à l’aperçu, jamais aux paiements publiés.</p></div>:
+              revenue&&!revenue.enabled?<div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center"><p className="text-sm font-semibold text-white">Les revenus réels ne sont pas encore disponibles.</p><p className="mt-1 text-xs text-ink-300">{revenue.message||'Les indicateurs apparaîtront après la connexion et la confirmation des paiements.'}</p></div>:
               revenue?.enabled&&<div className="overflow-x-auto rounded-2xl border border-white/[.07] bg-[#090f1d]/75">
                 <table className="w-full min-w-[360px] text-left text-xs">
-                  <caption className="sr-only">Nombre d’abonnés simulés et revenu mensuel récurrent estimé</caption>
+                  <caption className="sr-only">Nombre d’abonnés payants confirmés et revenu mensuel récurrent réel</caption>
                   <thead className="border-b border-white/[.07] bg-white/[.025] text-[10px] font-semibold uppercase tracking-[.12em] text-ink-400">
                     <tr><th scope="col" className="px-4 py-3 sm:px-5">Indicateur</th><th scope="col" className="px-4 py-3 text-right sm:px-5">Valeur</th><th scope="col" className="hidden px-4 py-3 sm:table-cell sm:px-5">Détail</th></tr>
                   </thead>
                   <tbody className="divide-y divide-white/[.06]">
                     <tr>
-                      <th scope="row" className="px-4 py-4 font-medium text-ink-100 sm:px-5">Abonnés simulés</th>
+                      <th scope="row" className="px-4 py-4 font-medium text-ink-100 sm:px-5">Abonnés actifs confirmés</th>
                       <td className="px-4 py-4 text-right font-display text-lg font-semibold text-white sm:px-5">{formatNumber(revenue.activeSubscribers??0)}</td>
-                      <td className="hidden px-4 py-4 text-ink-400 sm:table-cell sm:px-5">Abonnements actifs de test enregistrés dans PostgreSQL.</td>
+                      <td className="hidden px-4 py-4 text-ink-400 sm:table-cell sm:px-5">Abonnements confirmés par le fournisseur.</td>
                     </tr>
                     <tr>
-                      <th scope="row" className="px-4 py-4 font-medium text-ink-100 sm:px-5">MRR simulé</th>
+                      <th scope="row" className="px-4 py-4 font-medium text-ink-100 sm:px-5">MRR réel</th>
                       <td className="px-4 py-4 text-right font-display text-lg font-semibold text-accent-purple sm:px-5">{new Intl.NumberFormat('fr-FR',{style:'currency',currency:revenue.currency}).format((revenue.mrrCents??0)/100)}</td>
                       <td className="hidden px-4 py-4 text-ink-400 sm:table-cell sm:px-5">{revenue.priceCents!=null?`${formatNumber(revenue.activeSubscribers??0)} × ${new Intl.NumberFormat('fr-FR',{style:'currency',currency:revenue.currency}).format(revenue.priceCents/100)} / mois`:'Total théorique des abonnements actifs.'}</td>
                     </tr>

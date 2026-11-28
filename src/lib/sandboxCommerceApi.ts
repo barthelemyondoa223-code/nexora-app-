@@ -17,11 +17,9 @@ export interface SandboxOrder {
   lines: SandboxOrderLine[];
 }
 export interface SandboxWallet {
-  mode: 'sandbox';
+  mode: 'archived';
   currency: 'USD';
   balanceCents: number;
-  topUpOptionsCents: number[];
-  dailyTopUpLimitCents: number;
   ledger: Array<{ id:string;kind:string;amount_cents:number;balance_after_cents:number;note:string;created_at:string }>;
   orders: SandboxOrder[];
 }
@@ -35,15 +33,3 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 export function getSandboxWallet() { return request<SandboxWallet>('/wallet'); }
-export function sandboxWalletTopup(amountCents:number) {
-  return request<{balanceCents:number;creditedCents:number}>('/wallet/topups',{method:'POST',body:JSON.stringify({amountCents,requestId:crypto.randomUUID()})});
-}
-export function createSandboxOrder(lines:Array<{source:'local'|'shopify';productId:string;variantId?:string;quantity:number}>) {
-  return request<{order:SandboxOrder;balanceCents:number}>('/orders',{method:'POST',body:JSON.stringify({lines,requestId:crypto.randomUUID()})});
-}
-export function createSandboxSubscription(planId:'premium'|'pro',billingCycle:'monthly'|'yearly') {
-  return request<{subscription:unknown;balanceCents:number}>('/subscriptions',{method:'POST',body:JSON.stringify({planId,billingCycle,requestId:crypto.randomUUID()})});
-}
-export function cancelSandboxSubscription() {
-  return request<{message:string}>('/subscriptions/cancel',{method:'POST',body:JSON.stringify({})});
-}

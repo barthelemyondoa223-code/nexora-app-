@@ -1,40 +1,26 @@
 import { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { createShopifyCheckout } from '@/lib/shopifyApi';
-import { createSandboxOrder } from '@/lib/sandboxCommerceApi';
 import { formatPrice } from '@/data';
 import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 
 export default function Cart() {
-  const { cart, cartTotal, removeFromCart, updateQuantity, clearCart, navigate, showToast } = useApp();
+  const { cart, cartTotal, removeFromCart, updateQuantity, navigate } = useApp();
   const [checkingOut, setCheckingOut] = useState(false);
   const [error, setError] = useState('');
   const currency = cart[0]?.product.variants?.find(variant => variant.id === cart[0].variantId)?.currency
     ?? cart[0]?.product.currency
     ?? 'USD';
-  const preview = import.meta.env.DEV;
+  const hasLocalItems = cart.some(item => (item.product.source ?? (item.product.handle ? 'shopify' : 'local')) !== 'shopify');
+  const hasInvalidShopifyLines = cart.some(item => !item.variantId);
 
   const handleCheckout = async () => {
     setError('');
-    if (preview) {
-      setCheckingOut(true);
-      try {
-        const lines = cart.map(item => ({
-          source: item.product.source ?? (item.product.handle ? 'shopify' : 'local') as 'local'|'shopify',
-          productId: item.product.handle || item.product.id,
-          ...(item.variantId ? { variantId:item.variantId } : {}),
-          quantity: item.quantity,
-        }));
-        const result = await createSandboxOrder(lines);
-        clearCart();
-        showToast(`Commande de test enregistrée · ${result.order.id.slice(0,8)}. Aucun paiement réel.`);
-        navigate('wallet');
-      } catch (failure) {
-        setError(failure instanceof Error ? failure.message : 'La commande sandbox ne peut pas être enregistrée.');
-      } finally { setCheckingOut(false); }
+    if (hasLocalItems) {
+      setError('Le paiement des produits Nexora locaux n’est pas connecté. Contactez le vendeur; aucun achat fictif ne sera enregistré.');
       return;
     }
-    if (cart.some(item => !item.variantId)) {
+    if (hasInvalidShopifyLines) {
       setError('Une ligne du panier ne correspond pas à une variante Shopify. Supprimez-la et ajoutez à nouveau le produit depuis le catalogue.');
       return;
     }
@@ -96,15 +82,15 @@ export default function Cart() {
           <h2 className="mb-4 font-semibold text-white">Récapitulatif</h2>
           <div className="flex justify-between text-sm text-ink-200"><span>Sous-total</span><span>{formatPrice(cartTotal, currency)}</span></div>
           <p className="mt-3 border-t border-nexora-500/10 pt-3 text-xs leading-relaxed text-ink-400">
-            {preview ? 'Montant recalculé côté serveur depuis les catalogues actuels; seuls les crédits de test sont utilisés.' : 'Taxes et livraison calculées par Shopify selon l’adresse de livraison.'}
+            {'Taxes et livraison seront calculées par Shopify selon l’adresse de livraison.'}
           </p>
-          {preview && <p className="mt-4 rounded-xl border border-accent-orange/20 bg-accent-orange/5 p-3 text-xs leading-relaxed text-ink-100">Sandbox de développement : commande fictive persistée dans PostgreSQL. Aucun débit bancaire, checkout Shopify, ordre marchand, livraison ou réservation du stock réel.</p>}
+          {hasLocalItems && <p className="mt-4 rounded-xl border border-accent-orange/20 bg-accent-orange/5 p-3 text-xs leading-relaxed text-ink-100">Les articles Nexora locaux ne sont pas achetables en ligne pour le moment. Le checkout Shopify reste disponible uniquement pour les produits Shopify.</p>}
           {error && <p role="alert" className="mt-4 rounded-xl border border-red-400/20 p-3 text-sm text-red-200">{error}</p>}
-          <button onClick={() => void handleCheckout()} disabled={checkingOut || (!preview && cart.some(item => item.variantId && !item.product.variants?.find(variant => variant.id === item.variantId)?.availableForSale))}
+          <button onClick={() => void handleCheckout()} disabled={checkingOut || hasLocalItems || hasInvalidShopifyLines || cart.some(item => item.variantId && !item.product.variants?.find(variant => variant.id === item.variantId)?.availableForSale)}
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-accent py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-            <ShoppingBag size={17} /> {checkingOut ? (preview ? 'Validation sandbox…' : 'Ouverture de Shopify…') : preview ? 'Confirmer commande Sandbox' : 'Continuer sur Shopify'}
+            <ShoppingBag size={17} /> {checkingOut ? 'Ouverture de Shopify…' : 'Continuer sur Shopify'}
           </button>
-          <p className="mt-3 text-center text-[11px] leading-relaxed text-ink-400">{preview ? 'Les crédits et reçus Sandbox sont fictifs et sans valeur monétaire.' : 'Aucun paiement n’est traité par Nexora. Le paiement est sécurisé par Shopify et n’est débité qu’après votre confirmation sur sa page.'}</p>
+          <p className="mt-3 text-center text-[11px] leading-relaxed text-ink-400">Le paiement des produits Shopify est traité sur le checkout hébergé par Shopify, après votre confirmation.</p>
         </aside>
       </div>
     </div>
