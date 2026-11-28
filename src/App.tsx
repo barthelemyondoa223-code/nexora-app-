@@ -110,7 +110,7 @@ function AppContent() {
       <div className="h-[100dvh] bg-ink-900">
       {import.meta.env.DEV && (
         <div className="border-b border-accent-orange/20 bg-accent-orange/10 px-4 py-2 text-center text-[11px] text-ink-100">
-          Aperçu de développement — profils et contenus sociaux enregistrés dans PostgreSQL; achats et abonnements utilisent uniquement des crédits fictifs Sandbox.
+          Aperçu de développement — profils et contenus sociaux sont enregistrés dans PostgreSQL. Les paiements Sandbox sont archivés; seuls les paiements Shopify réels sont proposés.
         </div>
       )}
       <div className={`flex ${import.meta.env.DEV ? 'h-[calc(100dvh-38px)]' : 'h-[100dvh]'}`}>

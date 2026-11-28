@@ -99,8 +99,7 @@ export function formatPlanPrice(cents: number): string {
 }
 
 // Intentionally independent of stored status: no paid right is enabled during preparation.
-export function effectivePlan(planId: PlanId, status: SubscriptionStatus, testPlanId?: PlanId | null, internalTestEnabled = false): PlanId {
-  if (internalTestEnabled && testPlanId && ['basic', 'premium', 'pro'].includes(testPlanId)) return testPlanId;
+export function effectivePlan(planId: PlanId, status: SubscriptionStatus): PlanId {
   if (!isPlanId(planId) || !subscriptionStatuses.includes(status)) return 'basic';
   return 'basic';
 }

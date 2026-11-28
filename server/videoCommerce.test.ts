@@ -50,6 +50,7 @@ test('short-video interactions, creator attribution and validated shop links per
   const feed = async () => json<{ posts: FeedPost[] }>(await request('/social/posts?mediaType=video', 'GET', undefined, viewer));
   try {
     await pool.query(`INSERT INTO user_profiles(clerk_user_id,display_name) VALUES ($1,'Temporary creator'),($2,'Temporary viewer'),($3,'Temporary seller')`, [author, viewer, seller]);
+    await pool.query(`UPDATE user_profiles SET role='seller' WHERE clerk_user_id=$1`, [seller]);
     await pool.query(`INSERT INTO user_subscriptions(user_id,test_plan_id) VALUES($1,'premium')`, [seller]);
     const storeId = (await pool.query(`INSERT INTO seller_stores(owner_id,name) VALUES($1,'Temporary shop') RETURNING id`, [seller])).rows[0].id;
     const productId = (await pool.query(
@@ -103,7 +104,12 @@ test('short-video interactions, creator attribution and validated shop links per
     assert.equal((await request(`/stores/products/${productId}`, 'GET', undefined, viewer)).status, 404);
     await pool.query('UPDATE seller_products SET published=true WHERE id=$1', [productId]);
     await pool.query(`UPDATE user_subscriptions SET test_plan_id='basic' WHERE user_id=$1`, [seller]);
-    assert.deepEqual((await feed()).posts.find(post => post.id === postId)!.products, []);
+    assert.equal((await request(`/stores/products/${productId}`, 'GET', undefined, viewer)).status, 200,
+      'real seller role is independent from the historical test-plan value');
+    await pool.query(`UPDATE user_subscriptions SET test_plan_id='premium' WHERE user_id=$1`, [seller]);
+    await pool.query(`UPDATE user_profiles SET role='member' WHERE clerk_user_id=$1`, [seller]);
+    assert.deepEqual((await feed()).posts.find(post => post.id === postId)!.products, [],
+      'historical test-plan value alone does not expose the seller product');
     assert.equal((await request(`/stores/products/${productId}`, 'GET', undefined, viewer)).status, 404);
     // Shopify handles are validated by the injected catalogue, never client labels.
     assert.equal((await request(`/videos/${video.id}/product`, 'PUT', { source:'shopify',productId:'test-item' }, viewer)).status, 404);

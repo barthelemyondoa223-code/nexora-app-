@@ -127,7 +127,7 @@ export default function Sidebar() {
               <p className="text-[10px] text-ink-300">{currentUser?.displayName}</p>
             </div>
           </div>
-          <p className="text-[10px] text-ink-300">{subscription?.testPlanId ? 'Palier de test interne · sans paiement' : subscription ? statusLabels[subscription.status] : 'Votre accès reste inchangé'}</p>
+          <p className="text-[10px] text-ink-300">{subscription ? statusLabels[subscription.status] : 'Votre accès reste inchangé'}</p>
         </div>
       </div>
     </aside>

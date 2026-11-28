@@ -54,10 +54,9 @@ test('invalid plan values and privilege names are rejected', () => {
   for (const value of planIds) assert.equal(isPlanId(value), true);
 });
 
-test('internal test selection applies only in development and never grants administration', () => {
+test('stored plans and archived test-plan values never activate paid access', () => {
   for (const plan of ['basic', 'premium', 'pro'] as const) {
-    assert.equal(effectivePlan('basic', 'none', plan, true), plan);
-    assert.equal(effectivePlan('basic', 'none', plan, false), 'basic');
+    assert.equal(effectivePlan(plan, 'active'), 'basic');
     assert.equal(resolveAccess(plan, 'member').administration, false);
     assert.equal(resolveAccess(plan, 'member').unlimitedPublishing, true);
   }
@@ -74,7 +73,7 @@ test('internal test selection applies only in development and never grants admin
   assert.equal(business.commandCenter, true);
   assert.equal(business.advancedAgents, true);
   assert.equal(business.verifiedBadge, true);
-  assert.equal(effectivePlan('basic', 'none', 'vip', true), 'basic');
+  assert.equal(effectivePlan('basic', 'none'), 'basic');
 });
 
 test('downgrade revokes test rights without revoking independently assigned roles', () => {

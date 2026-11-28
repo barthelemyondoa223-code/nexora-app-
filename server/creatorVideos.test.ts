@@ -11,7 +11,7 @@ import { ensureProfileExperienceSchema } from './profileExperienceSchema.js';
 type Video = { id: string; owner_id: string; post_id: string | null; featured: boolean; is_reel: boolean; effective_featured?: boolean };
 const payload = async <T>(response: Response) => await response.json() as T;
 
-test('creator videos persist, publish once, respect owners/tiers and preserve legacy mission links', async () => {
+test('creator videos persist, publish once, use real admin access for featuring, and preserve legacy mission links', async () => {
   const first = `video_test_${randomUUID()}`, second = `video_test_${randomUUID()}`;
   const app = express();
   app.use(express.json());
@@ -92,13 +92,16 @@ test('creator videos persist, publish once, respect owners/tiers and preserve le
     await pool.query(`INSERT INTO user_subscriptions (user_id,test_plan_id) VALUES ($1,'premium')`, [first]);
     assert.equal((await mine()).canFeature, false);
     await pool.query(`UPDATE user_subscriptions SET test_plan_id='pro' WHERE user_id=$1`, [first]);
-    assert.equal((await mine()).canFeature, true);
-    assert.equal((await request(`/videos/${video.id}/simulate`, 'POST', { agentId: 'creator' })).status, 404);
+    assert.equal((await mine()).canFeature, false, 'legacy test plan does not grant featured placement');
+    assert.equal((await request(`/videos/${video.id}`, 'PUT', { ...form, featured: true })).status, 403);
+    await pool.query(`UPDATE user_profiles SET role='admin' WHERE clerk_user_id=$1`, [first]);
+    assert.equal((await mine()).canFeature, true, 'admin role may feature a video independently from billing');
     assert.equal((await request(`/videos/${video.id}`, 'PUT', { ...form, featured: true })).status, 200);
     const showcase = (await catalog()).videos;
     assert.equal(showcase[0].id, video.id);
     assert.equal(showcase[0].effective_featured, true);
     assert.equal((await request(`/videos/${video.id}/simulate`, 'POST', { agentId: 'creator' })).status, 404);
+    await pool.query(`UPDATE user_profiles SET role='member' WHERE clerk_user_id=$1`, [first]);
     await pool.query(`UPDATE user_subscriptions SET test_plan_id='basic' WHERE user_id=$1`, [first]);
     assert.equal((await catalog()).videos.find(item => item.id === video.id)?.effective_featured, false);
     assert.equal((await request(`/videos/${video.id}/simulate`, 'POST', { agentId: 'creator' })).status, 404);
